@@ -43,7 +43,7 @@ export interface Drawing {
   viewport: Bounds;
   diagnostics: Diagnostic[];
   shapes: Shape[];
-  edges: { id: string; kind: string; label: string; points: Point[]; label_bounds?: Bounds; marker: string; stroke: string; label_style: LabelStyle }[];
+  edges: { id: string; source_id?: string; target_id?: string; kind: string; label: string; points: Point[]; label_bounds?: Bounds; marker: string; stroke: string; label_style: LabelStyle }[];
 }
 export interface LintOptions {
   preset?: 'recommended' | 'correctness' | 'none';

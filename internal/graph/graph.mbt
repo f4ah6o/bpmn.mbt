@@ -1,5 +1,5 @@
 ///|
-using @model_ops {children_of, has_child, is_a, kind}
+using @model_ops {children_of, has_child, attr, is_a, kind}
 
 ///|
 using @model {type Document}
@@ -9,6 +9,49 @@ pub fn is_edge(entry : @model.Entry) -> Bool {
   kind(entry, "SequenceFlow") ||
   kind(entry, "MessageFlow") ||
   kind(entry, "Association")
+}
+
+///|
+pub fn data_association(entry : @model.Entry) -> Bool {
+  kind(entry, "DataInputAssociation") || kind(entry, "DataOutputAssociation")
+}
+
+///|
+pub fn reference_child(
+  doc : Document,
+  entry : @model.Entry,
+  name : String,
+) -> @model.Entry? {
+  doc
+  .children(entry)
+  .iter()
+  .find_first(fn(child) {
+    child.node.uri == @model.bpmn && child.node.name_part == name
+  })
+}
+
+///|
+pub fn edge_endpoints(
+  doc : Document,
+  edge : @model.Entry,
+) -> (@model.Entry?, @model.Entry?) {
+  fn child_ref(name : String) -> @model.Entry? {
+    reference_child(doc, edge, name).bind(fn(child) {
+      doc.resolve(child, child.node.text().trim().to_owned())
+    })
+  }
+  if kind(edge, "DataInputAssociation") {
+    (child_ref("sourceRef"), doc.parent(edge))
+  } else if kind(edge, "DataOutputAssociation") {
+    (doc.parent(edge), child_ref("targetRef"))
+  } else if is_edge(edge) {
+    (
+      doc.resolve(edge, attr(edge, "sourceRef")),
+      doc.resolve(edge, attr(edge, "targetRef")),
+    )
+  } else {
+    (None, None)
+  }
 }
 
 ///|

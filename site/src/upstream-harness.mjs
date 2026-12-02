@@ -36,13 +36,13 @@ window.runUpstream = async (xml, options) => {
   }
 };
 
-window.inspectUpstream = async (xml) => {
-  await viewer.importXML(xml);
+window.inspectUpstream = async (xml, diagramId) => {
+  await viewer.importXML(xml, diagramId);
   viewer.get('canvas').zoom('fit-viewport');
   window.oracleViewbox = viewer.get('canvas').viewbox();
   return viewer.get('elementRegistry').getAll()
     .filter(e => e.parent && !e.labelTarget)
-    .map(e => ({ id:e.id, type:e.type, bounds:e.waypoints ? undefined : [e.x,e.y,e.width,e.height], points:e.waypoints?.map(p => [p.x,p.y]) }));
+    .map(e => ({ id:e.id, type:e.type, source_id:e.source?.id, target_id:e.target?.id, bounds:e.waypoints ? undefined : [e.x,e.y,e.width,e.height], points:e.waypoints?.map(p => [p.x,p.y]) }));
 };
 
 window.editUpstream = async (xml) => {

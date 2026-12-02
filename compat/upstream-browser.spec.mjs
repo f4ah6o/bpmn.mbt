@@ -116,3 +116,29 @@ test('compares modeler command, undo and redo results with bpmn-js', async ({pag
   await info.attach('reconnected-waypoints',{body:JSON.stringify(routes),contentType:'application/json'});
   editor.dispose();
 });
+
+test('matches the upstream visual data association endpoints before and after reconnect', async ({ page }) => {
+  const xml = await readFile(new URL('./fixtures/data-associations.bpmn', import.meta.url), 'utf8');
+  const editor = bpmn.createEditor({ xml });
+  try {
+    const original = editor.state();
+    editor.apply({ type: 'reconnect', id: 'Read', source: 'Third', target: 'Other' }, 'Diagram1');
+    const edited = editor.apply({ type: 'reconnect', id: 'Write', source: 'Catch', target: 'First' }, 'Diagram2');
+    await page.goto('/compat.html');
+    await page.waitForFunction(() => typeof window.inspectUpstream === 'function');
+    for (const state of [original, edited]) {
+      for (const diagram of ['Diagram1', 'Diagram2']) {
+        const upstream = await page.evaluate(([xml, diagram]) => window.inspectUpstream(xml, diagram), [state.xml, diagram]);
+        for (const id of ['Read', 'Write']) {
+          const local = bpmn.draw(state, diagram).edges.find((edge) => edge.id === id);
+          expect(upstream.find((edge) => edge.id === id)).toMatchObject({
+            source_id: local.source_id, target_id: local.target_id,
+          });
+        }
+      }
+    }
+    await expect(page.locator('.bjs-powered-by')).toBeVisible();
+  } finally {
+    editor.dispose();
+  }
+});
