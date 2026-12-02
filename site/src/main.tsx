@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
+  ArrangeMode,
   Bounds, Command, Diagnostic, DetailedDiff, DiAddress, Document, Drawing, EditorState,
   Element, Json, Point, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
@@ -511,6 +512,20 @@ function App() {
     } catch (error) { setError(errorText(error)); }
   }
 
+  function arrangeSelection(mode: ArrangeMode) {
+    const diagram = details.diagram_key;
+    if (!diagram) return;
+    try {
+      const keys = selection.map(item => item.key || details.shape_keys[drawing.shapes.findIndex(s => s.id === item.id)] || '');
+      const next = editor.arrangeSelection(keys, diagram, mode);
+      if (next.xml !== state.xml) stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage(next.xml === state.xml ? 'Selection already arranged' : 'Selection arranged');
+    } catch (error) { setError(errorText(error)); }
+  }
+
   function moveSelection(dx: number, dy: number) {
     const keyForDiagram = details.diagram_key;
     if (!keyForDiagram) return;
@@ -829,6 +844,15 @@ function App() {
               <button disabled={!selection.length} onClick={() => copySelection(true)}>Cut selection</button>
               <button disabled={!clipboard.xml} onClick={pasteSelection}>Paste selection</button>
             </div>}
+            {editable && selection.length >= 2 && <details>
+              <summary>Arrange selection</summary>
+              <div class="button-group">
+                <button onClick={() => arrangeSelection('alignLeft')}>Align left</button>
+                <button onClick={() => arrangeSelection('alignTop')}>Align top</button>
+                <button disabled={selection.length < 3} onClick={() => arrangeSelection('distributeHorizontal')}>Distribute horizontally</button>
+                <button disabled={selection.length < 3} onClick={() => arrangeSelection('distributeVertical')}>Distribute vertically</button>
+              </div>
+            </details>}
             {entry ? <>
               <div class="selection-title"><h2>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
               {editable && <>

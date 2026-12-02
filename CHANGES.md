@@ -4,6 +4,8 @@
 
 ### Added
 
+- Align selected Modeler shapes to the left or top and distribute them with equal horizontal or vertical gaps. Each arrangement is one undoable edit.
+
 - Auto-place a connected task near its source without overlapping diagram shapes or leaving the source lane. Manual coordinate entry is still available.
 
 - Copy, cut, and paste flow-node selections in unpartitioned process diagrams. Internal connections and authored extensions follow the selection. Cut and paste each create one undo step.

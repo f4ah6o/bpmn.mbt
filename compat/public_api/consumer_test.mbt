@@ -336,3 +336,31 @@ test "consumer auto-places a task in the native editor and undoes its flow" {
   assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
   assert_false(editor.undo())
 }
+
+///|
+test "consumer aligns and distributes addressed shapes as single edits" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      #| xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+      #| targetNamespace="urn:arrangement"><process id="P"><task id="A"/><task id="B"/><task id="C"/></process>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      #|<d:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="20" y="40" width="80" height="50"/></d:BPMNShape>
+      #|<d:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="140" y="110" width="120" height="76"/></d:BPMNShape>
+      #|<d:BPMNShape id="C_di" bpmnElement="C"><dc:Bounds x="360" y="200" width="80" height="50"/></d:BPMNShape>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  let keys = ["C_di", "B_di", "A_di"]
+  ignore(editor.arrange_selection(keys, "D", @bpmn.AlignLeft))
+  assert_true(@bpmn.draw(editor.document()).shapes.all(s => s.bounds.x == 20.0))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+  ignore(editor.arrange_selection(keys, "D", @bpmn.DistributeHorizontal))
+  let arranged = @bpmn.draw(editor.document()).shapes
+  assert_eq(arranged[0].bounds.x, 20.0)
+  assert_eq(arranged[1].bounds.x, 170.0)
+  assert_eq(arranged[2].bounds.x, 360.0)
+}

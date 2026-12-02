@@ -91,6 +91,7 @@ export type Command =
   | { type: 'unlinkTemplate'; id: string }
   | { type: 'removeTemplate'; id: string; template: Json }
   | { type: 'setTemplateField'; id: string; template: Json; fieldId: string; value: Json };
+export type ArrangeMode = 'alignLeft' | 'alignTop' | 'distributeHorizontal' | 'distributeVertical';
 export interface EditorState extends Document { canUndo: boolean; canRedo: boolean }
 export interface Editor {
   state(): EditorState;
@@ -98,6 +99,7 @@ export interface Editor {
   applyOnDiagram(command: Command, diagramKey: string): EditorState;
   applyBatch(commands: readonly Command[], diagramId?: string): EditorState;
   applyBatchOnDiagram(commands: readonly Command[], diagramKey: string): EditorState;
+  arrangeSelection(diKeys: string[], diagramKey: string, mode: ArrangeMode): EditorState;
   copySelection(ids: readonly string[], diagramKey: string): string;
   cutSelection(ids: readonly string[], diagramKey: string): string;
   pasteSelection(fragment: string, diagramKey: string, dx: number, dy: number): EditorState;

@@ -407,6 +407,28 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       }
       editor_state(editor, diagnostics~)
     }
+    "arrangeSelection" => {
+      let editor = require_editor(args)
+      let mode : @bpmn.ArrangeMode = match string(args, "mode") {
+        "alignLeft" => AlignLeft
+        "alignTop" => AlignTop
+        "distributeHorizontal" => DistributeHorizontal
+        "distributeVertical" => DistributeVertical
+        _ =>
+          raise issue(
+            "invalid-arrangement", "Choose an alignment or distribution mode",
+          )
+      }
+      let di_keys = @schema.array(@schema.get(args, "diKeys")).map(
+        @schema.string,
+      )
+      let diagnostics = editor.arrange_selection(
+        di_keys,
+        string(args, "diagramKey"),
+        mode,
+      )
+      editor_state(editor, diagnostics~)
+    }
     "copySelection" | "cutSelection" => {
       let editor = require_editor(args)
       let ids = @schema.array(@schema.get(args, "ids")).map(@schema.string)
