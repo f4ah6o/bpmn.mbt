@@ -692,7 +692,7 @@
       "id": "layout-quality",
       "section": "analysis",
       "name": "Process layout and quality",
-      "status": "partially implemented",
+      "status": "intentionally different",
       "upstream": {
         "behavior": "bpmn-auto-layout produces DI for its supported process notation.",
         "references": [
@@ -703,14 +703,15 @@
         ]
       },
       "local": {
-        "behavior": "`layout`, `bpmn layout` and the workbench generate deterministic DI. Routing has crossings on some equally covered fixtures.",
+        "behavior": "The generated router compares horizontal, vertical and back-edge corridors on bounded planes. It accepts only fewer proper crossings and favors fewer bends, then shorter paths. It preserves authored DI.",
         "paths": [
-          "../internal/layout/layout.mbt"
+          "../internal/layout/layout.mbt",
+          "../internal/layout/crossings.mbt"
         ]
       },
-      "evidence": "[Layout metrics](layout-metrics.mjs) and [inventory](results/upstream-inventory.jsonl). For `gateway.multiple.bpmn` both lay out 9 shapes and 9 edges, with crossings 2 locally and 0 upstream. .",
+      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs).",
       "issues": [
-        "../issues/open/20261202-reduce-layout-edge-crossings.md"
+        "../issues/done/20261202-reduce-layout-edge-crossings.md"
       ]
     },
     {

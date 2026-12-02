@@ -1,12 +1,5 @@
 ///|
-using @di {
-  type Bounds,
-  diagram_node,
-  diagrams,
-  fresh_id,
-  make_shape,
-  write_route,
-}
+using @di {type Bounds, diagram_node, diagrams, fresh_id, make_shape}
 
 ///|
 using @graph {drawable, is_edge}
@@ -374,6 +367,8 @@ fn layout_root(
     shifted(scope_block(doc, root).placements, 24.0, 24.0)
   }
   let bounds : Map[String, Bounds] = Map([])
+  let obstacles = []
+  let pool_bounds : Map[String, Bounds] = Map([])
   for p in placements {
     if bounds.contains(p.id) {
       continue
@@ -389,6 +384,17 @@ fn layout_root(
       (kind(entry, "Participant") || kind(entry, "Lane")) {
       shape.set("isHorizontal", "true")
     }
+    if doc.lookup(p.id) is Some(participant) && kind(participant, "Participant") {
+      let process = node_ref(doc, participant, "processRef")
+      if process != "" && !pool_bounds.contains(process) {
+        pool_bounds[process] = p.bounds
+      }
+    } else if !doc
+      .lookup(p.id)
+      .map(e => kind(e, "Lane") || kind(e, "Group"))
+      .unwrap_or(false) {
+      obstacles.push(p.bounds)
+    }
     plane.append(shape)
   }
   let scopes = Map([])
@@ -402,6 +408,7 @@ fn layout_root(
     }
   }
   let included : Map[Int32, Bool] = Map([])
+  let routes : Array[GeneratedEdge] = []
   for entry in doc.entries {
     let inside = scopes.contains(id(entry)) ||
       entry.parent.map(fn(i) { included.contains(i) }).unwrap_or(false)
@@ -418,8 +425,21 @@ fn layout_root(
         let edge = diagram_node("BPMNEdge")
         edge.set("id", fresh_id(doc, used, id(entry) + "_di"))
         edge.set("bpmnElement", id(entry))
-        write_route(edge, a, b, kind(entry, "MessageFlow"))
-        plane.append(edge)
+        let scope = doc
+          .parent(entry)
+          .bind(owner => {
+            @model_ops.first_some(
+              bounds.get(id(owner)),
+              pool_bounds.get(id(owner)),
+            )
+          })
+        routes.push({
+          node: edge,
+          source: a,
+          target: b,
+          scope,
+          points: @di.route_points(a, b, kind(entry, "MessageFlow")),
+        })
       } else {
         diagnostics.push(
           entry.located(
@@ -435,6 +455,11 @@ fn layout_root(
         ),
       )
     }
+  }
+  reduce_crossings(routes, obstacles)
+  for edge in routes {
+    @di.replace_waypoints(edge.node, edge.points)
+    plane.append(edge.node)
   }
   doc.tree.root.append(result)
 }
