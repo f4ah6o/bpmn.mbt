@@ -582,7 +582,9 @@ function App() {
                   </form>
                 </details>}
                 {selectionEdge && <button onClick={() => {
-                  setReconnect(selected); setSource(value(entry, 'sourceRef')); setTarget(value(entry, 'targetRef'));
+                  setReconnect(selected);
+                  setSource(selectionEdge.source_id ?? '');
+                  setTarget(selectionEdge.target_id ?? '');
                 }}>Reconnect flow</button>}
               </>}
               {propertyFields.map((field) => <form key={selected + field.key + field.value} class="property-field" onSubmit={(event) => {

@@ -8,13 +8,19 @@ import {
 // Values
 pub fn connections(Array[@bpmn_moddle.Reference], from_endpoints? : Bool) -> Connections
 
+pub fn data_association(@bpmn_moddle.Entry) -> Bool
+
 pub fn drawable(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
+pub fn edge_endpoints(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> (@bpmn_moddle.Entry?, @bpmn_moddle.Entry?)
 
 pub fn event_defs(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Array[@bpmn_moddle.Entry]
 
 pub fn has_condition(@bpmn_moddle.Entry) -> Bool
 
 pub fn is_edge(@bpmn_moddle.Entry) -> Bool
+
+pub fn reference_child(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> @bpmn_moddle.Entry?
 
 // Errors
 

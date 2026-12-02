@@ -47,6 +47,8 @@ pub(all) struct Shape {
 #derive(ToJson)
 pub(all) struct Edge {
   id : String
+  source_id : String?
+  target_id : String?
   kind : String
   label : String
   points : Array[Point]
@@ -464,8 +466,11 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
             )
             "unsupported"
           }
+          let (source, endpoint) = @graph.edge_endpoints(active, target)
           edges.push({
             id: id(target),
+            source_id: source.bind(fn(entry) { entry.id() }),
+            target_id: endpoint.bind(fn(entry) { entry.id() }),
             kind: notation,
             label,
             points,

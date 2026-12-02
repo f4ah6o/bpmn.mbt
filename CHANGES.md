@@ -10,6 +10,8 @@
 
 ### Fixed
 
+- Data associations reroute when their visual endpoints move or resize. Reconnect updates all diagram representations and preserves the association’s authored content.
+
 - SVG labels wrap to the available width at the configured font size, including Japanese text, explicit line breaks and authored edge labels.
 
 ### Deprecated

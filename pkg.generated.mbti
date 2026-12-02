@@ -96,6 +96,8 @@ pub struct Drawing {
 #derive(@json.ToJson)
 pub struct Edge {
   id : String
+  source_id : String?
+  target_id : String?
   kind : String
   label : String
   points : Array[Point]

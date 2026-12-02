@@ -8,6 +8,7 @@ using @di {
   make_shape,
   read_bounds,
   set_bounds,
+  waypoint,
   write_route,
 }
 
@@ -119,53 +120,127 @@ fn diagram_bounds(doc : Document, plane : @model.Entry, id : String) -> Bounds? 
 }
 
 ///|
-fn reset_route(
+fn route_shape(
+  doc : Document,
+  plane : @model.Entry,
+  target : String,
+  explicit : String?,
+  context : @model.Entry?,
+  docking : Point?,
+  originals : Map[Int32, Bounds],
+) -> @model.Entry? {
+  if target == "" {
+    return None
+  }
+  fn matches(shape : @model.Entry) -> Bool {
+    doc.is_a(shape, "bpmndi:BPMNShape") &&
+    shape.parent == Some(plane.index) &&
+    node_ref(doc, shape, "bpmnElement") == target
+  }
+  if context is Some(owner) &&
+    explicit is Some(value) &&
+    doc.resolve(owner, value) is Some(shape) &&
+    matches(shape) &&
+    bounds_node(shape).bind(read_bounds) is Some(_) {
+    return Some(shape)
+  }
+  let mut best = None
+  let mut best_distance = 0.0
+  for shape in doc.children(plane) {
+    if matches(shape) && bounds_node(shape).bind(read_bounds) is Some(current) {
+      guard docking is Some(p) else { return Some(shape) }
+      let b = originals.get(shape.index).unwrap_or(current)
+      let dx = @cmp.maximum(0.0, @cmp.maximum(b.x - p.x, p.x - b.x - b.width))
+      let dy = @cmp.maximum(0.0, @cmp.maximum(b.y - p.y, p.y - b.y - b.height))
+      let distance = dx * dx + dy * dy
+      if best is None || distance < best_distance {
+        best = Some(shape)
+        best_distance = distance
+      }
+    }
+  }
+  best
+}
+
+///|
+fn route_shapes(
   doc : Document,
   plane : @model.Entry,
   edge : @tree.Element,
   source : String,
   target : String,
-  message : Bool,
-  context? : @model.Entry,
-  repair_refs~ : Bool = false,
-) -> Unit raise Failure {
-  fn endpoint_bounds(property : String, target : String) -> Bounds? {
-    fn matches(shape : @model.Entry) -> Bool {
-      doc.is_a(shape, "bpmndi:BPMNShape") &&
-      shape.parent == Some(plane.index) &&
-      node_ref(doc, shape, "bpmnElement") == target
+  context : @model.Entry?,
+  originals : Map[Int32, Bounds],
+) -> (@model.Entry?, @model.Entry?) {
+  let points = edge.children().filter_map(waypoint)
+  (
+    route_shape(
+      doc,
+      plane,
+      source,
+      edge.get("sourceElement"),
+      context,
+      points.get(0),
+      originals,
+    ),
+    route_shape(
+      doc,
+      plane,
+      target,
+      edge.get("targetElement"),
+      context,
+      points.last(),
+      originals,
+    ),
+  )
+}
+
+///|
+fn repair_di_ref(
+  doc : Document,
+  edge : @model.Entry,
+  property : String,
+  shape : @model.Entry,
+) -> Unit {
+  if edge.node.get(property) is Some(value) &&
+    !doc
+    .resolve(edge, value)
+    .map(fn(entry) { entry.index == shape.index })
+    .unwrap_or(false) {
+    if shape.id() is Some(key) &&
+      doc
+      .resolve(edge, key)
+      .map(fn(entry) { entry.index == shape.index })
+      .unwrap_or(false) {
+      edge.node.set(property, key)
+    } else {
+      edge.node.unset(property)
     }
-    let explicit = edge.get(property)
-    if context is Some(owner) &&
-      explicit is Some(value) &&
-      doc.resolve(owner, value) is Some(shape) &&
-      matches(shape) &&
-      bounds_node(shape).bind(read_bounds) is Some(bounds) {
-      return Some(bounds)
-    }
-    for shape in doc.children(plane) {
-      if matches(shape) && bounds_node(shape).bind(read_bounds) is Some(bounds) {
-        if repair_refs && explicit is Some(_) && context is Some(owner) {
-          if shape.id() is Some(id) &&
-            doc.resolve(owner, id) is Some(resolved) &&
-            resolved.index == shape.index {
-            edge.set(property, id)
-          } else {
-            edge.unset(property)
-          }
-        }
-        return Some(bounds)
-      }
-    }
-    None
   }
-  guard endpoint_bounds("sourceElement", source) is Some(a) &&
-    endpoint_bounds("targetElement", target) is Some(b) else {
+}
+
+///|
+fn reset_route(
+  doc : Document,
+  edge : @tree.Element,
+  endpoints : (@model.Entry?, @model.Entry?),
+  message : Bool,
+  repair? : @model.Entry,
+) -> Unit raise Failure {
+  let (source, target) = endpoints
+  guard source is Some(source) &&
+    target is Some(target) &&
+    bounds_node(source).bind(read_bounds) is Some(a) &&
+    bounds_node(target).bind(read_bounds) is Some(b) else {
     raise fail(
       "missing-shape",
       "Both connection endpoints require visible shapes",
       id=edge.get("bpmnElement").unwrap_or(""),
     )
+  }
+  if repair is Some(entry) {
+    repair_di_ref(doc, entry, "sourceElement", source)
+    repair_di_ref(doc, entry, "targetElement", target)
   }
   remove_children(edge, fn(e) {
     e.uri == @model.di && e.name_part == "waypoint"
@@ -618,39 +693,17 @@ fn modify_flow_ref(
 }
 
 ///|
-pub fn connect(
+fn reroute_connection(
   doc : Document,
   plane : @model.Entry,
   flow_id : String,
   source_id : String,
   target_id : String,
-  type_name : String,
-  previous : @model.Entry?,
+  message : Bool,
+  reconnect : Bool,
 ) -> Unit raise Failure {
-  let source = required(doc, source_id)
-  let target = required(doc, target_id)
-  let owner = validate_connection(doc, plane, type_name, source, target)
-  let semantic = match previous {
-    Some(entry) => {
-      if entry.parent != Some(owner.index) {
-        raise fail(
-          "invalid-containment",
-          "Reconnecting cannot move an edge into a different scope",
-          id=flow_id,
-        )
-      }
-      entry.node
-    }
-    None => {
-      available(doc, flow_id)
-      let schema = doc.registry.type_by_name("bpmn:" + type_name).unwrap()
-      let node = model_node(schema.tag)
-      node.set("id", flow_id)
-      node
-    }
-  }
   let di_entries = []
-  if previous is Some(_) {
+  if reconnect {
     for plane in planes(doc) {
       for edge in doc.children(plane) {
         if edge.kind == "bpmndi:BPMNEdge" &&
@@ -673,15 +726,223 @@ pub fn connect(
     let (p, edge, context) = pair
     reset_route(
       doc,
-      p,
       edge,
-      source_id,
-      target_id,
-      type_name == "MessageFlow",
-      context?,
-      repair_refs=true,
+      route_shapes(doc, p, edge, source_id, target_id, context, {}),
+      message,
+      repair?=context,
     )
   }
+}
+
+///|
+fn flow_scope(doc : Document, entry : @model.Entry) -> Int32? {
+  let mut next = doc.parent(entry)
+  while next is Some(owner) {
+    if is_a(doc, owner, "FlowElementsContainer") {
+      return Some(owner.index)
+    }
+    next = doc.parent(owner)
+  }
+  None
+}
+
+///|
+fn association_ports(
+  doc : Document,
+  owner : @model.Entry,
+  input : Bool,
+) -> Array[@model.Entry] {
+  let port_type = if input { "DataInput" } else { "DataOutput" }
+  if is_a(doc, owner, "Activity") {
+    let ports = []
+    for spec in children_of(doc, owner, "InputOutputSpecification") {
+      ports.append(children_of(doc, spec, port_type))
+    }
+    ports
+  } else {
+    children_of(doc, owner, port_type)
+  }
+}
+
+///|
+fn reparent_association(
+  doc : Document,
+  edge : @model.Entry,
+  previous : @model.Entry,
+  owner : @model.Entry,
+  port_ref : @model.Entry,
+  input : Bool,
+) -> Unit raise Failure {
+  let ports = association_ports(doc, owner, input)
+  guard ports is [port] &&
+    port.id() is Some(port_id) &&
+    required(doc, port_id).index == port.index else {
+    raise fail(
+      "invalid-data-port",
+      "The new owner requires one compatible authored data port",
+      id=id(edge),
+    )
+  }
+  for reference in doc.references() {
+    if reference.location.index != port_ref.index &&
+      descendant(doc, reference.owner, edge) &&
+      reference.target is Some(target) &&
+      descendant(doc, target, previous) &&
+      !descendant(doc, target, edge) {
+      raise fail(
+        "invalid-data-port",
+        "Reparenting would invalidate a retained reference to the previous owner",
+        id=id(edge),
+      )
+    }
+  }
+  // Carry the inherited bindings that differ at the new parent. Descendants
+  // keep their own declarations, including those on reference children.
+  for prefix, uri in edge.scope {
+    if owner.scope.get(prefix) != Some(uri) &&
+      !edge.node.declarations.contains(prefix) {
+      edge.node.declarations[prefix] = uri
+    }
+  }
+  if !edge.scope.contains("") && owner.scope.contains("") {
+    edge.node.declarations[""] = ""
+  }
+  remove_children(previous.node, fn(node) {
+    physical_equal(node.content, edge.node.content)
+  })
+  let insertion = owner.node.content
+    .search_by(fn(item) {
+      match item {
+        @tree.Child(child) if child.uri == @model.bpmn =>
+          if is_a(doc, owner, "Activity") {
+            [
+              "resourceRole", "performer", "humanPerformer", "potentialOwner", "standardLoopCharacteristics",
+              "multiInstanceLoopCharacteristics", "loopCharacteristics",
+            ].contains(child.name_part) ||
+            doc.registry.is_a(
+              doc.registry.type_for(child.uri, child.name_part),
+              "bpmn:FlowElement",
+            ) ||
+            doc.registry.is_a(
+              doc.registry.type_for(child.uri, child.name_part),
+              "bpmn:Artifact",
+            ) ||
+            (input && child.name_part == "dataOutputAssociation")
+          } else {
+            ["inputSet", "outputSet", "eventDefinitionRef"].contains(
+              child.name_part,
+            ) ||
+            doc.registry.is_a(
+              doc.registry.type_for(child.uri, child.name_part),
+              "bpmn:EventDefinition",
+            )
+          }
+        _ => false
+      }
+    })
+    .unwrap_or(owner.node.content.length())
+  owner.node.content.insert(insertion, @tree.Child(edge.node))
+  port_ref.node.set_text(port_id)
+}
+
+///|
+fn reconnect_data_association(
+  doc : Document,
+  plane : @model.Entry,
+  edge : @model.Entry,
+  source : @model.Entry,
+  target : @model.Entry,
+) -> Unit raise Failure {
+  let input = kind(edge, "DataInputAssociation")
+  let (data, owner) = if input { (source, target) } else { (target, source) }
+  let owner_type = if input { "ThrowEvent" } else { "CatchEvent" }
+  guard doc.parent(edge) is Some(previous) &&
+    (is_a(doc, owner, "Activity") || is_a(doc, owner, owner_type)) &&
+    is_a(doc, data, "ItemAwareElement") &&
+    flow_scope(doc, previous) is Some(scope) &&
+    flow_scope(doc, owner) == Some(scope) &&
+    flow_scope(doc, data) == Some(scope) &&
+    in_plane(doc, plane, owner) &&
+    in_plane(doc, plane, data) else {
+    raise fail(
+      "invalid-containment",
+      "Data associations require compatible endpoints in the same flow scope",
+      id=id(edge),
+    )
+  }
+  let data_property = if input { "sourceRef" } else { "targetRef" }
+  guard @graph.reference_child(doc, edge, data_property) is Some(data_ref) else {
+    raise fail(
+      "invalid-connection",
+      "Data association is missing its data-side reference",
+      id=id(edge),
+    )
+  }
+  if !doc
+    .resolve(data_ref, data_ref.node.text().trim().to_owned())
+    .map(fn(entry) { entry.index == data.index })
+    .unwrap_or(false) {
+    data_ref.node.set_text(id(data))
+  }
+  if owner.index != previous.index {
+    let owner_property = if input { "targetRef" } else { "sourceRef" }
+    guard @graph.reference_child(doc, edge, owner_property) is Some(port_ref) else {
+      raise fail(
+        "invalid-data-port",
+        "Data association is missing its owner-side reference",
+        id=id(edge),
+      )
+    }
+    reparent_association(doc, edge, previous, owner, port_ref, input)
+  }
+  reroute_connection(doc, plane, id(edge), id(source), id(target), false, true)
+}
+
+///|
+pub fn connect(
+  doc : Document,
+  plane : @model.Entry,
+  flow_id : String,
+  source_id : String,
+  target_id : String,
+  type_name : String,
+  previous : @model.Entry?,
+) -> Unit raise Failure {
+  let source = required(doc, source_id)
+  let target = required(doc, target_id)
+  if previous is Some(edge) && @graph.data_association(edge) {
+    reconnect_data_association(doc, plane, edge, source, target)
+    return
+  }
+  let owner = validate_connection(doc, plane, type_name, source, target)
+  let semantic = match previous {
+    Some(entry) => {
+      if entry.parent != Some(owner.index) {
+        raise fail(
+          "invalid-containment",
+          "Reconnecting cannot move an edge into a different scope",
+          id=flow_id,
+        )
+      }
+      entry.node
+    }
+    None => {
+      available(doc, flow_id)
+      let schema = doc.registry.type_by_name("bpmn:" + type_name).unwrap()
+      let node = model_node(schema.tag)
+      node.set("id", flow_id)
+      node
+    }
+  }
+  reroute_connection(
+    doc,
+    plane,
+    flow_id,
+    source_id,
+    target_id,
+    type_name == "MessageFlow",
+    previous is Some(_),
+  )
   if type_name == "SequenceFlow" {
     if previous is Some(old) {
       let from = node_ref(doc, old, "sourceRef")
@@ -789,7 +1050,10 @@ pub fn move_shapes(
     }
   }
   for child in doc.entries {
-    if child.index == entry.index || !drawable(doc, child) || is_edge(child) {
+    if child.index == entry.index ||
+      !drawable(doc, child) ||
+      is_edge(child) ||
+      @graph.data_association(child) {
       continue
     }
     if (
@@ -825,12 +1089,14 @@ pub fn move_shapes(
       )
     }
   }
+  let originals : Map[Int32, Bounds] = Map([])
   for entry_id, bounds in moved {
     guard diagram_element(doc, plane, entry_id) is Some(shape) &&
       bounds_node(shape) is Some(box) &&
       read_bounds(box) is Some(before) else {
       continue
     }
+    originals[shape.index] = before
     set_bounds(box, bounds)
     if own_child(shape.node, @model.bpmndi, "BPMNLabel").bind(fn(n) {
         own_child(n, @model.dc, "Bounds")
@@ -844,23 +1110,30 @@ pub fn move_shapes(
       })
     }
   }
-  for edge in doc.entries {
-    if !is_edge(edge) {
+  for geometry in doc.children(plane) {
+    guard geometry.kind == "bpmndi:BPMNEdge" &&
+      doc.resolve(geometry, attr(geometry, "bpmnElement")) is Some(edge) &&
+      (is_edge(edge) || @graph.data_association(edge)) else {
       continue
     }
-    let source = node_ref(doc, edge, "sourceRef")
-    let target = node_ref(doc, edge, "targetRef")
-    if (moved.contains(source) || moved.contains(target)) &&
-      diagram_element(doc, plane, self_id(edge)) is Some(geometry) {
-      reset_route(
+    let (source, target) = @graph.edge_endpoints(doc, edge)
+    let source = source.map(@model_ops.id).unwrap_or("")
+    let target = target.map(@model_ops.id).unwrap_or("")
+    if moved.contains(source) || moved.contains(target) {
+      let endpoints = route_shapes(
         doc,
         plane,
         geometry.node,
         source,
         target,
-        kind(edge, "MessageFlow"),
-        context=geometry,
+        Some(geometry),
+        originals,
       )
+      let (a, b) = endpoints
+      if a.map(fn(shape) { originals.contains(shape.index) }).unwrap_or(false) ||
+        b.map(fn(shape) { originals.contains(shape.index) }).unwrap_or(false) {
+        reset_route(doc, geometry.node, endpoints, kind(edge, "MessageFlow"))
+      }
     }
   }
 }
@@ -901,11 +1174,7 @@ pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
         removed.contains(target.index) &&
         (
           (
-            (
-              is_edge(r.owner) ||
-              kind(r.owner, "DataInputAssociation") ||
-              kind(r.owner, "DataOutputAssociation")
-            ) &&
+            (is_edge(r.owner) || @graph.data_association(r.owner)) &&
             ["sourceRef", "targetRef"].contains(r.property)
           ) ||
           (r.property == "attachedToRef" && kind(r.owner, "BoundaryEvent")) ||

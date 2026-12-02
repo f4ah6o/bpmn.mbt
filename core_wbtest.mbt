@@ -426,3 +426,36 @@ test "SVG wraps Japanese, authored shape and edge labels, and annotations" {
     ),
   )
 }
+
+///|
+test "editor resolves data association QName children and replays exact history" {
+  let xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:data-routing">
+    #| <process id="P">
+    #|  <dataObject id="Data"/><dataObjectReference id="Source" dataObjectRef="Data"/>
+    #|  <task id="Original"><ioSpecification><dataInput id="Input"/></ioSpecification><dataInputAssociation id="A"><sourceRef xmlns:q="urn:data-routing">q:Source</sourceRef><targetRef>Input</targetRef></dataInputAssociation></task>
+    #|  <intermediateThrowEvent id="New"><dataInput id="NewInput"/></intermediateThrowEvent>
+    #| </process>
+    #| <d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+    #|  <d:BPMNShape id="S1" bpmnElement="Source"><dc:Bounds x="10" y="20" width="30" height="50"/></d:BPMNShape>
+    #|  <d:BPMNShape id="S2" bpmnElement="Original"><dc:Bounds x="100" y="20" width="100" height="70"/></d:BPMNShape>
+    #|  <d:BPMNShape id="S3" bpmnElement="New"><dc:Bounds x="100" y="130" width="100" height="70"/></d:BPMNShape>
+    #|  <d:BPMNEdge bpmnElement="A" sourceElement="S1" targetElement="S2"><di:waypoint x="40" y="45"/><di:waypoint x="100" y="55"/></d:BPMNEdge>
+    #| </d:BPMNPlane></d:BPMNDiagram>
+    #|</definitions>
+  let editor = Editor::new(parse(xml).0)
+  let before = stringify(editor.document())
+  let initial = draw(editor.document()).edges[0]
+  assert_eq(initial.source_id, Some("Source"))
+  assert_eq(initial.target_id, Some("Original"))
+  ignore(editor.apply(Reconnect(id="A", source="Source", target="New")))
+  let after = stringify(editor.document())
+  assert_true(after.contains("<targetRef>NewInput</targetRef>"))
+  assert_true(after.contains("targetElement=\"S3\""))
+  assert_true(after.contains("q:Source</sourceRef>"))
+  assert_eq(draw(editor.document()).edges[0].target_id, Some("New"))
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), before)
+  assert_true(editor.redo())
+  assert_eq(stringify(editor.document()), after)
+}

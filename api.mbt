@@ -64,6 +64,8 @@ pub struct Shape {
 #derive(ToJson)
 pub struct Edge {
   id : String
+  source_id : String?
+  target_id : String?
   kind : String
   label : String
   points : Array[Point]
@@ -226,6 +228,8 @@ fn internal_shape(value : Shape) -> @render.Shape {
 fn public_edge(value : @render.Edge) -> Edge {
   {
     id: value.id,
+    source_id: value.source_id,
+    target_id: value.target_id,
     kind: value.kind,
     label: value.label,
     points: value.points.map(public_point),
@@ -240,6 +244,8 @@ fn public_edge(value : @render.Edge) -> Edge {
 fn internal_edge(value : Edge) -> @render.Edge {
   {
     id: value.id,
+    source_id: value.source_id,
+    target_id: value.target_id,
     kind: value.kind,
     label: value.label,
     points: value.points.map(internal_point),

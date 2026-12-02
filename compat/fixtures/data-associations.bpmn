@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  targetNamespace="urn:association-fixture">
+  <process id="Process">
+    <dataObject id="Data"/>
+    <dataObjectReference id="First" dataObjectRef="Data"/>
+    <dataObjectReference id="Second" dataObjectRef="Data"/>
+    <dataObjectReference id="Third" dataObjectRef="Data"/>
+    <task id="Work" name="Work" xmlns:local="urn:association-fixture" xmlns:custom="urn:old-owner">
+      <ioSpecification>
+        <dataInput id="WorkInput"/><dataOutput id="WorkOutput"/>
+        <inputSet><dataInputRefs>WorkInput</dataInputRefs></inputSet>
+        <outputSet><dataOutputRefs>WorkOutput</dataOutputRefs></outputSet>
+      </ioSpecification>
+      <property id="WorkProperty"/>
+      <dataInputAssociation id="Read">
+        <extensionElements><custom:tag data="keep"/></extensionElements>
+        <sourceRef>First</sourceRef><sourceRef>Second</sourceRef><targetRef>WorkInput</targetRef>
+        <transformation>original transformation</transformation>
+        <assignment id="Assignment"><from>from expression</from><to>to expression</to></assignment>
+      </dataInputAssociation>
+      <dataOutputAssociation id="Write"><sourceRef>WorkOutput</sourceRef><targetRef>Second</targetRef></dataOutputAssociation>
+    </task>
+    <task id="Other" name="Other" xmlns:local="urn:other" xmlns:custom="urn:new-owner">
+      <ioSpecification>
+        <dataInput id="OtherInput"/>
+        <inputSet><dataInputRefs>OtherInput</dataInputRefs></inputSet><outputSet/>
+      </ioSpecification>
+    </task>
+    <intermediateCatchEvent id="Catch" name="Catch">
+      <dataOutput id="CatchOutput"/><outputSet><dataOutputRefs>CatchOutput</dataOutputRefs></outputSet>
+      <messageEventDefinition/>
+    </intermediateCatchEvent>
+    <task id="NoPort"/>
+    <subProcess id="Sub"><task id="Nested"><ioSpecification><dataInput id="NestedInput"/><inputSet/><outputSet/></ioSpecification></task></subProcess>
+    <sequenceFlow id="Keep" sourceRef="Work" targetRef="Other"/>
+  </process>
+  <d:BPMNDiagram id="Diagram1"><d:BPMNPlane id="Plane1" bpmnElement="Process">
+      <d:BPMNShape id="First1" bpmnElement="First"><dc:Bounds x="40" y="100" width="36" height="50"/></d:BPMNShape>
+      <d:BPMNShape id="Second1" bpmnElement="Second"><dc:Bounds x="420" y="100" width="36" height="50"/></d:BPMNShape>
+      <d:BPMNShape id="Third1" bpmnElement="Third"><dc:Bounds x="60" y="235" width="36" height="50"/></d:BPMNShape>
+      <d:BPMNShape id="Work1" bpmnElement="Work"><dc:Bounds x="180" y="100" width="100" height="60"/></d:BPMNShape>
+      <d:BPMNShape id="Other1" bpmnElement="Other"><dc:Bounds x="180" y="230" width="100" height="60"/></d:BPMNShape>
+      <d:BPMNShape id="Catch1" bpmnElement="Catch"><dc:Bounds x="400" y="230" width="36" height="36"/></d:BPMNShape>
+      <d:BPMNShape id="NoPort1" bpmnElement="NoPort"><dc:Bounds x="300" y="300" width="72" height="60"/></d:BPMNShape>
+      <d:BPMNShape id="Nested1" bpmnElement="Nested"><dc:Bounds x="270" y="380" width="72" height="60"/></d:BPMNShape>
+      <d:BPMNEdge id="Read1" bpmnElement="Read" sourceElement="First1" targetElement="Work1"><di:waypoint x="76" y="125"/><di:waypoint x="180" y="130"/><d:BPMNLabel><dc:Bounds x="90" y="112" width="60" height="15"/></d:BPMNLabel><x:edgeNote xmlns:x="urn:di-example" flag="keep"/></d:BPMNEdge>
+      <d:BPMNEdge id="Write1" bpmnElement="Write" sourceElement="Work1" targetElement="Second1"><di:waypoint x="280" y="130"/><di:waypoint x="420" y="125"/></d:BPMNEdge>
+      <d:BPMNEdge id="Keep1" bpmnElement="Keep"><di:waypoint x="230" y="160"/><di:waypoint x="230" y="230"/></d:BPMNEdge>
+  </d:BPMNPlane></d:BPMNDiagram>
+  <d:BPMNDiagram id="Diagram2"><d:BPMNPlane id="Plane2" bpmnElement="Process">
+      <d:BPMNShape id="First2" bpmnElement="First"><dc:Bounds x="40" y="500" width="36" height="50"/></d:BPMNShape>
+      <d:BPMNShape id="Second2" bpmnElement="Second"><dc:Bounds x="420" y="500" width="36" height="50"/></d:BPMNShape>
+      <d:BPMNShape id="Third2" bpmnElement="Third"><dc:Bounds x="60" y="635" width="36" height="50"/></d:BPMNShape>
+      <d:BPMNShape id="Work2" bpmnElement="Work"><dc:Bounds x="180" y="500" width="100" height="60"/></d:BPMNShape>
+      <d:BPMNShape id="Other2" bpmnElement="Other"><dc:Bounds x="180" y="630" width="100" height="60"/></d:BPMNShape>
+      <d:BPMNShape id="Catch2" bpmnElement="Catch"><dc:Bounds x="400" y="630" width="36" height="36"/></d:BPMNShape>
+      <d:BPMNShape id="NoPort2" bpmnElement="NoPort"><dc:Bounds x="300" y="700" width="72" height="60"/></d:BPMNShape>
+      <d:BPMNShape id="Nested2" bpmnElement="Nested"><dc:Bounds x="270" y="780" width="72" height="60"/></d:BPMNShape>
+      <d:BPMNEdge id="Read2" bpmnElement="Read" sourceElement="First2" targetElement="Work2"><di:waypoint x="76" y="525"/><di:waypoint x="180" y="530"/><d:BPMNLabel><dc:Bounds x="90" y="112" width="60" height="15"/></d:BPMNLabel><x:edgeNote xmlns:x="urn:di-example" flag="keep"/></d:BPMNEdge>
+      <d:BPMNEdge id="Write2" bpmnElement="Write" sourceElement="Work2" targetElement="Second2"><di:waypoint x="280" y="530"/><di:waypoint x="420" y="525"/></d:BPMNEdge>
+      <d:BPMNEdge id="Keep2" bpmnElement="Keep"><di:waypoint x="230" y="560"/><di:waypoint x="230" y="630"/></d:BPMNEdge>
+  </d:BPMNPlane></d:BPMNDiagram>
+</definitions>
