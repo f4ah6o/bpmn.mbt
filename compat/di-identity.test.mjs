@@ -175,3 +175,69 @@ test('duplicate diagram keys and duplicate DI keys are rejected atomically', () 
     }
   }
 });
+
+function containedRepresentations(kind, overlap = false) {
+  const positions = [0, overlap ? 0 : 500];
+  const parentShape = (id, element, x) =>
+    `<d:BPMNShape id="${id}" bpmnElement="${element}"><dc:Bounds x="${x}" y="0" width="460" height="240"/></d:BPMNShape>`;
+  const contents = positions.map((x, i) => [
+    parentShape('Container' + i, 'Container', x),
+    ...[['A', 30], ['B', 250]].map(([id, offset]) =>
+      `<d:BPMNShape id="${id}${i}" bpmnElement="${id}"><dc:Bounds x="${x + offset}" y="60" width="80" height="60"/></d:BPMNShape>`),
+    `<d:BPMNEdge id="Link${i}" bpmnElement="F" sourceElement="A${i}" targetElement="B${i}">
+      <di:waypoint x="${x + 110}" y="90"/><di:waypoint x="${x + 250}" y="90"/>
+    </d:BPMNEdge>`,
+  ].join('')).join('');
+  const semantic = '<task id="A"/><task id="B"/><sequenceFlow id="F" sourceRef="A" targetRef="B"/>';
+  const body = kind === 'participant'
+    ? `<collaboration id="C"><participant id="Container" processRef="P"/></collaboration><process id="P">${semantic}</process>`
+    : kind === 'lane'
+      ? `<process id="P"><laneSet><lane id="Container"><flowNodeRef>A</flowNodeRef><flowNodeRef>B</flowNodeRef></lane></laneSet>${semantic}</process>`
+      : `<process id="P"><subProcess id="Container">${semantic}</subProcess></process>`;
+  return { xml: `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:containment">
+    ${body}<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="${kind === 'participant' ? 'C' : 'P'}">${contents}</d:BPMNPlane></d:BPMNDiagram></definitions>` };
+}
+
+for (const api of [bpmn, wasm]) {
+  for (const kind of ['lane', 'participant', 'subprocess']) {
+    test(`addressed containment selects the original ${kind} and its children · ${api === bpmn ? 'JS' : 'Wasm GC'}`, () => {
+      const editor = api.createEditor(containedRepresentations(kind));
+      const movedKeys = (before, after) => new Set(api.diffDetailed(before, after).geometry.map(row => row.di_key));
+      try {
+        const before = editor.state();
+        const moved = editor.apply({ type: 'moveDi', diagramKey: 'D', diKey: 'A1', x: 560, y: 80 });
+        assert.deepEqual(movedKeys(before, moved), new Set(['A1', 'Link1']));
+        const resized = editor.apply({ type: 'resizeDi', diagramKey: 'D', diKey: 'A1', width: 110, height: 70 });
+        assert.deepEqual(movedKeys(moved, resized), new Set(['A1', 'Link1']));
+        const container = editor.apply({ type: 'moveDi', diagramKey: 'D', diKey: 'Container1', x: 600, y: 20 });
+        assert.deepEqual(movedKeys(resized, container), new Set(['Container1', 'A1', 'B1', 'Link1']));
+        assert.equal(editor.undo().xml, resized.xml);
+        const checkpoint = editor.state();
+        assert.throws(() => editor.apply({ type: 'moveDi', diagramKey: 'D', diKey: 'A1', x: 40, y: 80 }),
+          error => error.diagnostic?.code === 'outside-container');
+        assert.deepEqual(editor.state(), checkpoint);
+        assert.equal(editor.undo().xml, moved.xml);
+        assert.equal(editor.undo().xml, before.xml);
+        assert.equal(editor.redo().xml, moved.xml);
+        assert.equal(editor.redo().xml, resized.xml);
+        assert.equal(editor.redo().xml, container.xml);
+      } finally {
+        editor.dispose();
+      }
+
+      const ambiguous = api.createEditor(containedRepresentations(kind, true));
+      try {
+        const before = ambiguous.state();
+        for (const diKey of ['A1', 'Container1']) {
+          assert.throws(() => ambiguous.apply({ type: 'moveDi', diagramKey: 'D', diKey, x: 40, y: 30 }),
+            error => error.diagnostic?.code === 'ambiguous-container');
+          assert.deepEqual(ambiguous.state(), before);
+        }
+      } finally {
+        ambiguous.dispose();
+      }
+    });
+  }
+}
