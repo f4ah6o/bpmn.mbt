@@ -71,6 +71,51 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     } finally { editor.dispose(); }
   });
 
+  test('auto-place treats missing lane orientation as horizontal, but respects explicit vertical · ' + backend, () => {
+    const xml = fixture('auto-placement.bpmn').replace('x="260" y="100"', 'x="390" y="100"');
+    const command = { type: 'appendAuto', source: 'Source', id: 'Next', flowId: 'NextFlow' };
+    for (const [orientation, expected] of [
+      ['', { x: 260, y: 100 }],
+      [' isHorizontal="true"', { x: 260, y: 100 }],
+      [' isHorizontal="false"', { x: 100, y: 216 }],
+    ]) {
+      const source = xml.replace('bpmnElement="SourceLane" isHorizontal="true"', 'bpmnElement="SourceLane"' + orientation);
+      const editor = api.createEditor({ xml: source });
+      try {
+        editor.apply(command);
+        const { x, y } = editor.draw().shapes.find((shape) => shape.id === 'Next').bounds;
+        assert.deepEqual({ x, y }, expected);
+      } finally { editor.dispose(); }
+    }
+  });
+
+  test('manual and automatic append preserve ordering before trailing process properties · ' + backend, () => {
+    const base = fixture('auto-placement.bpmn')
+      .replace('<bpmn:process id="Placement">', '<bpmn:resource id="R" name="Example resource"/><bpmn:process id="Placement">');
+    const trailers = [
+      '<bpmn:resourceRole id="Role"><bpmn:resourceRef>R</bpmn:resourceRef></bpmn:resourceRole>',
+      '<bpmn:correlationSubscription id="Subscription" correlationKeyRef="Key"/>',
+      '<bpmn:supports>Other</bpmn:supports>',
+    ];
+    const common = { source: 'Source', id: 'Next', flowId: 'NextFlow' };
+    for (const trailer of trailers) {
+      const xml = base.replace('</bpmn:process>', trailer + '</bpmn:process>');
+      const tag = '<bpmn:' + trailer.split(':')[1].split(/[ >]/)[0];
+      for (const command of [{ type: 'appendAuto', ...common }, { type: 'append', ...common, x: 100, y: 220 }]) {
+        const editor = api.createEditor({ xml });
+        try {
+          const result = editor.apply(command).xml;
+          const following = result.indexOf(tag);
+          assert(following >= 0);
+          for (const id of ['Next', 'NextFlow']) {
+            const index = result.indexOf('id="' + id + '"');
+            assert(index >= 0 && index < following);
+          }
+        } finally { editor.dispose(); }
+      }
+    }
+  });
+
   test('auto-place fails atomically if a lane is full or source DI is ambiguous · ' + backend, () => {
     const xml = fixture('auto-placement.bpmn');
     const command = { type: 'appendAuto', source: 'Source', id: 'Next', flowId: 'NextFlow' };

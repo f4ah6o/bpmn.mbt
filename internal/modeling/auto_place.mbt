@@ -92,7 +92,8 @@ fn auto_task_position(
           raise append_auto_no_space(source)
         }
         let strip = kind(entry, "Lane") || kind(entry, "Participant")
-        let horizontal_shape = is_true(doc, shape, "isHorizontal")
+        let horizontal_shape = shape.node.get("isHorizontal") is None ||
+          is_true(doc, shape, "isHorizontal")
         if lane.map(l => l.index) == Some(entry.index) {
           lane_visible = true
           horizontal = horizontal_shape

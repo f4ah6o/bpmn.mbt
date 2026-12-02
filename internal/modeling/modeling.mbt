@@ -492,7 +492,18 @@ fn insert_semantic_node(
               artifact ||
               child_type == "bpmn:MessageFlow" ||
               child_type == "bpmn:Conversation"
-            "messageFlow" | "flowElement" => artifact
+            "messageFlow" => artifact
+            "flowElement" =>
+              artifact ||
+              (
+                kind(owner, "Process") &&
+                (
+                  doc.registry.is_a(child_type, "bpmn:ResourceRole") ||
+                  ["correlationSubscription", "supports"].contains(
+                    child.name_part,
+                  )
+                )
+              )
             _ => false
           }
         }
