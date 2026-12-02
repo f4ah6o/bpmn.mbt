@@ -26,21 +26,15 @@ fn validate_inclusive_selection(
 }
 
 ///|
-fn reachable_incoming(
+fn incoming_predecessors(
   sim : Simulator,
-  frame : Int32,
   join : @model.Entry,
-  missing : Set[Int32],
-) -> Bool {
+  flows : Array[@model.Entry],
+) -> Set[Int32] {
   let doc = sim.doc
-  let pending = sim.tokens
-    .filter(t => t.frame == frame)
-    .filter_map(t => doc.lookup(t.at))
-  for child in sim.frames.values() {
-    if child.parent == frame && doc.lookup(child.subprocess) is Some(node) {
-      pending.push(node)
-    }
-  }
+  let pending = flows.filter_map(flow => {
+    doc.lookup(node_ref(doc, flow, "sourceRef"))
+  })
   let visited = Set([])
   while pending.pop() is Some(node) {
     if node.index == join.index ||
@@ -49,16 +43,13 @@ fn reachable_incoming(
       continue
     }
     visited.insert(node.index)
-    for flow in sim.graph.outgoing.get(node.index).unwrap_or([]) {
-      if missing.contains(flow.index) {
-        return true
-      }
-      if doc.lookup(node_ref(doc, flow, "targetRef")) is Some(target) {
-        pending.push(target)
+    for flow in sim.graph.incoming.get(node.index).unwrap_or([]) {
+      if doc.lookup(node_ref(doc, flow, "sourceRef")) is Some(source) {
+        pending.push(source)
       }
     }
   }
-  false
+  visited
 }
 
 ///|
@@ -69,7 +60,8 @@ fn inclusive_arrivals(
   incoming : Array[@model.Entry],
 ) -> Array[Int32]? {
   let arrivals = []
-  let missing = Set([])
+  let missing = []
+  let supplied = []
   for flow in incoming {
     let candidate = if token.arrived_by == flow.id() {
       Some(token)
@@ -83,11 +75,31 @@ fn inclusive_arrivals(
       })
     }
     match candidate {
-      Some(candidate) => arrivals.push(candidate.serial)
-      None => missing.insert(flow.index)
+      Some(candidate) => {
+        arrivals.push(candidate.serial)
+        supplied.push(flow)
+      }
+      None => missing.push(flow)
     }
   }
-  if !missing.is_empty() && reachable_incoming(sim, token.frame, join, missing) {
+  if missing.is_empty() {
+    return Some(arrivals)
+  }
+  let reaches_missing = incoming_predecessors(sim, join, missing)
+  let reaches_supplied = incoming_predecessors(sim, join, supplied)
+  // Upstream excludes each live scope that can also reach a supplied flow.
+  let requires_wait = fn(id : String) -> Bool {
+    match sim.doc.lookup(id) {
+      Some(node) =>
+        reaches_missing.contains(node.index) &&
+        !reaches_supplied.contains(node.index)
+      None => false
+    }
+  }
+  if sim.tokens.any(t => t.frame == token.frame && requires_wait(t.at)) ||
+    sim.frames
+    .values()
+    .any(child => child.parent == token.frame && requires_wait(child.subprocess)) {
     None
   } else {
     Some(arrivals)

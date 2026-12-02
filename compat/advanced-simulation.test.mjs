@@ -136,3 +136,32 @@ test('inclusive joins consume just one arrival per participating flow', () => {
     assert.deepEqual(locations(sim.step({ serial: at(sim, 'Join').serial })), ['Done', 'Done']);
   } finally { sim.dispose(); }
 });
+
+for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  for (const interrupting of [true, false]) {
+    test(`inclusive join reevaluates a scope after a boundary timer · ${interrupting} · ${backend}`, () => {
+      const doc = graph(`<startEvent id="Start"/><parallelGateway id="Fork"/>
+        <task id="Ready"/><task id="Host"/>
+        <boundaryEvent id="Timer" attachedToRef="Host" cancelActivity="${interrupting}"><timerEventDefinition/></boundaryEvent>
+        <inclusiveGateway id="Join"/><endEvent id="Done"/>`,
+        [['In', 'Start', 'Fork'], ['ToReady', 'Fork', 'Ready'], ['ToHost', 'Fork', 'Host'],
+          ['FromReady', 'Ready', 'Join'], ['FromHost', 'Host', 'Join'], ['FromTimer', 'Timer', 'Join'], ['Out', 'Join', 'Done']]);
+      const sim = api.createSimulator(doc, 'P');
+      try {
+        sim.step();
+        sim.step();
+        sim.step({ serial: at(sim, 'Ready').serial });
+        const join = at(sim, 'Join').serial;
+        assert.equal(sim.step({ serial: join }).diagnostics[0].code, 'simulation-join');
+        const fired = sim.triggerBoundary('Timer', { tokenSerial: at(sim, 'Host').serial });
+        assert.deepEqual(locations(fired), interrupting ? ['Join', 'Join'] : ['Host', 'Join', 'Join']);
+        assert(fired.tokens.some(token => token.arrived_by === 'FromTimer'));
+        if (!interrupting) {
+          assert.equal(sim.step({ serial: join }).diagnostics[0].code, 'simulation-join');
+          sim.step({ serial: at(sim, 'Host').serial });
+        }
+        assert.deepEqual(locations(sim.step({ serial: join })), ['Done']);
+      } finally { sim.dispose(); }
+    });
+  }
+}

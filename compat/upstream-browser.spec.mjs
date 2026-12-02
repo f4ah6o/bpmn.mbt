@@ -198,3 +198,30 @@ for (const interrupting of [true, false]) {
     } finally { sim.dispose(); }
   });
 }
+
+test('inclusive join excludes a live scope that also reaches a supplied flow', async ({ page }) => {
+  const xml = advancedGraph(`<startEvent id="Start"/><parallelGateway id="Fork"/>
+    <task id="Choice"/><task id="Ready"/><task id="Missing"/><inclusiveGateway id="Join"/><endEvent id="End"/>`, [
+    ['Begin', 'Start', 'Fork'], ['ToChoice', 'Fork', 'Choice'], ['ToReady', 'Fork', 'Ready'],
+    ['ViaReady', 'Choice', 'Ready'], ['ToMissing', 'Choice', 'Missing'],
+    ['ReadyArrival', 'Ready', 'Join'], ['MissingArrival', 'Missing', 'Join'], ['Finish', 'Join', 'End'],
+  ]);
+  const doc = bpmn.layout({ xml });
+  const sim = bpmn.createSimulator(doc, 'P');
+  try {
+    sim.step();
+    sim.step();
+    sim.step({ serial: sim.state().tokens.find(token => token.at === 'Ready').serial });
+    expect(sim.state().tokens.map(token => token.at).sort()).toEqual(['Choice', 'Join']);
+    const local = sim.step({ serial: sim.state().tokens.find(token => token.at === 'Join').serial });
+    await page.goto('/compat.html');
+    const upstream = await page.evaluate(([xml, options]) => window.runUpstream(xml, options), [
+      doc.xml, { process: 'P', start: 'Start', wait: ['Choice'] },
+    ]);
+    expect(upstream.hosts).toEqual(['Choice']);
+    expect(upstream.traversed.at(-1)).toBe('Finish');
+    expect(local.diagnostics).toEqual([]);
+    expect(local.tokens.map(token => token.at).sort()).toEqual(['Choice', 'End']);
+    expect(upstream.traversed.sort()).toEqual(traversed(local).sort());
+  } finally { sim.dispose(); }
+});

@@ -1084,7 +1084,7 @@
         ]
       },
       "local": {
-        "behavior": "Inclusive splits accept an outgoing subset. Joins consume one arrival per participating incoming flow and wait only for reachable missing arrivals within the same execution frame.",
+        "behavior": "Inclusive splits accept an outgoing subset. Joins consume one arrival per participating incoming flow and wait when a live scope in the same execution frame can reach a missing incoming flow without also reaching a supplied flow.",
         "paths": [
           "../simulator_inclusive.mbt",
           "../internal/simulation/simulation.mbt",
