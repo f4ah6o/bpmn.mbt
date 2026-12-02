@@ -291,26 +291,51 @@ fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
 
 ///|
 pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
+  draw_detailed(doc, diagram_id?).drawing
+}
+
+///|
+pub struct DetailedDrawing {
+  drawing : Drawing
+  diagram_key : String?
+  diagram_keys : Array[String]
+  shape_keys : Array[String]
+  edge_keys : Array[String]
+}
+
+///|
+pub fn draw_detailed(
+  doc : Document,
+  diagram_id? : String,
+  diagram_key? : String,
+) -> DetailedDrawing raise Failure {
   let (active, diagnostics) = if diagrams(doc).is_empty() {
     layout(doc)
   } else {
     (doc, [])
   }
-  let chosen = diagrams(active)
+  let available = @di.addressed_diagrams(active)
+  let chosen = if diagram_key is Some(key) {
+    Some(@di.resolve_diagram(active, key))
+  } else {
+    available
     .iter()
-    .find_first(fn(e) { diagram_id is None || e.id() == diagram_id })
+    .find_first(fn(e) { diagram_id is None || e.diagram.id() == diagram_id })
+  }
   if diagram_id is Some(requested) && chosen is None {
     raise fail("unknown-diagram", "Unknown BPMN diagram", id=requested)
   }
   let shapes = []
   let edges = []
+  let shape_keys = []
+  let edge_keys = []
   if chosen is Some(diagram) {
-    let plane = active
-      .children(diagram)
-      .iter()
-      .find_first(fn(e) { e.kind == "bpmndi:BPMNPlane" })
-    if plane is Some(plane) {
-      for element in active.children(plane) {
+    if diagram.plane is Some(plane) {
+      for item in @di.addressed_entries(active, diagram) {
+        let element = item.entry
+        if element.parent != Some(plane.index) {
+          continue
+        }
         let target = active.resolve(element, attr(element, "bpmnElement"))
         guard target is Some(target) else {
           diagnostics.push(
@@ -396,6 +421,7 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
           } else {
             @schema.name_part(target.kind)
           }
+          shape_keys.push(item.key)
           shapes.push({
             id: id(target),
             kind: notation,
@@ -467,6 +493,7 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
             "unsupported"
           }
           let (source, endpoint) = @graph.edge_endpoints(active, target)
+          edge_keys.push(item.key)
           edges.push({
             id: id(target),
             source_id: source.bind(fn(entry) { entry.id() }),
@@ -488,16 +515,34 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
       }
     } else {
       diagnostics.push(
-        diagram.located("render-missing-plane", "Diagram has no plane"),
+        diagram.diagram.located("render-missing-plane", "Diagram has no plane"),
       )
     }
   }
   {
-    diagram_id: chosen.bind(fn(d) { d.id() }),
-    viewport: drawing_viewport(shapes, edges),
-    shapes,
-    edges,
-    diagnostics,
+    drawing: {
+      diagram_id: chosen.bind(fn(d) { d.diagram.id() }),
+      viewport: drawing_viewport(shapes, edges),
+      shapes,
+      edges,
+      diagnostics,
+    },
+    diagram_key: chosen.bind(fn(d) {
+      if d.key == "" {
+        None
+      } else {
+        Some(d.key)
+      }
+    }),
+    diagram_keys: available.filter_map(fn(d) {
+      if d.key == "" {
+        None
+      } else {
+        Some(d.key)
+      }
+    }),
+    shape_keys,
+    edge_keys,
   }
 }
 
@@ -781,7 +826,7 @@ fn svg_rect(out : StringBuilder, b : Bounds, extra : String) -> Unit {
 }
 
 ///|
-fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
+fn svg_shape(out : StringBuilder, shape : Shape, key : String?) -> Unit {
   let b = shape.bounds
   let x = b.x.to_string()
   let y = b.y.to_string()
@@ -802,6 +847,7 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
   out.write_string(
     "<g data-element=\"" +
     escape(shape.id) +
+    di_key_attribute(key) +
     "\" data-kind=\"" +
     shape.kind +
     "\" stroke=\"" +
@@ -1125,7 +1171,7 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
 }
 
 ///|
-fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
+fn svg_edge(out : StringBuilder, edge : Edge, key : String?) -> Unit {
   let points = edge.points.map(svg_position).join(" ")
   let stroke = if edge.stroke == "" { "#344c63" } else { edge.stroke }
   let attrs = match edge.kind {
@@ -1158,6 +1204,7 @@ fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
   out.write_string(
     "<g data-element=\"" +
     escape(edge.id) +
+    di_key_attribute(key) +
     "\" data-kind=\"edge\" color=\"" +
     stroke +
     "\">",
@@ -1221,7 +1268,16 @@ fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
 }
 
 ///|
-pub fn drawing_svg(drawing : Drawing) -> String {
+fn di_key_attribute(key : String?) -> String {
+  key.map(k => "\" data-di-key=\"" + escape(k)).unwrap_or("")
+}
+
+///|
+pub fn drawing_svg(
+  drawing : Drawing,
+  shape_keys? : Array[String],
+  edge_keys? : Array[String],
+) -> String {
   let out = StringBuilder()
   let b = drawing.viewport
   out.write_string(
@@ -1243,17 +1299,17 @@ pub fn drawing_svg(drawing : Drawing) -> String {
   let backdrop = fn(s : Shape) {
     ["pool", "lane", "group", "choreography"].contains(s.kind) || s.expanded
   }
-  for shape in drawing.shapes {
+  for i, shape in drawing.shapes {
     if backdrop(shape) {
-      svg_shape(out, shape)
+      svg_shape(out, shape, shape_keys.bind(keys => keys.get(i)))
     }
   }
-  for edge in drawing.edges {
-    svg_edge(out, edge)
+  for i, edge in drawing.edges {
+    svg_edge(out, edge, edge_keys.bind(keys => keys.get(i)))
   }
-  for shape in drawing.shapes {
+  for i, shape in drawing.shapes {
     if !backdrop(shape) {
-      svg_shape(out, shape)
+      svg_shape(out, shape, shape_keys.bind(keys => keys.get(i)))
     }
   }
   out.write_string("</svg>")

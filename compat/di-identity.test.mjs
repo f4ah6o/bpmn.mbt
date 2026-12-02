@@ -94,3 +94,150 @@ test('detailed geometry retains anonymous diagram order, repeated edges, label s
   assert(rows.some((row) => row.di_id === 'Removed' && row.property === 'waypoints' && row.after === null));
   assert(rows.some((row) => row.di_id === 'Added' && row.property === 'waypoints' && row.before === null));
 });
+
+const targetShape = '<d:BPMNShape id="Target" bpmnElement="B"><dc:Bounds x="400" y="20" width="80" height="60"/></d:BPMNShape>';
+const route = (id, source, y) =>
+  `<d:BPMNEdge id="${id}" bpmnElement="F" ${source ? 'sourceElement="' + source + '"' : ''} targetElement="Target"><di:waypoint x="90" y="${y}"/><di:waypoint x="400" y="50"/><d:BPMNLabel><dc:Bounds x="200" y="50" width="80" height="20"/></d:BPMNLabel></d:BPMNEdge>`;
+const repeated = (second, diagramId = 'D') =>
+  doc(diagram(diagramId, shape('S1') + shape(second).replace('y="20"', 'y="170"') +
+    targetShape + route('FirstRoute', 'S1', 50) + route('SecondRoute', second, 200)) +
+    diagram('OtherD', shape('Other')));
+
+for (const api of [bpmn, wasm]) {
+  for (const [diagramId, second, diagramKey, diKey] of [
+    ['D', 'S2', 'D', 'S2'],
+    [null, null, '#P/0', '#bpmndi:BPMNShape/A/0'],
+  ]) {
+    test(`draw and edit only the addressed DI representation · ${api === bpmn ? 'JS' : 'Wasm GC'} · ${diKey}`, () => {
+      const source = repeated(second, diagramId);
+      const editor = api.createEditor(source);
+      try {
+        const before = editor.state();
+        const original = editor.drawDetailed(diagramKey);
+        assert.deepEqual(original, api.drawDetailed(source, diagramKey));
+        assert.deepEqual(original.drawing, editor.draw(diagramId ?? undefined));
+        assert.deepEqual(original.shape_keys, ['S1', diKey, 'Target']);
+        assert.deepEqual(original.edge_keys, ['FirstRoute', 'SecondRoute']);
+        assert(editor.renderSvgDetailed(diagramKey).includes('data-di-key="' + diKey + '"'));
+        assert(!editor.renderSvg(diagramId ?? undefined).includes('data-di-key'));
+        const address = { diagramKey, diKey };
+        const moved = editor.apply({ type: 'moveDi', ...address, x: 120, y: 160 });
+        const resized = editor.apply({ type: 'resizeDi', ...address, width: 95, height: 60 });
+        const changed = editor.drawDetailed(diagramKey);
+        assert.deepEqual(changed.drawing.shapes[0], original.drawing.shapes[0]);
+        assert.deepEqual(changed.drawing.shapes[1].bounds, { x: 120, y: 160, width: 95, height: 60 });
+        assert.deepEqual(changed.drawing.edges[0], original.drawing.edges[0]);
+        assert.notDeepEqual(changed.drawing.edges[1].points, original.drawing.edges[1].points);
+        assert.deepEqual(changed.drawing.edges[1].label_bounds, original.drawing.edges[1].label_bounds);
+        const diff = api.diffDetailed(before, resized);
+        assert.deepEqual(diff.semantic, []);
+        assert.deepEqual(new Set(diff.geometry.map((row) => row.diagram_id + ':' + row.di_key)),
+          new Set([diagramKey + ':SecondRoute', diagramKey + ':' + diKey]));
+        assert.equal(editor.undo().xml, moved.xml);
+        const checkpoint = editor.state();
+        for (const [pair, error] of [
+          [{ diagramKey: 'missing', diKey }, 'unknown-diagram'],
+          [{ diagramKey, diKey: 'missing' }, 'unknown-di'],
+          [{ diagramKey, diKey: 'SecondRoute' }, 'wrong-di-kind'],
+          [{ diagramKey: 'OtherD', diKey }, 'unknown-di'],
+        ]) {
+          assert.throws(() => editor.apply({ type: 'moveDi', ...pair, x: 0, y: 0 }), (issue) => issue.diagnostic?.code === error);
+          assert.deepEqual(editor.state(), checkpoint);
+        }
+        assert.equal(editor.redo().xml, resized.xml);
+        assert.equal(editor.undo().xml, moved.xml);
+        assert.equal(editor.undo().xml, before.xml);
+        editor.apply({ type: 'move', id: 'A', x: 20, y: 20 }, diagramId ?? undefined);
+        const legacy = editor.drawDetailed(diagramKey).drawing;
+        assert.equal(legacy.shapes[0].bounds.x, 20);
+        assert.equal(legacy.shapes[1].bounds.x, 10);
+      } finally {
+        editor.dispose();
+      }
+    });
+  }
+}
+
+test('duplicate diagram keys and duplicate DI keys are rejected atomically', () => {
+  for (const [source, code] of [
+    [doc(diagram('D', shape('S1')) + diagram('D', shape('S2'))), 'ambiguous-diagram'],
+    [doc(diagram('D', shape('S1') + shape('S1'))), 'ambiguous-di'],
+  ]) {
+    for (const api of [bpmn, wasm]) {
+      const editor = api.createEditor(source);
+      try {
+        const before = editor.state();
+        assert.throws(() => editor.apply({ type: 'resizeDi', diagramKey: 'D', diKey: 'S1', width: 120, height: 60 }), (issue) => issue.diagnostic?.code === code);
+        assert.deepEqual(editor.state(), before);
+      } finally {
+        editor.dispose();
+      }
+    }
+  }
+});
+
+function containedRepresentations(kind, overlap = false) {
+  const positions = [0, overlap ? 0 : 500];
+  const parentShape = (id, element, x) =>
+    `<d:BPMNShape id="${id}" bpmnElement="${element}"><dc:Bounds x="${x}" y="0" width="460" height="240"/></d:BPMNShape>`;
+  const contents = positions.map((x, i) => [
+    parentShape('Container' + i, 'Container', x),
+    ...[['A', 30], ['B', 250]].map(([id, offset]) =>
+      `<d:BPMNShape id="${id}${i}" bpmnElement="${id}"><dc:Bounds x="${x + offset}" y="60" width="80" height="60"/></d:BPMNShape>`),
+    `<d:BPMNEdge id="Link${i}" bpmnElement="F" sourceElement="A${i}" targetElement="B${i}">
+      <di:waypoint x="${x + 110}" y="90"/><di:waypoint x="${x + 250}" y="90"/>
+    </d:BPMNEdge>`,
+  ].join('')).join('');
+  const semantic = '<task id="A"/><task id="B"/><sequenceFlow id="F" sourceRef="A" targetRef="B"/>';
+  const body = kind === 'participant'
+    ? `<collaboration id="C"><participant id="Container" processRef="P"/></collaboration><process id="P">${semantic}</process>`
+    : kind === 'lane'
+      ? `<process id="P"><laneSet><lane id="Container"><flowNodeRef>A</flowNodeRef><flowNodeRef>B</flowNodeRef></lane></laneSet>${semantic}</process>`
+      : `<process id="P"><subProcess id="Container">${semantic}</subProcess></process>`;
+  return { xml: `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:containment">
+    ${body}<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="${kind === 'participant' ? 'C' : 'P'}">${contents}</d:BPMNPlane></d:BPMNDiagram></definitions>` };
+}
+
+for (const api of [bpmn, wasm]) {
+  for (const kind of ['lane', 'participant', 'subprocess']) {
+    test(`addressed containment selects the original ${kind} and its children · ${api === bpmn ? 'JS' : 'Wasm GC'}`, () => {
+      const editor = api.createEditor(containedRepresentations(kind));
+      const movedKeys = (before, after) => new Set(api.diffDetailed(before, after).geometry.map(row => row.di_key));
+      try {
+        const before = editor.state();
+        const moved = editor.apply({ type: 'moveDi', diagramKey: 'D', diKey: 'A1', x: 560, y: 80 });
+        assert.deepEqual(movedKeys(before, moved), new Set(['A1', 'Link1']));
+        const resized = editor.apply({ type: 'resizeDi', diagramKey: 'D', diKey: 'A1', width: 110, height: 70 });
+        assert.deepEqual(movedKeys(moved, resized), new Set(['A1', 'Link1']));
+        const container = editor.apply({ type: 'moveDi', diagramKey: 'D', diKey: 'Container1', x: 600, y: 20 });
+        assert.deepEqual(movedKeys(resized, container), new Set(['Container1', 'A1', 'B1', 'Link1']));
+        assert.equal(editor.undo().xml, resized.xml);
+        const checkpoint = editor.state();
+        assert.throws(() => editor.apply({ type: 'moveDi', diagramKey: 'D', diKey: 'A1', x: 40, y: 80 }),
+          error => error.diagnostic?.code === 'outside-container');
+        assert.deepEqual(editor.state(), checkpoint);
+        assert.equal(editor.undo().xml, moved.xml);
+        assert.equal(editor.undo().xml, before.xml);
+        assert.equal(editor.redo().xml, moved.xml);
+        assert.equal(editor.redo().xml, resized.xml);
+        assert.equal(editor.redo().xml, container.xml);
+      } finally {
+        editor.dispose();
+      }
+
+      const ambiguous = api.createEditor(containedRepresentations(kind, true));
+      try {
+        const before = ambiguous.state();
+        for (const diKey of ['A1', 'Container1']) {
+          assert.throws(() => ambiguous.apply({ type: 'moveDi', diagramKey: 'D', diKey, x: 40, y: 30 }),
+            error => error.diagnostic?.code === 'ambiguous-container');
+          assert.deepEqual(ambiguous.state(), before);
+        }
+      } finally {
+        ambiguous.dispose();
+      }
+    });
+  }
+}

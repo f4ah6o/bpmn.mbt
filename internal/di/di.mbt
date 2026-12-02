@@ -209,3 +209,150 @@ pub fn waypoint(node : @tree.Element) -> Point? {
 pub fn geometry_entry(entry : @model.Entry) -> Bool {
   [@model.bpmndi, @model.dc, @model.di].contains(entry.node.uri)
 }
+
+///|
+#derive(Eq, ToJson)
+pub(all) struct DiAddress {
+  diagram_key : String
+  di_key : String
+}
+
+///|
+pub struct AddressedDiagram {
+  key : String
+  diagram : @model.Entry
+  plane : @model.Entry?
+}
+
+///|
+pub struct AddressedDi {
+  key : String
+  entry : @model.Entry
+  element_id : String
+}
+
+///|
+fn occurrence_key(
+  entry : @model.Entry,
+  group : String,
+  counts : Map[String, Int32],
+) -> String {
+  guard entry.id() is None else { return entry.id().unwrap() }
+  let occurrence = counts.get(group).unwrap_or(0)
+  counts[group] = occurrence + 1
+  "#" + group + "/" + occurrence.to_string()
+}
+
+///|
+pub fn addressed_diagrams(doc : Document) -> Array[AddressedDiagram] {
+  let counts = Map([])
+  diagrams(doc).map(fn(diagram) {
+    let plane = doc
+      .children(diagram)
+      .iter()
+      .find_first(p => p.kind == "bpmndi:BPMNPlane")
+    // Diagrams without planes were omitted from detailed diffs and have no DI address.
+    let key = match plane {
+      Some(plane) =>
+        occurrence_key(
+          diagram,
+          @model_ops.node_ref(doc, plane, "bpmnElement"),
+          counts,
+        )
+      None => diagram.id().unwrap_or("")
+    }
+    { key, diagram, plane, }
+  })
+}
+
+///|
+pub fn addressed_entries(
+  doc : Document,
+  diagram : AddressedDiagram,
+) -> Array[AddressedDi] {
+  guard diagram.plane is Some(plane) else { return [] }
+  let counts = Map([])
+  let entries = doc.children(plane) +
+    doc.children(diagram.diagram).filter(e => e.kind == "bpmndi:BPMNLabelStyle")
+  entries.map(fn(entry) {
+    let raw = @model_ops.attr(entry, "bpmnElement")
+    let element_id = doc.resolve(entry, raw).map(@model_ops.id).unwrap_or(raw)
+    let key = occurrence_key(entry, entry.kind + "/" + element_id, counts)
+    { key, entry, element_id, }
+  })
+}
+
+///|
+pub fn resolve_diagram(
+  doc : Document,
+  key : String,
+) -> AddressedDiagram raise @model.Failure {
+  let matches = addressed_diagrams(doc).filter(d => d.key == key && key != "")
+  match matches {
+    [diagram] => diagram
+    [] =>
+      raise @model_ops.fail(
+        "unknown-diagram",
+        "Unknown BPMN diagram key",
+        id=key,
+      )
+    _ =>
+      raise @model_ops.fail(
+        "ambiguous-diagram",
+        "BPMN diagram key matches multiple diagrams",
+        id=key,
+      )
+  }
+}
+
+///|
+pub fn resolve_di(
+  doc : Document,
+  address : DiAddress,
+  expected_kind : String,
+) -> (@model.Entry, @model.Entry) raise @model.Failure {
+  let diagram = resolve_diagram(doc, address.diagram_key)
+  guard diagram.plane is Some(plane) else {
+    raise @model_ops.fail(
+      "missing-plane",
+      "A diagram plane is required for the edit",
+      id=address.diagram_key,
+    )
+  }
+  if doc
+    .children(diagram.diagram)
+    .filter(p => p.kind == "bpmndi:BPMNPlane")
+    .length() !=
+    1 {
+    raise @model_ops.fail(
+      "ambiguous-diagram",
+      "BPMN diagram has multiple planes",
+      id=address.diagram_key,
+    )
+  }
+  let matches = addressed_entries(doc, diagram).filter(e => {
+    e.key == address.di_key
+  })
+  guard matches is [item] else {
+    if matches.is_empty() {
+      raise @model_ops.fail(
+        "unknown-di",
+        "Unknown DI key in this diagram",
+        id=address.di_key,
+      )
+    }
+    raise @model_ops.fail(
+      "ambiguous-di",
+      "DI key matches multiple entries in this diagram",
+      id=address.di_key,
+    )
+  }
+  if item.entry.kind != expected_kind {
+    raise @model_ops.fail(
+      "wrong-di-kind",
+      "DI address requires " + expected_kind,
+      id=address.di_key,
+    )
+  }
+  (plane, item.entry)
+}

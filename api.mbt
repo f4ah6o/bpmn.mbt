@@ -9,7 +9,7 @@ pub using @model {
 }
 
 ///|
-pub using @di {diagram_ids}
+pub using @di {type DiAddress, diagram_ids}
 
 ///|
 pub using @render {render_svg}
@@ -360,6 +360,49 @@ pub fn layout(
 ///|
 pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
   public_drawing(@render.draw(doc, diagram_id?))
+}
+
+///|
+/// Shape and edge key arrays are parallel to the corresponding drawing arrays.
+#derive(ToJson)
+pub struct DetailedDrawing {
+  drawing : Drawing
+  diagram_key : String?
+  diagram_keys : Array[String]
+  shape_keys : Array[String]
+  edge_keys : Array[String]
+}
+
+///|
+pub fn draw_detailed(
+  doc : Document,
+  diagram_key? : String,
+) -> DetailedDrawing raise Failure {
+  let detailed = @render.draw_detailed(doc, diagram_key?)
+  {
+    drawing: public_drawing(detailed.drawing),
+    diagram_key: detailed.diagram_key,
+    diagram_keys: detailed.diagram_keys,
+    shape_keys: detailed.shape_keys,
+    edge_keys: detailed.edge_keys,
+  }
+}
+
+///|
+pub fn drawing_svg_detailed(drawing : DetailedDrawing) -> String {
+  @render.drawing_svg(
+    internal_drawing(drawing.drawing),
+    shape_keys=drawing.shape_keys,
+    edge_keys=drawing.edge_keys,
+  )
+}
+
+///|
+pub fn render_svg_detailed(
+  doc : Document,
+  diagram_key? : String,
+) -> String raise Failure {
+  drawing_svg_detailed(draw_detailed(doc, diagram_key?))
 }
 
 ///|

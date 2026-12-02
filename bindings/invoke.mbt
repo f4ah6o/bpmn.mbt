@@ -65,6 +65,17 @@ fn require_simulator(args : Json) -> @bpmn.Simulator raise @model.Failure {
 }
 
 ///|
+fn di_address(args : Json) -> @bpmn.DiAddress raise @model.Failure {
+  guard optional(args, "diagramKey") is Some(diagram_key) &&
+    optional(args, "diKey") is Some(di_key) &&
+    diagram_key != "" &&
+    di_key != "" else {
+    raise issue("invalid-di-address", "Provide a diagramKey and diKey")
+  }
+  { diagram_key, di_key, }
+}
+
+///|
 fn command(args : Json) -> @bpmn.Command raise @model.Failure {
   let id = string(args, "id")
   match string(args, "type") {
@@ -82,6 +93,14 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
     "move" => Move(id~, x=number(args, "x"), y=number(args, "y"))
     "resize" =>
       Resize(id~, width=number(args, "width"), height=number(args, "height"))
+    "moveDi" =>
+      MoveDi(address=di_address(args), x=number(args, "x"), y=number(args, "y"))
+    "resizeDi" =>
+      ResizeDi(
+        address=di_address(args),
+        width=number(args, "width"),
+        height=number(args, "height"),
+      )
     "connect" =>
       Connect(
         id~,
@@ -201,6 +220,20 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       )
     "draw" =>
       json(@bpmn.draw(document(args), diagram_id?=optional(args, "diagramId")))
+    "drawDetailed" =>
+      json(
+        @bpmn.draw_detailed(
+          document(args),
+          diagram_key?=optional(args, "diagramKey"),
+        ),
+      )
+    "renderSvgDetailed" =>
+      json(
+        @bpmn.render_svg_detailed(
+          document(args),
+          diagram_key?=optional(args, "diagramKey"),
+        ),
+      )
     "diffXml" =>
       json(@bpmn.diff_xml(string(args, "before"), string(args, "after")))
     "validateSimulation" =>
@@ -247,10 +280,12 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
     "editorState" => editor_state(require_editor(args))
     "apply" => {
       let editor = require_editor(args)
-      let diagnostics = editor.apply(
-        command(@schema.get(args, "command")),
-        diagram_id?=optional(args, "diagramId"),
-      )
+      let edit = command(@schema.get(args, "command"))
+      let diagnostics = if optional(args, "diagramKey") is Some(key) {
+        editor.apply_on_diagram(edit, key)
+      } else {
+        editor.apply(edit, diagram_id?=optional(args, "diagramId"))
+      }
       editor_state(editor, diagnostics~)
     }
     "undo" => {

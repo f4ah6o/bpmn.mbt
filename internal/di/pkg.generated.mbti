@@ -8,6 +8,10 @@ import {
 }
 
 // Values
+pub fn addressed_diagrams(@bpmn_moddle.Document) -> Array[AddressedDiagram]
+
+pub fn addressed_entries(@bpmn_moddle.Document, AddressedDiagram) -> Array[AddressedDi]
+
 pub fn diagram_ids(@bpmn_moddle.Document) -> Array[String]
 
 pub fn diagram_node(String) -> @moddle_xml.Element
@@ -26,6 +30,10 @@ pub fn number(@moddle_xml.Element, String) -> Double?
 
 pub fn read_bounds(@moddle_xml.Element) -> Bounds?
 
+pub fn resolve_di(@bpmn_moddle.Document, DiAddress, String) -> (@bpmn_moddle.Entry, @bpmn_moddle.Entry) raise @bpmn_moddle.Failure
+
+pub fn resolve_diagram(@bpmn_moddle.Document, String) -> AddressedDiagram raise @bpmn_moddle.Failure
+
 pub fn set_bounds(@moddle_xml.Element, Bounds) -> Unit
 
 pub fn waypoint(@moddle_xml.Element) -> Point?
@@ -35,12 +43,30 @@ pub fn write_route(@moddle_xml.Element, Bounds, Bounds, Bool) -> Unit
 // Errors
 
 // Types and methods
+pub struct AddressedDi {
+  key : String
+  entry : @bpmn_moddle.Entry
+  element_id : String
+}
+
+pub struct AddressedDiagram {
+  key : String
+  diagram : @bpmn_moddle.Entry
+  plane : @bpmn_moddle.Entry?
+}
+
 #derive(Eq, @json.ToJson)
 pub(all) struct Bounds {
   x : Double
   y : Double
   width : Double
   height : Double
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct DiAddress {
+  diagram_key : String
+  di_key : String
 }
 
 #derive(Eq, @json.ToJson)

@@ -196,3 +196,28 @@ test('downloads an explicit interoperable BPMN export and retains the default ex
     expect(xml).toContain('<outgoing>' + child + '</outgoing>');
   }
 });
+
+test('selects and edits the second repeated representation in an anonymous diagram', async ({ page }) => {
+  const xml = (await readFile(fixture('data-associations.bpmn'), 'utf8'))
+    .replace(' id="Diagram2"', '')
+    .replace('<d:BPMNShape id="Second2"', '<d:BPMNShape bpmnElement="First"><dc:Bounds x="310" y="610" width="36" height="50"/></d:BPMNShape><d:BPMNShape id="Second2"');
+  await page.goto('/');
+  await page.getByLabel('Open BPMN').setInputFiles({ name: 'repeated.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await page.getByLabel('Diagram', { exact: true }).selectOption('#Process/0');
+  const anonymous = svg(page).locator('[data-di-key="#bpmndi:BPMNShape/First/0"]');
+  const first = svg(page).locator('[data-di-key="First2"]');
+  const route = svg(page).locator('[data-di-key="Read2"] polyline');
+  const originalRoute = await route.getAttribute('points');
+  await anonymous.click();
+  await expect(anonymous).toHaveClass(/\bselected\b/);
+  await expect(first).not.toHaveClass(/\bselected\b/);
+  await page.getByText('Size and position', { exact: true }).click();
+  await expect(page.getByLabel('X', { exact: true })).toHaveValue('310');
+  await page.getByLabel('X', { exact: true }).fill('330');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(page.getByLabel('X', { exact: true })).toHaveValue('330');
+  await page.getByLabel('Width', { exact: true }).fill('52');
+  await page.getByRole('button', { name: 'Resize', exact: true }).click();
+  await expect(page.getByLabel('Width', { exact: true })).toHaveValue('52');
+  await expect(route).toHaveAttribute('points', originalRoute);
+});

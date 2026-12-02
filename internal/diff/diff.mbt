@@ -1,8 +1,8 @@
 ///|
-using @di {diagrams, geometry_entry, label_bounds, read_bounds, waypoint}
+using @di {geometry_entry, label_bounds, read_bounds, waypoint}
 
 ///|
-using @model_ops {attr, id, node_ref, own_child}
+using @model_ops {id, own_child}
 
 ///|
 using @model {type Document}
@@ -245,37 +245,14 @@ fn semantic_owner(doc : Document, entry : @model.Entry) -> String {
 ///|
 fn geometry_records(doc : Document) -> Map[String, Map[String, GeometryRecord]] {
   let result = Map([])
-  let diagram_counts : Map[String, Int32] = Map([])
-  for diagram in diagrams(doc) {
-    guard doc
-      .children(diagram)
-      .iter()
-      .find_first(fn(e) { e.kind == "bpmndi:BPMNPlane" })
-      is Some(plane) else {
-      continue
-    }
-    let root_id = node_ref(doc, plane, "bpmnElement")
-    let occurrence = diagram_counts.get(root_id).unwrap_or(0)
-    if diagram.id() is None {
-      diagram_counts[root_id] = occurrence + 1
-    }
-    let key = diagram
-      .id()
-      .unwrap_or("#" + root_id + "/" + occurrence.to_string())
-    let records = result.get(key).unwrap_or(Map([]))
-    result[key] = records
-    let counts : Map[String, Int32] = Map([])
-    for
-      e in doc.children(plane) +
-      doc.children(diagram).filter(fn(e) { e.kind == "bpmndi:BPMNLabelStyle" }) {
-      let element_id = attr(e, "bpmnElement")
-      let element_id = doc.resolve(e, element_id).map(id).unwrap_or(element_id)
-      let group = e.kind + "/" + element_id
-      let occurrence = counts.get(group).unwrap_or(0)
-      if e.id() is None {
-        counts[group] = occurrence + 1
-      }
-      let key = e.id().unwrap_or("#" + group + "/" + occurrence.to_string())
+  for diagram in @di.addressed_diagrams(doc) {
+    guard diagram.plane is Some(_) else { continue }
+    let records = result.get(diagram.key).unwrap_or(Map([]))
+    result[diagram.key] = records
+    for item in @di.addressed_entries(doc, diagram) {
+      let e = item.entry
+      let key = item.key
+      let element_id = item.element_id
       let record : Map[String, Json] = Map([])
       if e.kind == "bpmndi:BPMNShape" {
         record["bounds"] = to_json(

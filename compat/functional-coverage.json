@@ -486,7 +486,7 @@
       "id": "di-addressed-editing",
       "section": "modeling",
       "name": "Address a specific DI representation for modeling",
-      "status": "unsupported",
+      "status": "implemented",
       "upstream": {
         "behavior": "The pinned bpmn-js importer warns about multiple DI declarations for the same semantic element on a plane.",
         "references": [
@@ -497,16 +497,17 @@
         ]
       },
       "local": {
-        "behavior": "[`Move` and `Resize`](../editor.mbt#L14) take a semantic ID and modeler selection uses that ID. A move of a repeated shape affects the first representation in document order.",
+        "behavior": "Detailed drawing and SVG expose the same keys as the detailed diff. MoveDi and ResizeDi target one representation and update its connections. Anonymous keys describe document order in the current drawing.",
         "paths": [
-          "../editor.mbt",
+          "../internal/di/di.mbt",
+          "../internal/render/render.mbt",
           "../internal/modeling/modeling.mbt",
           "../site/src/main.tsx"
         ]
       },
-      "evidence": "`node compat/functional-probes.mjs reviewRouting`.",
+      "evidence": "[Cross-backend DI edits](di-identity.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt) and [workbench selection](browser.spec.mjs).",
       "issues": [
-        "../issues/open/20261202-di-specific-modeling-operations.md"
+        "../issues/done/20261202-di-specific-modeling-operations.md"
       ]
     },
     {

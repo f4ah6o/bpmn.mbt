@@ -347,6 +347,119 @@ fn lane_container(
 }
 
 ///|
+fn containing_representation(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  owners : Set[Int32],
+  child : Bounds,
+  child_id : String,
+) -> @model.Entry? raise Failure {
+  let mut result = None
+  let mut visible = false
+  for shape in shapes {
+    guard doc.resolve(shape, attr(shape, "bpmnElement")) is Some(owner) &&
+      owners.contains(owner.index) &&
+      bounds_node(shape).bind(read_bounds) is Some(bounds) else {
+      continue
+    }
+    visible = true
+    if encloses(bounds, child) {
+      if result is Some(_) {
+        raise fail(
+          "ambiguous-container",
+          "Multiple container representations enclose the original shape",
+          id=child_id,
+        )
+      }
+      result = Some(shape)
+    }
+  }
+  if visible && result is None {
+    raise fail(
+      "outside-container",
+      "The original shape is outside its container representations",
+      id=child_id,
+    )
+  }
+  result
+}
+
+///|
+fn validate_addressed_containment(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  entry : @model.Entry,
+  old : Bounds,
+  next : Bounds,
+) -> Unit raise Failure {
+  fn check(owners : Set[Int32]) -> Unit raise Failure {
+    if !owners.is_empty() &&
+      containing_representation(doc, shapes, owners, old, id(entry))
+      .bind(bounds_node)
+      .bind(read_bounds)
+      is Some(bounds) &&
+      !encloses(bounds, next) {
+      raise fail(
+        "outside-container",
+        "Shape must fit inside its original container representation",
+        id=id(entry),
+      )
+    }
+  }
+  let mut cursor = doc.parent(entry)
+  while cursor is Some(parent) {
+    if kind(parent, "Lane") || is_a(doc, parent, "SubProcess") {
+      check(Set([parent.index]))
+    }
+    if kind(parent, "Process") {
+      let pools = Set([])
+      for participant in doc.entries {
+        if kind(participant, "Participant") &&
+          doc
+          .resolve(participant, attr(participant, "processRef"))
+          .map(e => e.index) ==
+          Some(parent.index) {
+          pools.insert(participant.index)
+        }
+      }
+      check(pools)
+      break
+    }
+    cursor = doc.parent(parent)
+  }
+  let lanes = doc
+    .references()
+    .filter_map(r => {
+      if r.property == "flowNodeRef" &&
+        kind(r.owner, "Lane") &&
+        r.target is Some(node) &&
+        descendant(doc, entry, node) {
+        Some(r.owner)
+      } else {
+        None
+      }
+    })
+  let outer_lanes = Set([])
+  for lane in lanes {
+    if lanes.any(other => {
+        other.index != lane.index && descendant(doc, other, lane)
+      }) {
+      outer_lanes.insert(lane.index)
+    }
+  }
+  for lane in outer_lanes {
+    check(Set([lane]))
+  }
+  let inner_lanes = Set([])
+  for lane in lanes {
+    if !outer_lanes.contains(lane.index) {
+      inner_lanes.insert(lane.index)
+    }
+  }
+  check(inner_lanes)
+}
+
+///|
 fn dock(boundary : Bounds, host : Bounds, x : Double, y : Double) -> Bounds {
   let cx = x + boundary.width / 2.0
   let cy = y + boundary.height / 2.0
@@ -1001,8 +1114,44 @@ pub fn move_shapes(
   height : Double?,
 ) -> Unit raise Failure {
   let entry = required(doc, id)
-  guard diagram_element(doc, plane, id).bind(bounds_node) is Some(node) &&
-    read_bounds(node) is Some(old) else {
+  guard diagram_element(doc, plane, id) is Some(shape) else {
+    raise fail(
+      "missing-shape",
+      "The element has no valid shape on this diagram",
+      id~,
+    )
+  }
+  move_shape(doc, plane, shape, entry, x, y, width, height, addressed=false)
+}
+
+///|
+pub fn move_di(
+  doc : Document,
+  address : @di.DiAddress,
+  x : Double?,
+  y : Double?,
+  width : Double?,
+  height : Double?,
+) -> Unit raise Failure {
+  let (plane, shape) = @di.resolve_di(doc, address, "bpmndi:BPMNShape")
+  let entry = required(doc, node_ref(doc, shape, "bpmnElement"))
+  move_shape(doc, plane, shape, entry, x, y, width, height, addressed=true)
+}
+
+///|
+fn move_shape(
+  doc : Document,
+  plane : @model.Entry,
+  shape : @model.Entry,
+  entry : @model.Entry,
+  x : Double?,
+  y : Double?,
+  width : Double?,
+  height : Double?,
+  addressed~ : Bool,
+) -> Unit raise Failure {
+  let id = self_id(entry)
+  guard bounds_node(shape).bind(read_bounds) is Some(old) else {
     raise fail(
       "missing-shape",
       "The element has no valid shape on this diagram",
@@ -1016,12 +1165,31 @@ pub fn move_shapes(
     height: height.unwrap_or(old.height),
   }
   validate_extent(next.x, next.y, next.width, next.height, id)
+  let plane_members = doc.children(plane)
+  let plane_shapes = plane_members.filter(e => e.kind == "bpmndi:BPMNShape")
   if kind(entry, "BoundaryEvent") {
-    guard diagram_bounds(doc, plane, node_ref(doc, entry, "attachedToRef"))
-      is Some(host) else {
+    let host_id = node_ref(doc, entry, "attachedToRef")
+    let host = if addressed {
+      route_shape(
+        doc,
+        plane,
+        host_id,
+        None,
+        None,
+        Some({ x: old.x + old.width / 2.0, y: old.y + old.height / 2.0, }),
+        Map([]),
+      )
+      .bind(bounds_node)
+      .bind(read_bounds)
+    } else {
+      diagram_bounds(doc, plane, host_id)
+    }
+    guard host is Some(host) else {
       raise fail("invalid-attachment", "Boundary event host is missing", id~)
     }
     next = dock(next, host, next.x, next.y)
+  } else if addressed {
+    validate_addressed_containment(doc, plane_shapes, entry, old, next)
   } else if first_some(
       lane_container(doc, plane, entry),
       nearby_container(doc, plane, entry),
@@ -1030,8 +1198,22 @@ pub fn move_shapes(
     !encloses(container, next) {
     raise fail("outside-container", "Shape must fit inside its container", id~)
   }
-  let moved : Map[String, Bounds] = Map([])
-  moved[id] = next
+  let moved : Map[Int32, Bounds] = Map([])
+  moved[shape.index] = next
+  fn edit_representations(child : @model.Entry) -> Array[@model.Entry] {
+    if addressed {
+      plane_members.filter(e => {
+        e.kind == "bpmndi:BPMNShape" &&
+        doc.resolve(e, attr(e, "bpmnElement")).map(target => target.index) ==
+        Some(child.index)
+      })
+    } else {
+      match diagram_element(doc, plane, self_id(child)) {
+        Some(shape) => [shape]
+        None => []
+      }
+    }
+  }
   let dx = next.x - old.x
   let dy = next.y - old.y
   let pool_process = if kind(entry, "Participant") {
@@ -1056,21 +1238,38 @@ pub fn move_shapes(
       @graph.data_association(child) {
       continue
     }
-    if (
-        descendant(doc, child, entry) ||
-        pool_process.map(fn(p) { descendant(doc, child, p) }).unwrap_or(false) ||
-        (!members.is_empty() && inside_lane_member(doc, child, members))
-      ) &&
-      diagram_bounds(doc, plane, self_id(child)) is Some(b) {
-      let translated = { ..b, x: b.x + dx, y: b.y + dy, }
-      if !encloses(next, translated) {
-        raise fail(
-          "outside-container",
-          "Resizing would leave a child outside its container",
-          id=self_id(child),
-        )
+    if descendant(doc, child, entry) ||
+      pool_process.map(fn(p) { descendant(doc, child, p) }).unwrap_or(false) ||
+      (!members.is_empty() && inside_lane_member(doc, child, members)) {
+      for child_shape in edit_representations(child) {
+        guard bounds_node(child_shape).bind(read_bounds) is Some(b) else {
+          continue
+        }
+        if addressed {
+          if !encloses(old, b) {
+            continue
+          }
+          validate_addressed_containment(doc, plane_shapes, child, b, b)
+          ignore(
+            containing_representation(
+              doc,
+              plane_shapes,
+              Set([entry.index]),
+              b,
+              self_id(child),
+            ),
+          )
+        }
+        let translated = { ..b, x: b.x + dx, y: b.y + dy, }
+        if !encloses(next, translated) {
+          raise fail(
+            "outside-container",
+            "Resizing would leave a child outside its container",
+            id=self_id(child),
+          )
+        }
+        moved[child_shape.index] = translated
       }
-      moved[self_id(child)] = translated
     }
   }
   for boundary in doc.entries {
@@ -1078,25 +1277,44 @@ pub fn move_shapes(
       continue
     }
     let attachment = node_ref(doc, boundary, "attachedToRef")
-    if moved.get(attachment) is Some(host) &&
-      diagram_bounds(doc, plane, self_id(boundary)) is Some(b) &&
-      diagram_bounds(doc, plane, attachment) is Some(original) {
-      moved[self_id(boundary)] = dock(
-        b,
-        host,
-        b.x + host.x - original.x,
-        b.y + host.y - original.y,
-      )
+    for boundary_shape in edit_representations(boundary) {
+      guard bounds_node(boundary_shape).bind(read_bounds) is Some(b) else {
+        continue
+      }
+      let host = if addressed {
+        route_shape(
+          doc,
+          plane,
+          attachment,
+          None,
+          None,
+          Some({ x: b.x + b.width / 2.0, y: b.y + b.height / 2.0, }),
+          Map([]),
+        )
+      } else {
+        diagram_element(doc, plane, attachment)
+      }
+      if host is Some(host) &&
+        moved.get(host.index) is Some(host_bounds) &&
+        bounds_node(host).bind(read_bounds) is Some(original) {
+        moved[boundary_shape.index] = dock(
+          b,
+          host_bounds,
+          b.x + host_bounds.x - original.x,
+          b.y + host_bounds.y - original.y,
+        )
+      }
     }
   }
   let originals : Map[Int32, Bounds] = Map([])
-  for entry_id, bounds in moved {
-    guard diagram_element(doc, plane, entry_id) is Some(shape) &&
-      bounds_node(shape) is Some(box) &&
-      read_bounds(box) is Some(before) else {
+  let moved_ids : Set[String] = Set([])
+  for index, bounds in moved {
+    let shape = doc.entries[index]
+    guard bounds_node(shape) is Some(box) && read_bounds(box) is Some(before) else {
       continue
     }
     originals[shape.index] = before
+    moved_ids.insert(node_ref(doc, shape, "bpmnElement"))
     set_bounds(box, bounds)
     if own_child(shape.node, @model.bpmndi, "BPMNLabel").bind(fn(n) {
         own_child(n, @model.dc, "Bounds")
@@ -1119,7 +1337,7 @@ pub fn move_shapes(
     let (source, target) = @graph.edge_endpoints(doc, edge)
     let source = source.map(@model_ops.id).unwrap_or("")
     let target = target.map(@model_ops.id).unwrap_or("")
-    if moved.contains(source) || moved.contains(target) {
+    if moved_ids.contains(source) || moved_ids.contains(target) {
       let endpoints = route_shapes(
         doc,
         plane,

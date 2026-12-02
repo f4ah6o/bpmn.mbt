@@ -24,6 +24,8 @@ pub(all) enum Command {
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
   Resize(id~ : String, width~ : Double, height~ : Double)
+  MoveDi(address~ : DiAddress, x~ : Double, y~ : Double)
+  ResizeDi(address~ : DiAddress, width~ : Double, height~ : Double)
   Connect(id~ : String, source~ : String, target~ : String, type_name~ : String)
   Reconnect(id~ : String, source~ : String, target~ : String)
   SetName(String, String)
@@ -90,10 +92,35 @@ pub fn Editor::apply(
   command : Command,
   diagram_id? : String,
 ) -> Array[Diagnostic] raise Failure {
+  self.apply_command(command, diagram_id, None)
+}
+
+///|
+pub fn Editor::apply_on_diagram(
+  self : Editor,
+  command : Command,
+  diagram_key : String,
+) -> Array[Diagnostic] raise Failure {
+  self.apply_command(command, None, Some(diagram_key))
+}
+
+///|
+fn Editor::apply_command(
+  self : Editor,
+  command : Command,
+  diagram_id : String?,
+  diagram_key : String?,
+) -> Array[Diagnostic] raise Failure {
   let mut candidate = self.current.copy()
   let mut diagnostics = []
   let geometry = match command {
-    Create(..) | Move(..) | Resize(..) | Connect(..) | Reconnect(..) => true
+    Create(..)
+    | Move(..)
+    | Resize(..)
+    | MoveDi(..)
+    | ResizeDi(..)
+    | Connect(..)
+    | Reconnect(..) => true
     _ => false
   }
   if geometry && diagrams(candidate).is_empty() {
@@ -101,11 +128,26 @@ pub fn Editor::apply(
     candidate = laid_out
     diagnostics = warnings
   }
+  fn plane(doc : Document) -> @model.Entry raise Failure {
+    if diagram_key is Some(key) {
+      let diagram = @di.resolve_diagram(doc, key)
+      guard diagram.plane is Some(plane) else {
+        raise @model_ops.fail(
+          "missing-plane",
+          "A diagram plane is required for the edit",
+          id=key,
+        )
+      }
+      plane
+    } else {
+      diagram_plane(doc, diagram_id)
+    }
+  }
   match command {
     Create(parent~, type_name~, id~, name~, x~, y~, attached_to~) =>
       create(
         candidate,
-        diagram_plane(candidate, diagram_id),
+        plane(candidate),
         parent,
         type_name,
         id,
@@ -116,40 +158,35 @@ pub fn Editor::apply(
       )
     Delete(id) => delete(candidate, id)
     Move(id~, x~, y~) =>
-      move_shapes(
-        candidate,
-        diagram_plane(candidate, diagram_id),
-        id,
-        Some(x),
-        Some(y),
-        None,
-        None,
-      )
+      move_shapes(candidate, plane(candidate), id, Some(x), Some(y), None, None)
     Resize(id~, width~, height~) =>
       move_shapes(
         candidate,
-        diagram_plane(candidate, diagram_id),
+        plane(candidate),
         id,
         None,
         None,
         Some(width),
         Some(height),
       )
-    Connect(id~, source~, target~, type_name~) =>
-      connect(
+    MoveDi(address~, x~, y~) =>
+      @modeling.move_di(candidate, address, Some(x), Some(y), None, None)
+    ResizeDi(address~, width~, height~) =>
+      @modeling.move_di(
         candidate,
-        diagram_plane(candidate, diagram_id),
-        id,
-        source,
-        target,
-        type_name,
+        address,
         None,
+        None,
+        Some(width),
+        Some(height),
       )
+    Connect(id~, source~, target~, type_name~) =>
+      connect(candidate, plane(candidate), id, source, target, type_name, None)
     Reconnect(id~, source~, target~) => {
       let entry = required(candidate, id)
       connect(
         candidate,
-        diagram_plane(candidate, diagram_id),
+        plane(candidate),
         id,
         source,
         target,
