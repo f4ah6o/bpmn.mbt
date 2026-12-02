@@ -50,6 +50,21 @@ pub(all) enum Command {
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
+  ApplyTemplateValues(
+    id~ : String,
+    template~ : Json,
+    previous~ : Json?,
+    generated~ : Array[String],
+  )
+  UnlinkTemplate(String)
+  RemoveTemplate(id~ : String, template~ : Json)
+  SetTemplateField(
+    id~ : String,
+    template~ : Json,
+    field_id~ : String,
+    value~ : Json,
+    generated~ : Array[String],
+  )
 }
 
 ///|
@@ -257,6 +272,26 @@ fn Editor::apply_command(
       set_property(candidate, required(candidate, id), property, value)
     ApplyTemplate(id~, template~, previous~) =>
       apply_template(candidate, required(candidate, id), template, previous)
+    ApplyTemplateValues(id~, template~, previous~, generated~) =>
+      @extensions.apply_template_values(
+        candidate,
+        required(candidate, id),
+        template,
+        previous,
+        generated,
+      )
+    UnlinkTemplate(id) => @extensions.unlink_template(required(candidate, id))
+    RemoveTemplate(id~, template~) =>
+      @extensions.remove_template(candidate, required(candidate, id), template)
+    SetTemplateField(id~, template~, field_id~, value~, generated~) =>
+      @extensions.set_template_field(
+        candidate,
+        required(candidate, id),
+        template,
+        field_id,
+        value,
+        generated,
+      )
   }
   candidate.reindex()
   ignore(stringify(candidate))

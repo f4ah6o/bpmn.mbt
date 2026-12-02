@@ -74,6 +74,10 @@ Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an associat
 
 The editor supports `Append` for a task and its sequence flow in one undo step, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector.
 
+Load a template catalog in the workbench to resolve the exact applied ID and version after opening a BPMN file. Updates require the applied definition and an applicable newer version. Unlink keeps the values and removes template metadata. Remove template values uses the exact definition to clear its owned fields.
+
+Conditions compare typed values with `equals`. The native `ApplyTemplateValues` and `SetTemplateField` commands accept caller-provided UUID v4 strings indexed by property order. JS and Wasm GC request these from host crypto. Reapplication and compatible updates retain committed UUIDs for the same generated binding. Undo and redo restore the committed XML.
+
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
 counting only anonymous peers of the same kind and reference in document

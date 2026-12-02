@@ -4,6 +4,7 @@ package "f4ah6o/bpmn"
 import {
   "f4ah6o/bpmn/bpmn_moddle",
   "f4ah6o/bpmn/internal/di",
+  "f4ah6o/bpmn/internal/extensions",
   "moonbitlang/core/json",
 }
 
@@ -39,6 +40,10 @@ pub fn render_svg_detailed(@bpmn_moddle.Document, diagram_key? : String) -> Stri
 pub fn stringify(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
 
 pub fn stringify_interoperable(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
+
+pub fn template_compatible(@bpmn_moddle.Document, String, @json.Json) -> Bool raise @bpmn_moddle.Failure
+
+pub fn template_fields(@bpmn_moddle.Document, String, @json.Json) -> Array[@extensions.TemplateField] raise @bpmn_moddle.Failure
 
 pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
 
@@ -82,6 +87,10 @@ pub(all) enum Command {
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : @json.Json, previous~ : @json.Json?)
+  ApplyTemplateValues(id~ : String, template~ : @json.Json, previous~ : @json.Json?, generated~ : Array[String])
+  UnlinkTemplate(String)
+  RemoveTemplate(id~ : String, template~ : @json.Json)
+  SetTemplateField(id~ : String, template~ : @json.Json, field_id~ : String, value~ : @json.Json, generated~ : Array[String])
 }
 
 #derive(@json.ToJson)
@@ -257,5 +266,7 @@ pub using @bpmn_moddle {type Diagnostic}
 pub using @bpmn_moddle {type Document}
 
 pub using @bpmn_moddle {type Failure}
+
+pub using @extensions {type TemplateField}
 
 // Traits

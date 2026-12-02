@@ -1,6 +1,6 @@
 # 要素テンプレートとその所有値を削除する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ vendor-template.json を Work に適用した後、removeTemplate は invalid-co
 
 ## 受け入れ条件
 
-- [ ] queue ヘッダーなど所有値とテンプレートの識別情報が削除され、無関係な拡張は残る。
-- [ ] 定義を照合できない場合は変更を止め、成功時は Undo/Redo を検証する。
+- [x] queue ヘッダーなど所有値とテンプレートの識別情報が削除され、無関係な拡張は残る。
+- [x] 定義を照合できない場合は変更を止め、成功時は Undo/Redo を検証する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 正確な版のカタログ、所有フィールド、型付き条件、UUID の編集と再読込を検証。 [両バインディング](../../compat/template-lifecycle.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ワークベンチ](../../compat/browser.spec.mjs)

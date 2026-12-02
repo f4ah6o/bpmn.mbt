@@ -322,7 +322,16 @@ fn parse_binding(property : Json) -> Binding? {
       ("taskHeaders", "header", "key", get_text(binding, "key"), "value")
     "zeebe:property" => ("properties", "property", "name", name, "value")
     "zeebe:input" =>
-      ("ioMapping", "input", "target", get_text(binding, "target"), "source")
+      (
+        "ioMapping",
+        "input",
+        "target",
+        @model_ops.first_some(
+          optional_text(binding, "target"),
+          optional_text(binding, "name"),
+        ).unwrap_or(""),
+        "source",
+      )
     "zeebe:output" =>
       ("ioMapping", "output", "source", get_text(binding, "source"), "target")
     _ => return None
@@ -331,6 +340,14 @@ fn parse_binding(property : Json) -> Binding? {
     return None
   }
   Some({ group, tag, key_attr, key, attr, value, })
+}
+
+///|
+fn optional_text(value : Json, key : String) -> String? {
+  match @schema.get(value, key) {
+    String(text) if text != "" => Some(text)
+    _ => None
+  }
 }
 
 ///|
@@ -370,17 +387,21 @@ pub fn validate_template(template : Json) -> Array[Diagnostic] {
   let seen : Map[String, Bool] = Map([])
   if @schema.get(template, "properties") is Array(fields) {
     for index, property in fields {
-      let field_type = get_text(property, "type")
+      let field_type = template_field_type(property)
       let field_value = @schema.get(property, "value")
       if !["String", "Text", "Hidden", "Dropdown", "Boolean", "Number"].contains(
           field_type,
         ) {
         add("Unsupported template field type at property " + index.to_string())
       }
-      if !(@schema.get(property, "generatedValue") is Null) ||
-        !(@schema.get(property, "condition") is Null) {
+      let generator = @schema.get(property, "generatedValue")
+      if !(generator is Null) &&
+        (
+          get_text(generator, "type") != "uuid" ||
+          !["Hidden", "Text", "String"].contains(field_type)
+        ) {
         add(
-          "Generated and conditional fields require unsupported template behavior at property " +
+          "UUID generation requires a supported string field at property " +
           index.to_string(),
         )
       }
@@ -451,6 +472,7 @@ pub fn validate_template(template : Json) -> Array[Diagnostic] {
         }
         let constraints = @schema.get(property, "constraints")
         if @schema.get(constraints, "notEmpty") is True &&
+          !is_generated(property) &&
           binding.value.trim().is_empty() {
           add("Required value missing at property " + index.to_string())
         }
@@ -460,6 +482,9 @@ pub fn validate_template(template : Json) -> Array[Diagnostic] {
     }
   } else {
     add("Template requires a properties array")
+  }
+  if template_field_order(template) is Err(message) {
+    add(message)
   }
   issues
 }
@@ -653,17 +678,42 @@ pub fn replace_task(
 }
 
 ///|
+pub fn template_compatible(
+  doc : Document,
+  entry : @model.Entry,
+  template : Json,
+) -> Bool {
+  let target = get_text(@schema.get(template, "elementType"), "value")
+  @schema.array(@schema.get(template, "appliesTo")).any(t => {
+    doc.is_a(entry, @schema.string(t))
+  }) &&
+  (
+    target == "" ||
+    target == entry.kind ||
+    (is_a(doc, entry, "Task") && doc.registry.is_a(target, "bpmn:Task"))
+  )
+}
+
+///|
 pub fn apply_template(
   doc : Document,
   entry : @model.Entry,
   template : Json,
   previous : Json?,
 ) -> Unit raise Failure {
-  if validate_template(template).get(0) is Some(issue) {
-    raise @model.Failure::Failure(issue)
-  }
-  let applies = @schema.array(@schema.get(template, "appliesTo"))
-  if !applies.any(fn(t) { doc.is_a(entry, @schema.string(t)) }) {
+  apply_template_values(doc, entry, template, previous, [])
+}
+
+///|
+pub fn apply_template_values(
+  doc : Document,
+  entry : @model.Entry,
+  template : Json,
+  previous : Json?,
+  generated : Array[String],
+) -> Unit raise Failure {
+  let graph = checked_fields(template)
+  if !template_compatible(doc, entry, template) {
     raise fail(
       "template-incompatible",
       "Template does not apply to the selected BPMN type",
@@ -671,16 +721,8 @@ pub fn apply_template(
     )
   }
   let current = entry.node.get("modelerTemplate", uri=zeebe_uri)
-  let current_version = entry.node.get("modelerTemplateVersion", uri=zeebe_uri)
-  let version = @schema.get(template, "version")
-  let version_text = if version is Null {
-    None
-  } else {
-    Some(version.stringify())
-  }
-  if current is Some(current_id) &&
-    (current_id != template_id(template) || current_version != version_text) &&
-    previous is None {
+  let same = template_matches(entry, template)
+  if current is Some(_) && !same && previous is None {
     raise fail(
       "previous-template-required",
       "Provide the currently applied template to replace its owned properties",
@@ -688,26 +730,34 @@ pub fn apply_template(
     )
   }
   if previous is Some(old) {
-    if validate_template(old).get(0) is Some(issue) {
-      raise @model.Failure::Failure(issue)
+    ignore(checked_fields(old))
+    require_template_match(entry, old)
+  }
+  let previous_fields = if same { Some(template) } else { previous }
+  let owned = match previous_fields {
+    Some(old) => committed_fields(doc, entry, checked_fields(old))
+    None => []
+  }
+  let retained : Map[Int32, Json] = Map([])
+  for i, next in graph.fields {
+    let binding = parse_binding(next).unwrap()
+    if owned
+      .iter()
+      .find_first(old => {
+        binding_address(old.binding) == binding_address(binding)
+      })
+      is Some(old) &&
+      (same || (is_generated(next) && is_generated(old.property))) &&
+      !(old.value is Null) {
+      retained[i] = old.value
     }
-    let old_version = @schema.get(old, "version")
-    let old_version_text = if old_version is Null {
-      None
-    } else {
-      Some(old_version.stringify())
-    }
-    if current != Some(template_id(old)) || current_version != old_version_text {
-      raise fail(
-        "template-mismatch",
-        "Previous template ID or version differs from the applied template",
-        id=id(entry),
-      )
-    }
-    for property in @schema.array(@schema.get(old, "properties")) {
-      if parse_binding(property) is Some(binding) {
-        edit_binding(doc, entry, binding, true)
-      }
+  }
+  let next = assigned_fields(graph, retained, generated)
+  for field in owned {
+    if !next.any(new => {
+        binding_address(new.binding) == binding_address(field.binding)
+      }) {
+      edit_binding(doc, entry, field.binding, true)
     }
   }
   let entry = morph_task(
@@ -715,11 +765,10 @@ pub fn apply_template(
     entry,
     get_text(@schema.get(template, "elementType"), "value"),
   )
-  for property in @schema.array(@schema.get(template, "properties")) {
-    if parse_binding(property) is Some(binding) {
-      edit_binding(doc, entry, binding, false)
-    }
+  for field in next {
+    edit_binding(doc, entry, field.binding, false)
   }
+  let version_text = template_version(template)
   let prefix = vendor_prefix(doc, "zeebe", zeebe_uri)
   entry.node.set(
     "modelerTemplate",

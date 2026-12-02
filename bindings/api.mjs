@@ -6,6 +6,16 @@ export class BpmnError extends Error {
   }
 }
 
+function withGeneratedValues(command) {
+  if (command.type !== 'applyTemplate' && command.type !== 'setTemplateField') return command;
+  const fields = command.template?.properties;
+  if (!Array.isArray(fields)) return command;
+  const generatedValues = fields.map((field) => field?.generatedValue?.type === 'uuid' && field.value == null
+    ? globalThis.crypto?.randomUUID?.() ?? ''
+    : '');
+  return { ...command, generatedValues };
+}
+
 export function createApi(invoke) {
   function call(op, args = {}) {
     const reply = JSON.parse(invoke(JSON.stringify({ ...args, op })));
@@ -30,6 +40,8 @@ export function createApi(invoke) {
     diff: (before, after) => call('diff', { before: document(before), after: document(after) }),
     diffDetailed: (before, after) => call('diffDetailed', { before: document(before), after: document(after) }),
     properties: (doc, id) => call('properties', { ...document(doc), id }),
+    templateCompatible: (doc, id, template) => call('templateCompatible', { ...document(doc), id, template }),
+    templateFields: (doc, id, template) => call('templateFields', { ...document(doc), id, template }),
     validateTemplate: (template) => call('validateTemplate', { template }),
     diffXml: (before, after) => call('diffXml', { before, after }),
     validateSimulation: (doc, processId, startId) => call('validateSimulation', { ...document(doc), processId, startId }),
@@ -40,8 +52,8 @@ export function createApi(invoke) {
       const state = (name, args) => ({ ...op(name, args), extensions: doc.extensions ?? [] });
       return {
         state: () => state('editorState'),
-        apply: (command, diagramId) => state('apply', { command, diagramId }),
-        applyOnDiagram: (command, diagramKey) => state('apply', { command, diagramKey }),
+        apply: (command, diagramId) => state('apply', { command: withGeneratedValues(command), diagramId }),
+        applyOnDiagram: (command, diagramKey) => state('apply', { command: withGeneratedValues(command), diagramKey }),
         undo: () => state('undo'),
         redo: () => state('redo'),
         draw: (diagramId) => op('draw', { diagramId }),
@@ -49,6 +61,7 @@ export function createApi(invoke) {
         drawDetailed: (diagramKey) => op('drawDetailed', { diagramKey }),
         renderSvgDetailed: (diagramKey) => op('renderSvgDetailed', { diagramKey }),
         lint: (options) => op('lint', options),
+        templateFields: (id, template) => op('templateFields', { id, template }),
         properties: (id) => op('properties', { id }),
         dispose: () => op('closeEditor'),
       };

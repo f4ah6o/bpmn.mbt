@@ -3,4 +3,5 @@ import {
   "f4ah6o/bpmn/bpmn_moddle" @model,
   "f4ah6o/bpmn/moddle" @schema,
   "f4ah6o/bpmn/moddle_xml" @tree,
+  "moonbitlang/core/json",
 }

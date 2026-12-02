@@ -15,6 +15,8 @@ export const diff: BpmnApi['diff'];
 export const diffDetailed: BpmnApi['diffDetailed'];
 export const properties: BpmnApi['properties'];
 export const validateTemplate: BpmnApi['validateTemplate'];
+export const templateFields: BpmnApi['templateFields'];
+export const templateCompatible: BpmnApi['templateCompatible'];
 export const createEditor: BpmnApi['createEditor'];
 export const createSimulator: BpmnApi['createSimulator'];
 export const diffXml: BpmnApi['diffXml'];
