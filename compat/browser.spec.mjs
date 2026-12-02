@@ -161,3 +161,21 @@ test('shows the unsupported boundary event before a token can start', async ({pa
   await expect(page.locator('.diagnostics').getByRole('button',{name:/Unsupported execution semantics.*Boundary/})).toBeVisible();
   await expect(page.locator('.has-token')).toHaveCount(0);
 });
+
+test('shows which DI shape changed in the Geometry view', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  const xml = await readFile(fixture('notation.bpmn'), 'utf8');
+  const before = xml.replace('<bpmndi:BPMNShape id="sendTask_di"', '<bpmndi:BPMNShape xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" bioc:stroke="blue" id="sendTask_di"');
+  expect(before).not.toBe(xml);
+  for (const [name, contents] of [['Before', before], ['After', before.replace('bioc:stroke="blue"', 'bioc:stroke="red"')]]) {
+    await page.getByLabel(name + ' BPMN file').setInputFiles({
+      name: name + '.bpmn', mimeType: 'application/xml', buffer: Buffer.from(contents),
+    });
+  }
+  await page.getByLabel('Difference view').selectOption('geometry');
+  await expect(page.getByRole('columnheader', { name: 'DI identity' })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'sendTask_di' });
+  await expect(row).toContainText('bpmndi:BPMNShape');
+  await expect(row.getByRole('cell', { name: '"red"', exact: true })).toBeVisible();
+});

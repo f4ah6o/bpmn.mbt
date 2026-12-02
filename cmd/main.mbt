@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn normalize FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml] BEFORE AFTER | inspect FILE",
+    "Usage: bpmn normalize FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -76,6 +76,10 @@ fn run(args : Array[String]) -> Int32 raise {
         ) {
         println(line)
       }
+    ["diff", "--di-identity", first, second] =>
+      println(
+        @json.ToJson::to_json(@bpmn.diff_detailed(read(first), read(second))).stringify(),
+      )
     ["diff", first, second] =>
       println(
         @json.ToJson::to_json(@bpmn.diff(read(first), read(second))).stringify(),

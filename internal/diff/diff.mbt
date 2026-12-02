@@ -27,6 +27,35 @@ pub struct Diff {
 }
 
 ///|
+#derive(ToJson)
+pub struct GeometryChange {
+  id : String
+  diagram_id : String
+  property : String
+  before : Json
+  after : Json
+  di_kind : String
+  di_key : String
+  di_id : String?
+}
+
+///|
+#derive(ToJson)
+pub struct DetailedDiff {
+  added : Array[String]
+  removed : Array[String]
+  semantic : Array[Change]
+  geometry : Array[GeometryChange]
+}
+
+///|
+priv struct GeometryRecord {
+  kind : String
+  authored_id : String?
+  properties : Map[String, Json]
+}
+
+///|
 fn[T : @json.ToJson] to_json(value : T) -> Json {
   @json.ToJson::to_json(value)
 }
@@ -175,11 +204,9 @@ fn semantic_properties(
 
 ///|
 fn compare_properties(
-  id : String,
-  diagram_id : String?,
   before : Map[String, Json],
   after : Map[String, Json],
-  result : Array[Change],
+  emit : (String, Json, Json) -> Unit,
 ) -> Unit {
   let keys = before.keys().to_array()
   for key in after.keys() {
@@ -192,7 +219,7 @@ fn compare_properties(
     let a = before.get(property).unwrap_or(Json::null())
     let b = after.get(property).unwrap_or(Json::null())
     if a != b {
-      result.push({ id, diagram_id, property, before: a, after: b, })
+      emit(property, a, b)
     }
   }
 }
@@ -216,9 +243,7 @@ fn semantic_owner(doc : Document, entry : @model.Entry) -> String {
 }
 
 ///|
-fn geometry_records(
-  doc : Document,
-) -> Map[String, Map[String, Map[String, Json]]] {
+fn geometry_records(doc : Document) -> Map[String, Map[String, GeometryRecord]] {
   let result = Map([])
   let diagram_counts : Map[String, Int32] = Map([])
   for diagram in diagrams(doc) {
@@ -293,14 +318,14 @@ fn geometry_records(
           attrs(child, child.kind + "/")
         }
       }
-      records[key] = record
+      records[key] = { kind: e.kind, authored_id: e.id(), properties: record, }
     }
   }
   result
 }
 
 ///|
-pub fn diff(before : Document, after : Document) -> Diff {
+pub fn diff_detailed(before : Document, after : Document) -> DetailedDiff {
   let added = []
   let removed = []
   let semantic = []
@@ -323,7 +348,9 @@ pub fn diff(before : Document, after : Document) -> Diff {
         old["$owner"] = Json::string(semantic_owner(before, entry))
         new["$owner"] = Json::string(semantic_owner(after, next))
       }
-      compare_properties(key, None, old, new, semantic)
+      compare_properties(old, new, fn(property, before, after) {
+        semantic.push({ id: key, diagram_id: None, property, before, after, })
+      })
       visited[id(next)] = true
     } else {
       removed.push(key)
@@ -357,21 +384,54 @@ pub fn diff(before : Document, after : Document) -> Diff {
     }
     ids.sort()
     for entry_id in ids {
-      let latest = b.get(entry_id).unwrap_or(a.get(entry_id).unwrap_or(Map([])))
-      let display_id = match latest.get("bpmnElement") {
+      let old = a.get(entry_id)
+      let new = b.get(entry_id)
+      let latest = match new {
+        Some(record) => record
+        None => old.unwrap()
+      }
+      let display_id = match latest.properties.get("bpmnElement") {
         Some(String(value)) => value
         _ => entry_id
       }
       compare_properties(
-        display_id,
-        Some(key),
-        a.get(entry_id).unwrap_or(Map([])),
-        b.get(entry_id).unwrap_or(Map([])),
-        geometry,
+        old.map(fn(r) { r.properties }).unwrap_or(Map([])),
+        new.map(fn(r) { r.properties }).unwrap_or(Map([])),
+        fn(property, before, after) {
+          geometry.push({
+            id: display_id,
+            diagram_id: key,
+            property,
+            before,
+            after,
+            di_kind: latest.kind,
+            di_key: entry_id,
+            di_id: latest.authored_id,
+          })
+        },
       )
     }
   }
   { added, removed, semantic, geometry, }
+}
+
+///|
+pub fn diff(before : Document, after : Document) -> Diff {
+  let details = diff_detailed(before, after)
+  {
+    added: details.added,
+    removed: details.removed,
+    semantic: details.semantic,
+    geometry: details.geometry.map(fn(change) {
+      {
+        id: change.id,
+        diagram_id: Some(change.diagram_id),
+        property: change.property,
+        before: change.before,
+        after: change.after,
+      }
+    }),
+  }
 }
 
 ///|

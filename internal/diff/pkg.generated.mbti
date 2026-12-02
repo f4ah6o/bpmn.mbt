@@ -9,6 +9,8 @@ import {
 // Values
 pub fn diff(@bpmn_moddle.Document, @bpmn_moddle.Document) -> Diff
 
+pub fn diff_detailed(@bpmn_moddle.Document, @bpmn_moddle.Document) -> DetailedDiff
+
 pub fn diff_xml(String, String) -> Array[String]
 
 // Errors
@@ -24,11 +26,31 @@ pub struct Change {
 }
 
 #derive(@json.ToJson)
+pub struct DetailedDiff {
+  added : Array[String]
+  removed : Array[String]
+  semantic : Array[Change]
+  geometry : Array[GeometryChange]
+}
+
+#derive(@json.ToJson)
 pub struct Diff {
   added : Array[String]
   removed : Array[String]
   semantic : Array[Change]
   geometry : Array[Change]
+}
+
+#derive(@json.ToJson)
+pub struct GeometryChange {
+  id : String
+  diagram_id : String
+  property : String
+  before : @json.Json
+  after : @json.Json
+  di_kind : String
+  di_key : String
+  di_id : String?
 }
 
 // Type aliases

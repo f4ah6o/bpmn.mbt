@@ -216,6 +216,13 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
           parse_document(@schema.get(args, "after")),
         ),
       )
+    "diffDetailed" =>
+      json(
+        @bpmn.diff_detailed(
+          parse_document(@schema.get(args, "before")),
+          parse_document(@schema.get(args, "after")),
+        ),
+      )
     "properties" => json(@bpmn.properties(document(args), string(args, "id")))
     "validateTemplate" =>
       json(@bpmn.validate_template(@schema.get(args, "template")))
