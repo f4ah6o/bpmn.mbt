@@ -1,5 +1,7 @@
 # Verification
 
+See the [functional coverage audit](functional-coverage.md) for capability-level evidence and follow-up issues.
+
 ```sh
 npm ci
 npx playwright install chromium
