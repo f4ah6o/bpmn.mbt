@@ -168,13 +168,29 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         value=string(args, "value"),
       )
     "applyTemplate" =>
-      ApplyTemplate(
+      ApplyTemplateValues(
         id~,
         template=@schema.get(args, "template"),
         previous=match @schema.get(args, "previous") {
           Null => None
           value => Some(value)
         },
+        generated=@schema.array(@schema.get(args, "generatedValues")).map(
+          @schema.string,
+        ),
+      )
+    "unlinkTemplate" => UnlinkTemplate(id)
+    "removeTemplate" =>
+      RemoveTemplate(id~, template=@schema.get(args, "template"))
+    "setTemplateField" =>
+      SetTemplateField(
+        id~,
+        template=@schema.get(args, "template"),
+        field_id=string(args, "fieldId"),
+        value=@schema.get(args, "value"),
+        generated=@schema.array(@schema.get(args, "generatedValues")).map(
+          @schema.string,
+        ),
       )
     _ => raise issue("invalid-command", "Unknown edit command")
   }
@@ -304,6 +320,22 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
         ),
       )
     "properties" => json(@bpmn.properties(document(args), string(args, "id")))
+    "templateCompatible" =>
+      json(
+        @bpmn.template_compatible(
+          document(args),
+          string(args, "id"),
+          @schema.get(args, "template"),
+        ),
+      )
+    "templateFields" =>
+      json(
+        @bpmn.template_fields(
+          document(args),
+          string(args, "id"),
+          @schema.get(args, "template"),
+        ),
+      )
     "validateTemplate" =>
       json(@bpmn.validate_template(@schema.get(args, "template")))
     "createEditor" => {

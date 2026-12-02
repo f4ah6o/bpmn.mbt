@@ -74,6 +74,10 @@ Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an associat
 
 The editor supports `Append` for a task and its sequence flow in one undo step, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector.
 
+Load a template catalog in the workbench to resolve the exact applied ID and version after opening a BPMN file. Updates require the applied definition and an applicable newer version. Unlink keeps the values and removes template metadata. Remove template values uses the exact definition to clear its owned fields.
+
+Conditions compare typed values with `equals`. The native `ApplyTemplateValues` and `SetTemplateField` commands accept caller-provided UUID v4 strings indexed by property order. JS and Wasm GC request these from host crypto. Reapplication and compatible updates retain committed UUIDs for the same generated binding. Undo and redo restore the committed XML.
+
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
 counting only anonymous peers of the same kind and reference in document
@@ -88,7 +92,7 @@ Load the Wasm GC binding with `loadBpmn(bytes)` from `dist/bindings/wasm.mjs` in
 - Both pinned lint presets are available. Per-rule severities can be set to `error`, `warning`, or `off`. As in the upstream lint rules, incoming and outgoing checks read the corresponding explicit BPMN reference properties.
 - Automatic layout covers flow nodes, expanded subprocesses, boundary events, pools, lanes, sequence flows, message flows, annotations, and associations. It reports unsupported notation and missing endpoints. Routes use orthogonal segments. Dense diagrams may require manual rerouting.
 - The editor supports the common activities, gateways, events, annotations, pools, and lanes exposed by the palette. Undo and redo restore the exact serialized document. Moving and resizing reroute affected edges on the selected diagram. Reconnecting updates all diagram representations of the edge. Input and output data associations use the visual owner and the data-side reference. Changing the owner requires one compatible authored port on the new owner in the same flow scope.
-- Camunda 7 and Zeebe descriptors load together. The properties panel covers common BPMN fields, Camunda attributes, and Zeebe job settings. Template application supports fixed/default values for common Camunda 8 bindings. Replacing an imported template requires its previous definition to identify the fields it owns. Generated fields, conditional template fields, and unsupported bindings receive diagnostics.
+- Camunda 7 and Zeebe descriptors load together. The properties panel covers common BPMN fields, Camunda attributes, and Zeebe job settings. Template application supports fixed/default values for common Camunda 8 bindings. Replacing an imported template requires its previous definition to identify the fields it owns. Template fields support typed conditions and host-generated UUIDs for supported bindings. Task-type changes preserve compatible authored fields and reject incompatible retained data.
 - Simulation steps ordinary tasks, start and end events, explicit exclusive choices, parallel splits and joins, expanded subprocesses, and manual catches. It records transitions using a snapshot of the model. Unsupported BPMN execution behavior receives diagnostics.
 
 See [verification and coverage](compat/README.md) for phase checks and upstream comparison boundaries. See [upstream provenance](upstream/README.md) for version and license records.

@@ -9,11 +9,23 @@ import {
 // Values
 pub fn apply_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, @json.Json?) -> Unit raise @bpmn_moddle.Failure
 
+pub fn apply_template_values(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, @json.Json?, Array[String]) -> Unit raise @bpmn_moddle.Failure
+
 pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @bpmn_moddle.Failure
+
+pub fn remove_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json) -> Unit raise @bpmn_moddle.Failure
 
 pub fn replace_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn set_property(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String) -> Unit raise @bpmn_moddle.Failure
+
+pub fn set_template_field(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, String, @json.Json, Array[String]) -> Unit raise @bpmn_moddle.Failure
+
+pub fn template_compatible(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json) -> Bool
+
+pub fn template_fields(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json) -> Array[TemplateField] raise @bpmn_moddle.Failure
+
+pub fn unlink_template(@bpmn_moddle.Entry) -> Unit raise @bpmn_moddle.Failure
 
 pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
 
@@ -25,6 +37,15 @@ pub struct PropertyField {
   key : String
   value : String
   kind : String
+}
+
+#derive(@json.ToJson)
+pub struct TemplateField {
+  id : String
+  label : String
+  kind : String
+  value : @json.Json
+  choices : Array[@json.Json]
 }
 
 // Type aliases

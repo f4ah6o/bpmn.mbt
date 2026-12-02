@@ -4,6 +4,8 @@
 
 ### Added
 
+- Load an exact-version template catalog, update reopened BPMN, unlink template metadata, or remove template-owned fields. Typed conditions and host-generated UUIDs are committed with the edit.
+
 - Append a connected task, replace a compatible task type, edit one DI edge’s waypoints, and edit sequence flow conditions in the APIs and workbench.
 
 - Choose which data association source reference to edit. Input association edges honor a valid explicit DI source and reroute when that occurrence changes. [Issue](issues/done/20261202-multi-reference-data-associations.md)

@@ -21,7 +21,7 @@ pub using @diff {diff_xml}
 pub using @simulation {validate_simulation}
 
 ///|
-pub using @extensions {validate_template}
+pub using @extensions {type TemplateField, validate_template}
 
 ///|
 #derive(Eq, ToJson)
@@ -444,4 +444,22 @@ pub fn properties(
   element_id : String,
 ) -> Array[PropertyField] raise Failure {
   @extensions.properties(doc, element_id).map(public_property_field)
+}
+
+///|
+pub fn template_fields(
+  doc : Document,
+  id : String,
+  template : Json,
+) -> Array[TemplateField] raise Failure {
+  @extensions.template_fields(doc, @model_ops.required(doc, id), template)
+}
+
+///|
+pub fn template_compatible(
+  doc : Document,
+  id : String,
+  template : Json,
+) -> Bool raise Failure {
+  @extensions.template_compatible(doc, @model_ops.required(doc, id), template)
 }

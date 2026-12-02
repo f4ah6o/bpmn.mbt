@@ -59,6 +59,7 @@ export interface GeometryChange extends Change {
   di_id?: string;
 }
 export interface DetailedDiff extends Diff { geometry: GeometryChange[] }
+export interface TemplateField { id: string; label: string; kind: string; value: Json; choices: Json[] }
 export interface Property { key: string; kind: string; value: string }
 export interface DiAddress { diagramKey: string; diKey: string }
 export interface DetailedDrawing {
@@ -85,7 +86,10 @@ export type Command =
   | { type: 'setName'; id: string; name: string }
   | { type: 'renameId'; id: string; newId: string }
   | { type: 'setProperty'; id: string; property: string; value: string }
-  | { type: 'applyTemplate'; id: string; template: Json; previous?: Json };
+  | { type: 'applyTemplate'; id: string; template: Json; previous?: Json }
+  | { type: 'unlinkTemplate'; id: string }
+  | { type: 'removeTemplate'; id: string; template: Json }
+  | { type: 'setTemplateField'; id: string; template: Json; fieldId: string; value: Json };
 export interface EditorState extends Document { canUndo: boolean; canRedo: boolean }
 export interface Editor {
   state(): EditorState;
@@ -99,6 +103,7 @@ export interface Editor {
   renderSvgDetailed(diagramKey?: string): string;
   lint(options?: LintOptions): Diagnostic[];
   properties(id: string): Property[];
+  templateFields(id: string, template: Json): TemplateField[];
   dispose(): void;
 }
 export interface SimulationState {
@@ -125,6 +130,8 @@ export interface BpmnApi {
   diff(before: XmlDocument, after: XmlDocument): Diff;
   diffDetailed(before: XmlDocument, after: XmlDocument): DetailedDiff;
   properties(doc: XmlDocument, id: string): Property[];
+  templateCompatible(doc: XmlDocument, id: string, template: Json): boolean;
+  templateFields(doc: XmlDocument, id: string, template: Json): TemplateField[];
   validateTemplate(template: Json): Diagnostic[];
   diffXml(before: string, after: string): string[];
   validateSimulation(doc: XmlDocument, processId: string, startId?: string): Diagnostic[];

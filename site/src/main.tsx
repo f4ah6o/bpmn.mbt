@@ -22,6 +22,17 @@ const taskTypes = [
   ['Task', 'Task'], ['UserTask', 'User task'], ['ServiceTask', 'Service task'], ['ManualTask', 'Manual task'],
   ['ScriptTask', 'Script task'], ['BusinessRuleTask', 'Business rule task'], ['SendTask', 'Send task'], ['ReceiveTask', 'Receive task'],
 ] as const;
+const TEMPLATE_URI = 'http://camunda.org/schema/zeebe/1.0';
+type Template = { [key: string]: Json };
+const templateKey = (id: string, version: string) => JSON.stringify([id, version]);
+const definitionKey = (template: Template) => templateKey(String(template.id), String(template.version ?? ''));
+function templateFingerprint(value: Json): string {
+  if (Array.isArray(value)) return '[' + value.map(templateFingerprint).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + templateFingerprint(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
 const value = (element: Element | undefined, name: string, uri = '') =>
   element?.attributes.find((attribute) => attribute.name === name && attribute.uri === uri)?.value ?? '';
 const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
@@ -258,7 +269,7 @@ function App() {
   const [serial, setSerial] = useState('');
   const [choice, setChoice] = useState('');
   const simulator = useRef<Simulator | null>(null);
-  const templates = useRef(new Map<string, Json>());
+  const [templates, setTemplates] = useState(() => new Map<string, Template>());
   const nameInput = useRef<HTMLInputElement>(null);
   const importRequest = useRef(0);
   const [simulationProcess, setSimulationProcess] = useState('');
@@ -313,6 +324,17 @@ function App() {
     return parent === outputOwner || (parent.type_name === 'bpmn:InputOutputSpecification' &&
       parent.parent !== undefined && elements[parent.parent] === outputOwner);
   }) : [];
+
+  const appliedTemplateId = value(entry, 'modelerTemplate', TEMPLATE_URI);
+  const appliedTemplateVersion = value(entry, 'modelerTemplateVersion', TEMPLATE_URI);
+  const currentTemplate = templates.get(templateKey(appliedTemplateId, appliedTemplateVersion));
+  const templateUpdates = useMemo(() => currentTemplate && selected
+    ? [...templates.values()].filter(template => template.id === appliedTemplateId &&
+      typeof template.version === 'number' && template.version > (appliedTemplateVersion === '' ? -1 : Number(appliedTemplateVersion)) &&
+      bpmn.templateCompatible(state, selected, template)).sort((a, b) => Number(a.version) - Number(b.version))
+    : [], [templates, currentTemplate, state, selected]);
+  const boundTemplateFields = useMemo(() => currentTemplate && selected
+    ? editor.templateFields(selected, currentTemplate) : [], [editor, state, selected, currentTemplate]);
 
   const propertyFields = entry ? editor.properties(selected).filter((field) => field.key !== 'name') : [];
   const previewElements = preview.model.elements;
@@ -467,21 +489,33 @@ function App() {
     }
   }
 
-  async function templateFile(file: File, id: string) {
-    const template: Json = JSON.parse(await readFile(file));
-    const problems = bpmn.validateTemplate(template);
-    if (problems.length) throw new Error(problems.map((issue) => issue.message).join('. '));
-    const node = byId.get(id);
-    const uri = 'http://camunda.org/schema/zeebe/1.0';
-    const oldId = value(node, 'modelerTemplate', uri);
-    const oldVersion = value(node, 'modelerTemplateVersion', uri);
-    const key = oldId + ':' + oldVersion;
-    const previous = templates.current.get(key);
-    if (apply({ type: 'applyTemplate', id, template, previous }, 'Template applied')) {
-      if (template && typeof template === 'object' && !Array.isArray(template)) {
-        templates.current.set(String(template.id) + ':' + (template.version ?? ''), template);
+  function mergeCatalog(input: Json) {
+    const next = new Map(templates);
+    const definitions = Array.isArray(input) ? input : [input];
+    for (const definition of definitions) {
+      const issues = bpmn.validateTemplate(definition);
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition) || issues.length) {
+        throw new Error(issues.map((issue) => issue.message).join('. ') || 'Invalid template definition');
       }
+      const key = definitionKey(definition);
+      const existing = next.get(key);
+      if (existing && templateFingerprint(existing) !== templateFingerprint(definition)) {
+        throw new Error('Conflicting template definition for ' + definition.id + ' version ' + (definition.version ?? 'unversioned'));
+      }
+      next.set(key, definition);
     }
+    return next;
+  }
+
+  async function templateFile(file: File, id: string) {
+    const input: Json = JSON.parse(await readFile(file));
+    const next = mergeCatalog(input);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose one template definition to apply');
+    if (appliedTemplateId && !currentTemplate &&
+      definitionKey(input) !== templateKey(appliedTemplateId, appliedTemplateVersion)) {
+      throw new Error('Load the exact applied template definition before changing it.');
+    }
+    if (apply({ type: 'applyTemplate', id, template: input, previous: currentTemplate }, 'Template applied')) setTemplates(next);
   }
 
   function beginSimulation() {
@@ -736,6 +770,44 @@ function App() {
                     : <input name="property" readOnly={!editable} defaultValue={field.value} />}
                 </label>{editable && <button type="submit" aria-label={'Save ' + (field.kind === 'Expression' ? 'condition expression' : field.key)}>Save</button>}
               </form>)}
+              {appliedTemplateId && <details open key={'template-' + appliedTemplateId + appliedTemplateVersion}>
+                <summary>Element template</summary>
+                <p>{currentTemplate ? String(currentTemplate.name) : appliedTemplateId}{appliedTemplateVersion && ' · Version ' + appliedTemplateVersion}</p>
+                {!currentTemplate && <p>Load the exact applied template definition to update or remove its values.</p>}
+                {editable && templateUpdates.length > 0 && <form class="stack" onSubmit={(event) => {
+                  event.preventDefault();
+                  const template = templates.get(String(new FormData(event.currentTarget).get('templateVersion')));
+                  if (template && currentTemplate) apply({ type: 'applyTemplate', id: selected, template, previous: currentTemplate }, 'Template updated');
+                }}>
+                  <label>Template update<select name="templateVersion" required defaultValue="">
+                    <option value="">Choose a version</option>
+                    {templateUpdates.map((template) => <option key={definitionKey(template)} value={definitionKey(template)}>Version {String(template.version)}</option>)}
+                  </select></label>
+                  <button>Update template</button>
+                </form>}
+                {boundTemplateFields.map((field) => <form class="property-field" key={field.id + JSON.stringify(field.value)} onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!currentTemplate) return;
+                  const text = String(new FormData(event.currentTarget).get('value'));
+                  const value: Json = ['Boolean', 'Dropdown'].includes(field.kind) ? JSON.parse(text)
+                    : field.kind === 'Number' && !text.startsWith('=') ? Number(text) : text;
+                  apply({ type: 'setTemplateField', id: selected, template: currentTemplate, fieldId: field.id, value }, 'Template field updated');
+                }}>
+                  <label>{field.label}{field.kind === 'Boolean' ? <select name="value" defaultValue={JSON.stringify(field.value)} disabled={!editable}>
+                    <option value="true">True</option><option value="false">False</option>
+                  </select> : field.kind === 'Dropdown' ? <select name="value" defaultValue={JSON.stringify(field.value)} disabled={!editable}>
+                    {field.choices.flatMap((choice, index) => choice && typeof choice === 'object' && !Array.isArray(choice)
+                      ? [<option key={index} value={JSON.stringify(choice.value)}>{String(choice.name ?? choice.value)}</option>] : [])}
+                  </select> : field.kind === 'Text' ? <textarea name="value" readOnly={!editable} defaultValue={String(field.value ?? '')} />
+                    : <input name="value" readOnly={!editable} defaultValue={String(field.value ?? '')} />}</label>
+                  {editable && <button aria-label={'Save template field ' + field.label}>Save</button>}
+                </form>)}
+                {editable && <div class="button-group">
+                  <button onClick={() => apply({ type: 'unlinkTemplate', id: selected }, 'Template unlinked')}>Unlink template</button>
+                  <button disabled={!currentTemplate} onClick={() => currentTemplate &&
+                    apply({ type: 'removeTemplate', id: selected, template: currentTemplate }, 'Template removed')}>Remove template values</button>
+                </div>}
+              </details>}
               {editable && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
                 onChange={async (event) => {
                   const file = event.currentTarget.files?.[0];
@@ -743,6 +815,17 @@ function App() {
                   if (file) try { await templateFile(file, selected); } catch (error) { setError(errorText(error)); }
                 }} /></label>}
             </> : <p class="muted">Select an element to see its properties.</p>}
+            {editable && <label class="file-button template">Load template catalog<input type="file" accept=".json" aria-label="Load template catalog"
+              onChange={async (event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (!file) return;
+                try {
+                  setTemplates(mergeCatalog(JSON.parse(await readFile(file))));
+                  setError('');
+                  setMessage('Template catalog loaded');
+                } catch (error) { setError(errorText(error)); }
+              }} /></label>}
             {editable && drawing.shapes.length >= 2 && <details open={reconnect ? true : undefined}>
               <summary>{reconnect ? 'Reconnect ' + reconnect : 'Connect elements'}</summary>
               <form class="stack" onSubmit={(event) => {

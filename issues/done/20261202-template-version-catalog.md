@@ -1,6 +1,6 @@
 # 再読込した図面でもテンプレートの版を判別して更新する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ vendor-template.json の版 1 を適用して新しい Editor で再読込する
 
 ## 受け入れ条件
 
-- [ ] 適用済みの図面を再読込し、カタログから正しい既存版を解決して更新できる。
-- [ ] 旧版が見つからないときは変更を止め、更新時は所有フィールドだけを整理する。
+- [x] 適用済みの図面を再読込し、カタログから正しい既存版を解決して更新できる。
+- [x] 旧版が見つからないときは変更を止め、更新時は所有フィールドだけを整理する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 正確な版のカタログ、所有フィールド、型付き条件、UUID の編集と再読込を検証。 [両バインディング](../../compat/template-lifecycle.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ワークベンチ](../../compat/browser.spec.mjs)

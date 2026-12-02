@@ -255,3 +255,41 @@ test('appends, replaces, and edits an expression and waypoints in the workbench'
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(svg(page).locator('[data-element="ToReview"] polyline')).not.toHaveAttribute('points', /200,180/);
 });
+
+test('loads an exact session template catalog and resolves a reopened version', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'extensions.bpmn');
+  const selectWork = () => page.getByRole('button', { name: /^Perform work/ }).click();
+  const editorFile = page.getByLabel('Apply template');
+  const loadCatalog = page.getByLabel('Load template catalog');
+  const first = JSON.parse(await readFile(fixture('vendor-template.json'), 'utf8'));
+  const second = { ...first, version: 2, properties: [first.properties[0]] };
+  const upload = (value) => ({ name: 'catalog.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
+  await selectWork();
+  await editorFile.setInputFiles(fixture('vendor-template.json'));
+  await expect(page.getByText('Template applied', { exact: true })).toBeVisible();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'BPMN ↓', exact: true }).click();
+  const saved = await pending;
+  const xml = await readFile(await saved.path(), 'utf8');
+
+  // A page reload starts a new catalog session. BPMN still records the exact version.
+  await page.reload();
+  await page.getByLabel('Open BPMN').setInputFiles({ name: 'reopened.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await selectWork();
+  await expect(page.getByRole('button', { name: 'Remove template values' })).toBeDisabled();
+  await loadCatalog.setInputFiles(upload([second]));
+  await expect(page.getByRole('combobox', { name: 'Template update' })).toHaveCount(0);
+  await loadCatalog.setInputFiles(upload([first, second]));
+  await page.getByRole('combobox', { name: 'Template update' }).selectOption({ label: 'Version 2' });
+  await page.getByRole('button', { name: 'Update template', exact: true }).click();
+  await expect(page.getByText('Template updated', { exact: true })).toBeVisible();
+  await loadCatalog.setInputFiles(upload([{ ...second, name: 'Conflicting' }]));
+  await expect(page.getByRole('alert')).toContainText('Conflicting template definition');
+  await page.getByRole('button', { name: 'Remove template values' }).click();
+  await expect(page.getByText('Template removed', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlink template' }).click();
+  await expect(page.getByText('Template unlinked', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('zeebe:taskDefinition:type', { exact: true })).toHaveValue('new-worker');
+});

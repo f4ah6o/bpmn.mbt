@@ -1,6 +1,6 @@
 # テンプレートの生成値を適用する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ Branch: feat/20261202-generated-template-values
 
 ## 受け入れ条件
 
-- [ ] 新規適用で指定形式の値を保存し、再読込で同じ値を解決する。
-- [ ] Undo/Redo が同じ値を復元し、再適用と版更新時の生成条件を固定版で検証する。
+- [x] 新規適用で指定形式の値を保存し、再読込で同じ値を解決する。
+- [x] Undo/Redo が同じ値を復元し、再適用と版更新時の生成条件を固定版で検証する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 正確な版のカタログ、所有フィールド、型付き条件、UUID の編集と再読込を検証。 [両バインディング](../../compat/template-lifecycle.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ワークベンチ](../../compat/browser.spec.mjs)

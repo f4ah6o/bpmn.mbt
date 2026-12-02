@@ -177,3 +177,63 @@ test "consumer appends and updates a task, expression, and waypoints" {
   )
   assert_eq(@bpmn.draw(editor.document()).edges[0].points[1].y, 240.0)
 }
+
+///|
+test "consumer supplies a generated value and edits a template transactionally" {
+  let (doc, _) = @bpmn.parse(
+    "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"><process id=\"P\"><task id=\"A\"/></process></definitions>",
+  )
+  let template : Json = {
+    "id": "example",
+    "version": 1,
+    "name": "Example",
+    "appliesTo": ["bpmn:Task"],
+    "properties": [
+      {
+        "type": "Hidden",
+        "generatedValue": { "type": "uuid" },
+        "binding": { "type": "property", "name": "name" },
+      },
+      {
+        "type": "Boolean",
+        "id": "active",
+        "value": false,
+        "binding": { "type": "zeebe:property", "name": "active" },
+      },
+    ],
+  }
+  let uuid = "12345678-1234-4234-8234-123456789abc"
+  let editor = @bpmn.Editor::new(doc)
+  ignore(
+    editor.apply(
+      @bpmn.ApplyTemplateValues(id="A", template~, previous=None, generated=[
+        uuid,
+      ]),
+    ),
+  )
+  let applied = @bpmn.stringify(editor.document())
+  assert_true(applied.contains(uuid))
+  assert_eq(
+    @bpmn.template_fields(editor.document(), "A", template)[0].value,
+    Json::boolean(false),
+  )
+  ignore(
+    editor.apply(
+      @bpmn.SetTemplateField(
+        id="A",
+        template~,
+        field_id="active",
+        value=Json::boolean(true),
+        generated=[],
+      ),
+    ),
+  )
+  let changed = @bpmn.stringify(editor.document())
+  assert_true(changed.contains(uuid))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), applied)
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), changed)
+  ignore(editor.apply(@bpmn.RemoveTemplate(id="A", template~)))
+  assert_false(@bpmn.stringify(editor.document()).contains(uuid))
+}
