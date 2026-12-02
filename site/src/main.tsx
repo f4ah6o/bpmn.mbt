@@ -302,6 +302,7 @@ function App() {
   const [diagramKey, setDiagramKey] = useState('');
   const [generation, setGeneration] = useState(0);
   const [selection, setSelection] = useState<SelectionItem[]>([]);
+  const [clipboard, setClipboard] = useState({ xml: '', pastes: 0 });
   const selected = selection.length === 1 ? selection[0].id : '';
   const selectedDi = selection.length === 1 ? selection[0].key : '';
   const [message, setMessage] = useState('');
@@ -478,6 +479,38 @@ function App() {
     }
   }
 
+  function copySelection(cut: boolean) {
+    const key = details.diagram_key;
+    if (!key || !selection.length) return;
+    const ids = [...new Set(selection.map(item => item.id))];
+    try {
+      const xml = cut ? editor.cutSelection(ids, key) : editor.copySelection(ids, key);
+      setClipboard({ xml, pastes: 0 });
+      if (cut) {
+        stopSimulation();
+        setState(editor.state());
+        select('');
+      }
+      setError('');
+      setMessage(cut ? 'Selection cut' : 'Selection copied');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function pasteSelection() {
+    const key = details.diagram_key;
+    if (!key || !clipboard.xml) return;
+    try {
+      const offset = 32 * (clipboard.pastes + 1);
+      const next = editor.pasteSelection(clipboard.xml, key, offset, offset);
+      stopSimulation();
+      setState(next);
+      select('');
+      setClipboard({ ...clipboard, pastes: clipboard.pastes + 1 });
+      setError('');
+      setMessage('Selection pasted');
+    } catch (error) { setError(errorText(error)); }
+  }
+
   function moveSelection(dx: number, dy: number) {
     const keyForDiagram = details.diagram_key;
     if (!keyForDiagram) return;
@@ -585,10 +618,17 @@ function App() {
   function keyboard(event: KeyboardEvent) {
     if (event.defaultPrevented || !editable || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return;
     const command = event.ctrlKey || event.metaKey;
-    if (command && event.key.toLowerCase() === 'z') {
+    const key = event.key.toLowerCase();
+    if (command && (key === 'c' || key === 'x') && selection.length && window.getSelection()?.isCollapsed !== false) {
+      event.preventDefault();
+      copySelection(key === 'x');
+    } else if (command && key === 'v' && clipboard.xml) {
+      event.preventDefault();
+      pasteSelection();
+    } else if (command && key === 'z') {
       event.preventDefault();
       if (event.shiftKey ? state.canRedo : state.canUndo) history(event.shiftKey ? 'redo' : 'undo');
-    } else if (command && event.key.toLowerCase() === 'y') {
+    } else if (command && key === 'y') {
       event.preventDefault();
       if (state.canRedo) history('redo');
     } else if (selection.length > 1 && event.key === 'Delete') {
@@ -781,6 +821,11 @@ function App() {
               </button>)}
           </div>
           {tab === 'properties' && <section class="inspect-content">
+            {editable && (selection.length > 0 || clipboard.xml) && <div class="button-group" aria-label="Clipboard">
+              <button disabled={!selection.length} onClick={() => copySelection(false)}>Copy selection</button>
+              <button disabled={!selection.length} onClick={() => copySelection(true)}>Cut selection</button>
+              <button disabled={!clipboard.xml} onClick={pasteSelection}>Paste selection</button>
+            </div>}
             {entry ? <>
               <div class="selection-title"><h2>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
               {editable && <>

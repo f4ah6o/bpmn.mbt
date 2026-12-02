@@ -97,6 +97,9 @@ export interface Editor {
   applyOnDiagram(command: Command, diagramKey: string): EditorState;
   applyBatch(commands: readonly Command[], diagramId?: string): EditorState;
   applyBatchOnDiagram(commands: readonly Command[], diagramKey: string): EditorState;
+  copySelection(ids: readonly string[], diagramKey: string): string;
+  cutSelection(ids: readonly string[], diagramKey: string): string;
+  pasteSelection(fragment: string, diagramKey: string, dx: number, dy: number): EditorState;
   undo(): EditorState;
   redo(): EditorState;
   draw(diagramId?: string): Drawing;

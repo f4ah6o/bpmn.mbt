@@ -379,3 +379,20 @@ test('adds to the selection, moves it as one edit, and deletes a lasso selection
   await expect(review).toBeVisible();
   await expect(decision).toBeVisible();
 });
+
+test('cuts a selection into the session clipboard and pastes it as one edit', async ({ page }) => {
+  await page.goto('/');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await page.getByRole('button', { name: 'Copy selection', exact: true }).click();
+  await page.getByRole('button', { name: 'Paste selection', exact: true }).click();
+  await expect(item(page, 'Review_copy')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'Review_copy')).toHaveCount(0);
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await page.getByRole('button', { name: 'Cut selection', exact: true }).click();
+  await expect(item(page, 'Review')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'Review')).toBeVisible();
+  await expect(item(page, 'ToReview')).toHaveCount(1);
+});

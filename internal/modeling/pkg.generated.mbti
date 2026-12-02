@@ -9,6 +9,8 @@ import {
 // Values
 pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
 
+pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String]) -> String raise @bpmn_moddle.Failure
+
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?) -> Unit raise @bpmn_moddle.Failure
@@ -16,6 +18,8 @@ pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String,
 pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
+
+pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
 
 pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
