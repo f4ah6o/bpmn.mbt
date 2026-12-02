@@ -215,7 +215,12 @@ pub fn Editor::cut_selection(
   ids : Array[String],
   diagram_key : String,
 ) -> String raise Failure {
-  let fragment = self.copy_selection(ids, diagram_key)
+  let fragment = @modeling.capture_clipboard(
+    self.current,
+    diagram_key,
+    ids,
+    cut=true,
+  )
   let unique = Set(ids)
   let commands = []
   for entry in self.current.entries {

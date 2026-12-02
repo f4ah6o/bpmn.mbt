@@ -41,6 +41,7 @@ pub fn capture_clipboard(
   source : Document,
   key : String,
   ids : Array[String],
+  cut~ : Bool = false,
 ) -> String raise Failure {
   let doc = source.copy()
   let (process, plane) = process_plane(doc, key)
@@ -117,11 +118,31 @@ pub fn capture_clipboard(
     }
     geometry.push(representation)
   }
+  let references = doc.references()
+  if cut {
+    // Cutting deletes model entries globally. Reject if that would also erase
+    // geometry not captured by this single-diagram clipboard fragment.
+    let removed = Map([])
+    for entry in roots {
+      removed[entry.index] = true
+    }
+    deletion_closure(doc, removed, references)
+    for other in planes(doc) {
+      if other.index != plane.index &&
+        doc
+        .children(other)
+        .any(entry => geometry_entry(entry) && removed.contains(entry.index)) {
+        raise clipboard_error(
+          "Cut would remove geometry from another diagram; copy instead",
+        )
+      }
+    }
+  }
   let included = roots + geometry
   fn contains(entry : @model.Entry) -> Bool {
     included.any(root => descendant(doc, entry, root))
   }
-  for reference in doc.references() {
+  for reference in references {
     if !contains(reference.owner) ||
       reference.target.map(contains).unwrap_or(false) {
       continue
@@ -156,6 +177,60 @@ pub fn capture_clipboard(
   definitions.append(fragment_diagram)
   @tree.write({ content: [@tree.Child(definitions)], root: definitions, }) catch {
     _ => raise clipboard_error("Cannot serialize the selected XML")
+  }
+}
+
+///|
+/// Shift an authored DI rectangle without applying the interactive resize minimum.
+fn translate_clipboard_bounds(
+  bounds : @tree.Element,
+  dx : Double,
+  dy : Double,
+) -> Unit raise Failure {
+  guard @di.number(bounds, "x") is Some(x) &&
+    @di.number(bounds, "y") is Some(y) &&
+    @di.number(bounds, "width") is Some(width) &&
+    @di.number(bounds, "height") is Some(height) &&
+    width >= 0.0 &&
+    height >= 0.0 &&
+    finite(x + dx) &&
+    finite(y + dy) &&
+    finite(x + dx + width) &&
+    finite(y + dy + height) else {
+    raise clipboard_error(
+      "Pasted bounds must have finite coordinates and nonnegative dimensions",
+    )
+  }
+  bounds.set("x", (x + dx).to_string())
+  bounds.set("y", (y + dy).to_string())
+}
+
+///|
+fn translate_clipboard_di(
+  entry : @model.Entry,
+  dx : Double,
+  dy : Double,
+) -> Unit raise Failure {
+  if entry.kind == "bpmndi:BPMNShape" {
+    if bounds_node(entry) is Some(bounds) {
+      translate_clipboard_bounds(bounds, dx, dy)
+    }
+  } else if entry.kind == "bpmndi:BPMNEdge" {
+    for node in entry.node.children() {
+      if node.uri == @model.di && node.name_part == "waypoint" {
+        guard waypoint(node) is Some(point) &&
+          finite(point.x + dx) &&
+          finite(point.y + dy) else {
+          raise clipboard_error("Pasted waypoints must be finite")
+        }
+        node.set("x", (point.x + dx).to_string())
+        node.set("y", (point.y + dy).to_string())
+      }
+    }
+  }
+  if own_child(entry.node, @model.bpmndi, "BPMNLabel") is Some(label) &&
+    own_child(label, @model.dc, "Bounds") is Some(bounds) {
+    translate_clipboard_bounds(bounds, dx, dy)
   }
 }
 
@@ -221,33 +296,14 @@ pub fn insert_clipboard(
   }
   let clip_diagram = @di.addressed_diagrams(normalized)[0]
   let (clip_owner, clip_plane) = process_plane(normalized, clip_diagram.key)
-  for entry in normalized.entries {
-    if entry.node.uri == @model.dc &&
-      entry.node.name_part == "Bounds" &&
-      read_bounds(entry.node) is Some(bounds) {
-      validate_extent(
-        bounds.x + dx,
-        bounds.y + dy,
-        bounds.width,
-        bounds.height,
-        id(entry),
-      )
-      set_bounds(entry.node, { ..bounds, x: bounds.x + dx, y: bounds.y + dy, })
-    }
-    if waypoint(entry.node) is Some(point) {
-      let x = point.x + dx
-      let y = point.y + dy
-      if !finite(x) || !finite(y) {
-        raise clipboard_error("Pasted waypoints must be finite")
-      }
-      entry.node.set("x", x.to_string())
-      entry.node.set("y", y.to_string())
-    }
+  let geometry = normalized.children(clip_plane)
+  for entry in geometry {
+    translate_clipboard_di(entry, dx, dy)
   }
   for entry in normalized.children(clip_owner) {
-    process.node.append(clipboard_scoped(entry))
+    insert_semantic_node(doc, process, clipboard_scoped(entry), "flowElement")
   }
-  for entry in normalized.children(clip_plane) {
+  for entry in geometry {
     plane.node.append(clipboard_scoped(entry))
   }
 }
