@@ -73,6 +73,8 @@ pub(all) enum Command {
   ResizeDi(address~ : @di.DiAddress, width~ : Double, height~ : Double)
   Connect(id~ : String, source~ : String, target~ : String, type_name~ : String)
   Reconnect(id~ : String, source~ : String, target~ : String)
+  SetDataSource(id~ : String, occurrence~ : Int32, source~ : String)
+  ReconnectDataSource(id~ : String, occurrence~ : Int32, source~ : String, target~ : String)
   SetName(String, String)
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)

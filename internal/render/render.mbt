@@ -492,7 +492,9 @@ pub fn draw_detailed(
             )
             "unsupported"
           }
-          let (source, endpoint) = @graph.edge_endpoints(active, target)
+          let (source, endpoint) = @graph.visual_edge_endpoints(
+            active, target, element,
+          )
           edge_keys.push(item.key)
           edges.push({
             id: id(target),

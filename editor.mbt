@@ -28,6 +28,13 @@ pub(all) enum Command {
   ResizeDi(address~ : DiAddress, width~ : Double, height~ : Double)
   Connect(id~ : String, source~ : String, target~ : String, type_name~ : String)
   Reconnect(id~ : String, source~ : String, target~ : String)
+  SetDataSource(id~ : String, occurrence~ : Int32, source~ : String)
+  ReconnectDataSource(
+    id~ : String,
+    occurrence~ : Int32,
+    source~ : String,
+    target~ : String,
+  )
   SetName(String, String)
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
@@ -120,7 +127,8 @@ fn Editor::apply_command(
     | MoveDi(..)
     | ResizeDi(..)
     | Connect(..)
-    | Reconnect(..) => true
+    | Reconnect(..)
+    | ReconnectDataSource(..) => true
     _ => false
   }
   if geometry && diagrams(candidate).is_empty() {
@@ -194,6 +202,22 @@ fn Editor::apply_command(
         Some(entry),
       )
     }
+    SetDataSource(id~, occurrence~, source~) =>
+      @modeling.set_data_source(
+        candidate,
+        required(candidate, id),
+        occurrence,
+        source,
+      )
+    ReconnectDataSource(id~, occurrence~, source~, target~) =>
+      @modeling.reconnect_data_association(
+        candidate,
+        plane(candidate),
+        required(candidate, id),
+        required(candidate, source),
+        required(candidate, target),
+        source_occurrence=occurrence,
+      )
     SetName(id, name) => set_name(required(candidate, id), name)
     RenameId(before, after) => candidate.rename_id(before, after)
     SetProperty(id~, property~, value~) =>

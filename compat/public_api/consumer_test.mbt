@@ -64,3 +64,25 @@ test "consumer draws and edits an anonymous DI address" {
   assert_true(editor.redo())
   assert_eq(@bpmn.stringify(editor.document()), after)
 }
+
+///|
+test "consumer edits an ordered data association source" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:q="urn:test" targetNamespace="urn:test">
+      #|<process id="P"><dataObject id="A"/><dataObject id="B"/><dataObject id="C"/>
+      #|<task id="T"><dataInputAssociation id="Read"><sourceRef>A</sourceRef><sourceRef>q:B</sourceRef></dataInputAssociation></task>
+      #|</process></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  ignore(editor.apply(@bpmn.SetDataSource(id="Read", occurrence=1, source="C")))
+  let edited = @bpmn.stringify(editor.document())
+  assert_true(
+    edited.contains("<sourceRef>A</sourceRef><sourceRef>q:C</sourceRef>"),
+  )
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), edited)
+}
