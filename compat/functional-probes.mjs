@@ -6,36 +6,6 @@ import { bpmn } from '../dist/bindings/js.mjs';
 const fixture = (name) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8');
 const errorCode = (code) => (error) => error.diagnostic?.code === code;
 
-function commands() {
-  const editor = bpmn.createEditor({ xml: fixture('intake.bpmn') });
-  try {
-    const before = editor.state();
-    for (const command of [
-      { type: 'append', id: 'Added', source: 'Review', elementType: 'Task' },
-      { type: 'replace', id: 'Review', elementType: 'ServiceTask' },
-      { type: 'updateWaypoints', id: 'ToReview', points: [{ x: 10, y: 20 }, { x: 40, y: 20 }] },
-    ]) {
-      assert.throws(() => editor.apply(command), errorCode('invalid-command'));
-      assert.equal(editor.state().xml, before.xml);
-    }
-  } finally {
-    editor.dispose();
-  }
-}
-
-function properties() {
-  const editor = bpmn.createEditor({ xml: fixture('intake.bpmn') });
-  try {
-    assert.match(editor.state().xml, /<bpmn:conditionExpression>approved<\/bpmn:conditionExpression>/);
-    assert.deepEqual(editor.properties('ToApprove').map((property) => property.key), ['name']);
-    assert.throws(() => editor.apply({
-      type: 'setProperty', id: 'ToApprove', property: 'conditionExpression', value: 'revised',
-    }), errorCode('unsupported-property'));
-  } finally {
-    editor.dispose();
-  }
-}
-
 function templates() {
   const xml = fixture('extensions.bpmn');
   const first = JSON.parse(fixture('vendor-template.json'));
@@ -81,7 +51,7 @@ function simulation() {
     d.code === 'simulation-unsupported' && d.element_id === 'Decision'));
 }
 
-const probes = { commands, properties, templates, simulation };
+const probes = { templates, simulation };
 const { positionals } = parseArgs({ allowPositionals: true });
 for (const name of positionals.length ? positionals : Object.keys(probes)) {
   assert(Object.hasOwn(probes, name), 'Unknown probe: ' + name);

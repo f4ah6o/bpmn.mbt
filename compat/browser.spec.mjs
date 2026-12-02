@@ -221,3 +221,37 @@ test('selects and edits the second repeated representation in an anonymous diagr
   await expect(page.getByLabel('Width', { exact: true })).toHaveValue('52');
   await expect(route).toHaveAttribute('points', originalRoute);
 });
+
+test('appends, replaces, and edits an expression and waypoints in the workbench', async ({ page }) => {
+  await page.goto('/');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request\b/ }).click();
+  await page.getByText('Append connected task', { exact: true }).click();
+  await page.getByLabel('New task name').fill('Follow up');
+  await page.getByLabel('Append X').fill('240');
+  await page.getByLabel('Append Y').fill('330');
+  await page.getByRole('button', { name: 'Append task', exact: true }).click();
+  await expect(elements.getByRole('button', { name: /^Follow up\b/ })).toBeVisible();
+
+  await elements.getByRole('button', { name: /^Review request\b/ }).click();
+  await page.getByText('Replace task type', { exact: true }).click();
+  await page.getByLabel('Replacement type').selectOption('ServiceTask');
+  await page.getByRole('button', { name: 'Replace task', exact: true }).click();
+  await expect(elements.getByRole('button', { name: /Review request.*Service Task/ })).toBeVisible();
+
+  await elements.getByRole('button', { name: /^Yes\b/ }).click();
+  await page.getByRole('textbox', { name: 'Condition expression', exact: true }).fill('approved && checked');
+  await page.getByRole('button', { name: 'Save condition expression' }).click();
+  await expect(page.getByRole('textbox', { name: 'Condition expression', exact: true })).toHaveValue('approved && checked');
+
+  await elements.getByRole('button', { name: /^ToReview\b/ }).click();
+  await page.getByText('Edit waypoints', { exact: true }).click();
+  const waypoints = page.getByRole('textbox', { name: 'Waypoints (x, y per line)', exact: true });
+  const previous = (await waypoints.inputValue()).split('\n');
+  const edited = [previous[0], '200, 180', previous.at(-1)].join('\n');
+  await waypoints.fill(edited);
+  await page.getByRole('button', { name: 'Update waypoints', exact: true }).click();
+  await expect(svg(page).locator('[data-element="ToReview"] polyline')).toHaveAttribute('points', /200,180/);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(svg(page).locator('[data-element="ToReview"] polyline')).not.toHaveAttribute('points', /200,180/);
+});

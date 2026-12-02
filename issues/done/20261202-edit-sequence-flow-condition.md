@@ -1,6 +1,6 @@
 # 条件付き SequenceFlow の式を編集する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ intake.bpmn の ToApprove は conditionExpression を読み書きで保持する
 
 ## 受け入れ条件
 
-- [ ] 明示式の取得、編集、保存と再読込で式本文が一致する。
-- [ ] 式の編集後に無関係の XML が残り、Undo/Redo が XML を復元する。
+- [x] 明示式の取得、編集、保存と再読込で式本文が一致する。
+- [x] 式の編集後に無関係の XML が残り、Undo/Redo が XML を復元する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 編集コマンドとワークベンチの操作を追加。XML と DI の保全、Undo/Redo、不正な入力の拒否を回帰テストで検証。 [両バインディング](../../compat/modeling-commands.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ブラウザー](../../compat/browser.spec.mjs)

@@ -1700,3 +1700,156 @@ pub fn set_name(entry : @model.Entry, name : String) -> Unit {
     entry.node.set("name", name)
   }
 }
+
+///|
+pub fn append_task(
+  doc : Document,
+  plane : @model.Entry,
+  source : @model.Entry,
+  node_id : String,
+  flow_id : String,
+  type_name : String,
+  name : String,
+  x : Double,
+  y : Double,
+) -> Unit raise Failure {
+  guard @model_ops.concrete_task(type_name) else {
+    raise fail(
+      "unsupported-type",
+      "Append requires a concrete task type",
+      id=node_id,
+    )
+  }
+  guard doc.parent(source) is Some(owner) &&
+    is_a(doc, owner, "FlowElementsContainer") &&
+    owner.id() is Some(owner_id) &&
+    diagram_bounds(doc, plane, id(source)) is Some(_) else {
+    raise fail(
+      "invalid-containment",
+      "Append requires a visible source in an identified flow scope",
+      id=id(source),
+    )
+  }
+  let lanes = doc
+    .references()
+    .filter(r => {
+      r.property == "flowNodeRef" &&
+      kind(r.owner, "Lane") &&
+      r.target.map(e => e.index) == Some(source.index)
+    })
+    .map(r => r.owner)
+  if lanes.any(lane => lane.index != lanes[0].index) {
+    raise fail(
+      "ambiguous-lane",
+      "Append requires one lane for the source",
+      id=id(source),
+    )
+  }
+  create(doc, plane, owner_id, type_name, node_id, name, x, y, None)
+  doc.reindex()
+  let current_plane = planes(doc)
+    .iter()
+    .find_first(e => physical_equal(e.node.content, plane.node.content))
+    .unwrap()
+  if lanes.get(0) is Some(lane) {
+    guard diagram_bounds(doc, current_plane, id(lane)) is Some(container) &&
+      diagram_bounds(doc, current_plane, node_id) is Some(bounds) &&
+      encloses(container, bounds) else {
+      raise fail(
+        "outside-container",
+        "The appended task must fit inside the source lane",
+        id=node_id,
+      )
+    }
+    let reference = model_node("flowNodeRef")
+    reference.set_text(node_id)
+    let index = lane.node.content
+      .search_by(item => {
+        match item {
+          @tree.Child(child) =>
+            child.uri == @model.bpmn && child.name_part == "childLaneSet"
+          _ => false
+        }
+      })
+      .unwrap_or(lane.node.content.length())
+    lane.node.content.insert(index, @tree.Child(reference))
+  }
+  connect(
+    doc,
+    current_plane,
+    flow_id,
+    id(source),
+    node_id,
+    "SequenceFlow",
+    None,
+  )
+}
+
+///|
+fn docked_point(p : Point, b : Bounds) -> Bool {
+  let epsilon = 1.0e-7
+  let dx = p.x - b.x
+  let dy = p.y - b.y
+  dx >= -epsilon &&
+  dx <= b.width + epsilon &&
+  dy >= -epsilon &&
+  dy <= b.height + epsilon &&
+  (
+    dx.abs() <= epsilon ||
+    (dx - b.width).abs() <= epsilon ||
+    dy.abs() <= epsilon ||
+    (dy - b.height).abs() <= epsilon
+  )
+}
+
+///|
+pub fn update_waypoints(
+  doc : Document,
+  address : @di.DiAddress,
+  points : Array[Point],
+) -> Unit raise Failure {
+  let (plane, geometry) = @di.resolve_di(doc, address, "bpmndi:BPMNEdge")
+  let edge = required(doc, node_ref(doc, geometry, "bpmnElement"))
+  if !(is_edge(edge) || @graph.data_association(edge)) {
+    raise fail(
+      "unsupported-edge-edit",
+      "No routing edit is defined for " + edge.kind,
+      id=id(edge),
+    )
+  }
+  if points.length() < 2 || points.any(p => !finite(p.x) || !finite(p.y)) {
+    raise fail(
+      "invalid-waypoints",
+      "Provide at least two finite waypoints",
+      id=id(edge),
+    )
+  }
+  let (source, target) = @graph.visual_edge_endpoints(doc, edge, geometry)
+  let (a, b) = route_shapes(
+    doc,
+    plane,
+    geometry.node,
+    source.map(id).unwrap_or(""),
+    target.map(id).unwrap_or(""),
+    Some(geometry),
+    {},
+  )
+  guard a.bind(bounds_node).bind(read_bounds) is Some(source_bounds) &&
+    b.bind(bounds_node).bind(read_bounds) is Some(target_bounds) &&
+    docked_point(points[0], source_bounds) &&
+    docked_point(points[points.length() - 1], target_bounds) else {
+    raise fail(
+      "invalid-docking",
+      "The first and last waypoints must touch their selected shapes",
+      id=id(edge),
+    )
+  }
+  if points.length() < @di.minimum_waypoint_count(geometry.node) {
+    raise fail(
+      "decorated-waypoints",
+      "The edit would remove authored waypoint content",
+      id=id(edge),
+    )
+  }
+  @di.replace_waypoints(geometry.node, points)
+}

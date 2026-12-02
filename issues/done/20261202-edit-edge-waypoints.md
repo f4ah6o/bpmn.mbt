@@ -1,6 +1,6 @@
 # 選択した DI エッジの折れ点を編集する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ DI エッジを特定し、有限な点列と端点の接続を検証して当�
 
 ## 受け入れ条件
 
-- [ ] 経由点編集後に意味参照、他図面、同じ意味要素を持つ他の DI 表現、ラベルが一致する。
-- [ ] 不正な点列を拒否し、Undo/Redo が変更前後の XML を復元する。
+- [x] 経由点編集後に意味参照、他図面、同じ意味要素を持つ他の DI 表現、ラベルが一致する。
+- [x] 不正な点列を拒否し、Undo/Redo が変更前後の XML を復元する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 編集コマンドとワークベンチの操作を追加。XML と DI の保全、Undo/Redo、不正な入力の拒否を回帰テストで検証。 [両バインディング](../../compat/modeling-commands.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ブラウザー](../../compat/browser.spec.mjs)

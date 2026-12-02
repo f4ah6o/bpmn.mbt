@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?) -> Unit raise @bpmn_moddle.Failure
@@ -24,6 +26,8 @@ pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bp
 pub fn set_data_source(@bpmn_moddle.Document, @bpmn_moddle.Entry, Int32, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn set_name(@bpmn_moddle.Entry, String) -> Unit
+
+pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) -> Unit raise @bpmn_moddle.Failure
 
 // Errors
 

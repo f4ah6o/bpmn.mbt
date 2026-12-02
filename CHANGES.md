@@ -4,6 +4,8 @@
 
 ### Added
 
+- Append a connected task, replace a compatible task type, edit one DI edge’s waypoints, and edit sequence flow conditions in the APIs and workbench.
+
 - Choose which data association source reference to edit. Input association edges honor a valid explicit DI source and reroute when that occurrence changes. [Issue](issues/done/20261202-multi-reference-data-associations.md)
 
 - Select, move and resize an individual DI shape when a BPMN element has multiple representations. The detailed drawing API and SVG expose the same keys as the geometry diff. [Issue](issues/done/20261202-di-specific-modeling-operations.md)

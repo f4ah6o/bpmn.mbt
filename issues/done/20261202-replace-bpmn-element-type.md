@@ -1,6 +1,6 @@
 # 接続を保ったまま BPMN 要素の型を変更する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ intake.bpmn の Review をテンプレートなしで ServiceTask に置換す�
 
 ## 受け入れ条件
 
-- [ ] Review の置換後に意味型が変わり、入出力フロー、収容先、図形と無関係な拡張が残る。
-- [ ] サポート外の置換を原子的に拒否し、成功時は Undo/Redo で XML が完全一致する。
+- [x] Review の置換後に意味型が変わり、入出力フロー、収容先、図形と無関係な拡張が残る。
+- [x] サポート外の置換を原子的に拒否し、成功時は Undo/Redo で XML が完全一致する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 編集コマンドとワークベンチの操作を追加。XML と DI の保全、Undo/Redo、不正な入力の拒否を回帰テストで検証。 [両バインディング](../../compat/modeling-commands.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ブラウザー](../../compat/browser.spec.mjs)

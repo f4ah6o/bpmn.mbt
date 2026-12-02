@@ -1,6 +1,6 @@
 # 接続付きの要素追加を一つの操作にする
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ intake.bpmn の Review に Task を追加する場合、現在の API は Create
 
 ## 受け入れ条件
 
-- [ ] Review の後ろに Task と SequenceFlow が生成され、同一スコープ内に配置される。
-- [ ] 一度の Undo/Redo で両方が戻る。接続が拒否される場合は XML と履歴が一致する。
+- [x] Review の後ろに Task と SequenceFlow が生成され、同一スコープ内に配置される。
+- [x] 一度の Undo/Redo で両方が戻る。接続が拒否される場合は XML と履歴が一致する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 編集コマンドとワークベンチの操作を追加。XML と DI の保全、Undo/Redo、不正な入力の拒否を回帰テストで検証。 [両バインディング](../../compat/modeling-commands.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ブラウザー](../../compat/browser.spec.mjs)
