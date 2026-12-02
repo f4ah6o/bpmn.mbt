@@ -1,5 +1,5 @@
 {
-  "introduction": "# Functional coverage audit\n\nAudited after the three compatibility changes merged on 2026-12-02.\nThe original audit baseline is [main at `eff75762c41dd88e84517a55a62ea36368b285f0`](https://github.com/f4ah6o/bpmn.mbt/commit/eff75762c41dd88e84517a55a62ea36368b285f0).\nThe review accepted heads `6c6d43d`, `fc52142`, and `6bde0ee`. The records track follow-up findings and their verification evidence.\n\n`implemented` means the stated behavior passed the cited checks.\n`partially implemented` means the checks establish a subset and identify a boundary.\n`unsupported` means the local entry point lacks or rejects the stated operation.\n`intentionally different` means the local implementation has its own tested contract for that behavior.\n`unverified` means the available evidence is insufficient for a decision.\n\n## Oracle pins and licenses\n\nThe six existing source pins are recorded with their license files in [upstream provenance](../upstream/README.md) and [the source revision manifest](../upstream/revisions.json).\nThe three transitive versions below are from the root [npm lockfile](../package-lock.json).\nThe properties panel and element templates were inspected from temporary source archives at the commits below. Their npm metadata reports those commits as `gitHead`. The source archives are used only for this audit.\n\n| Oracle | Version | Source commit and license |\n| --- | --- | --- |\n| bpmn-moddle | 10.3.1 | [`f35959a` · MIT](https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/LICENSE) |\n| bpmnlint | 12.2.0 | [`2d3f24b` · MIT](https://github.com/bpmn-io/bpmnlint/blob/2d3f24b146d85f926cda884eb000c7520341e3ff/LICENSE) |\n| bpmn-auto-layout | 1.3.0 | [`50b69fe` · MIT](https://github.com/bpmn-io/bpmn-auto-layout/blob/50b69fe91732a64916fd09a90d24f749430d5858/LICENSE) |\n| bpmn-js | 18.33.1 | [`b912431` · bpmn.io license with watermark requirement](https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/LICENSE) |\n| bpmn-js-differ | 4.0.0 | [`70a1d81` · MIT](https://github.com/bpmn-io/bpmn-js-differ/blob/70a1d81b04acef8d39179495816b91fff68c8970/LICENSE) |\n| bpmn-js-token-simulation | 1.1.0 | [`b1ce5a9` · MIT](https://github.com/bpmn-io/bpmn-js-token-simulation/blob/b1ce5a9bc7836c2a57bd0900cedd297299324643/LICENSE) |\n| moddle | 8.2.1 | [`3124e6a` · MIT](https://github.com/bpmn-io/moddle/blob/3124e6ac3d5c06330e2e650973058c02b610df40/LICENSE) |\n| moddle-xml | 12.3.2 | [`80de2ff` · MIT](https://github.com/bpmn-io/moddle-xml/blob/80de2ff167c120dc80327addb82e366a6511ef95/LICENSE) |\n| diagram-js | 15.30.1 | [`a6c16f8` · MIT](https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/LICENSE) |\n| bpmn-js-properties-panel | 5.65.4 | [`01026a4` · MIT](https://github.com/bpmn-io/bpmn-js-properties-panel/blob/01026a41fc86750bc0d25e9ec279684f50d26aa2/LICENSE) |\n| bpmn-js-element-templates | 2.41.0 | [`03a26c1` · MIT](https://github.com/bpmn-io/bpmn-js-element-templates/blob/03a26c16112a47bf6e912cf52276cb368a7417a6/LICENSE) |\n\n## Reproduction\n\nRun the following commands from the repository root after `npm ci` and `npx playwright install chromium`.\n\n```sh\nnpm test\nnpm run test:inventory\nnpm run test:coverage\nnode compat/functional-probes.mjs\nVERIFY_VIEWER_DIFF=1 npx playwright test compat/viewer-snapshots.spec.mjs --output test-results/viewer-recheck --update-snapshots=none\n```\n\n`npm test` backs the MoonBit, Node and Playwright evidence below. The [audit probes](functional-probes.mjs) reproduce specific gaps and can be run independently with `simulation` as an argument. A probe passes when it reproduces the recorded behavior. The last command requires the pinned Ubuntu 24.04 x64 Viewer baseline environment. The bpmn.io watermark is checked in the browser harness.\n\nThe inventory compares identified elements, owner IDs, names and resolved references in each direction. Agreement on that projection does not establish equality of DI, anonymous content, mixed XML, unresolved references or vendor extensions.\nSeparate tests cover the stated behavior for those fields. For example, same-DI browser checks compare IDs, shape bounds and edge waypoints. The independent Viewer baselines check the local rendered pixels. See [inventory and browser evidence](README.md).\n\nFor source inspection of the two investigation-only packages, reproduce the pinned archives as follows. The release package manifests and license texts are at the archive roots.\n\n```sh\naudit_dir=$(mktemp -d)\nmkdir \"$audit_dir/properties-panel\" \"$audit_dir/element-templates\"\ncurl -fsSL https://codeload.github.com/bpmn-io/bpmn-js-properties-panel/tar.gz/01026a41fc86750bc0d25e9ec279684f50d26aa2 |\n  tar xz --strip-components=1 -C \"$audit_dir/properties-panel\"\ncurl -fsSL https://codeload.github.com/bpmn-io/bpmn-js-element-templates/tar.gz/03a26c16112a47bf6e912cf52276cb368a7417a6 |\n  tar xz --strip-components=1 -C \"$audit_dir/element-templates\"\n```\n\nEdit [functional-coverage.json](functional-coverage.json) and run `npm run generate:coverage` to update this report.",
+  "introduction": "# Functional coverage audit\n\nAudited after the three compatibility changes merged on 2026-12-02.\nThe original audit baseline is [main at `eff75762c41dd88e84517a55a62ea36368b285f0`](https://github.com/f4ah6o/bpmn.mbt/commit/eff75762c41dd88e84517a55a62ea36368b285f0).\nThe review accepted heads `6c6d43d`, `fc52142`, and `6bde0ee`. The records track follow-up findings and their verification evidence.\n\n`implemented` means the stated behavior passed the cited checks.\n`partially implemented` means the checks establish a subset and identify a boundary.\n`unsupported` means the local entry point lacks or rejects the stated operation.\n`intentionally different` means the local implementation has its own tested contract for that behavior.\n`unverified` means the available evidence is insufficient for a decision.\n\n## Oracle pins and licenses\n\nThe six existing source pins are recorded with their license files in [upstream provenance](../upstream/README.md) and [the source revision manifest](../upstream/revisions.json).\nThe three transitive versions below are from the root [npm lockfile](../package-lock.json).\nThe properties panel and element templates were inspected from temporary source archives at the commits below. Their npm metadata reports those commits as `gitHead`. The source archives are used only for this audit.\n\n| Oracle | Version | Source commit and license |\n| --- | --- | --- |\n| bpmn-moddle | 10.3.1 | [`f35959a` · MIT](https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/LICENSE) |\n| bpmnlint | 12.2.0 | [`2d3f24b` · MIT](https://github.com/bpmn-io/bpmnlint/blob/2d3f24b146d85f926cda884eb000c7520341e3ff/LICENSE) |\n| bpmn-auto-layout | 1.3.0 | [`50b69fe` · MIT](https://github.com/bpmn-io/bpmn-auto-layout/blob/50b69fe91732a64916fd09a90d24f749430d5858/LICENSE) |\n| bpmn-js | 18.33.1 | [`b912431` · bpmn.io license with watermark requirement](https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/LICENSE) |\n| bpmn-js-differ | 4.0.0 | [`70a1d81` · MIT](https://github.com/bpmn-io/bpmn-js-differ/blob/70a1d81b04acef8d39179495816b91fff68c8970/LICENSE) |\n| bpmn-js-token-simulation | 1.1.0 | [`b1ce5a9` · MIT](https://github.com/bpmn-io/bpmn-js-token-simulation/blob/b1ce5a9bc7836c2a57bd0900cedd297299324643/LICENSE) |\n| moddle | 8.2.1 | [`3124e6a` · MIT](https://github.com/bpmn-io/moddle/blob/3124e6ac3d5c06330e2e650973058c02b610df40/LICENSE) |\n| moddle-xml | 12.3.2 | [`80de2ff` · MIT](https://github.com/bpmn-io/moddle-xml/blob/80de2ff167c120dc80327addb82e366a6511ef95/LICENSE) |\n| diagram-js | 15.30.1 | [`a6c16f8` · MIT](https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/LICENSE) |\n| bpmn-js-properties-panel | 5.65.4 | [`01026a4` · MIT](https://github.com/bpmn-io/bpmn-js-properties-panel/blob/01026a41fc86750bc0d25e9ec279684f50d26aa2/LICENSE) |\n| bpmn-js-element-templates | 2.41.0 | [`03a26c1` · MIT](https://github.com/bpmn-io/bpmn-js-element-templates/blob/03a26c16112a47bf6e912cf52276cb368a7417a6/LICENSE) |\n\n## Reproduction\n\nRun the following commands from the repository root after `npm ci` and `npx playwright install chromium`.\n\n```sh\nnpm test\nnpm run test:inventory\nnpm run test:coverage\nnode compat/functional-probes.mjs\nVERIFY_VIEWER_DIFF=1 npx playwright test compat/viewer-snapshots.spec.mjs --output test-results/viewer-recheck --update-snapshots=none\n```\n\n`npm test` backs the MoonBit, Node and Playwright evidence below. The [audit probes](functional-probes.mjs) reproduce specific gaps and accept `additionalSimulation` as an argument. A probe passes when it reproduces the recorded behavior. The last command requires the pinned Ubuntu 24.04 x64 Viewer baseline environment. The bpmn.io watermark is checked in the browser harness.\n\nThe inventory compares identified elements, owner IDs, names and resolved references in each direction. Agreement on that projection does not establish equality of DI, anonymous content, mixed XML, unresolved references or vendor extensions.\nSeparate tests cover the stated behavior for those fields. For example, same-DI browser checks compare IDs, shape bounds and edge waypoints. The independent Viewer baselines check the local rendered pixels. See [inventory and browser evidence](README.md).\n\nFor source inspection of the two investigation-only packages, reproduce the pinned archives as follows. The release package manifests and license texts are at the archive roots.\n\n```sh\naudit_dir=$(mktemp -d)\nmkdir \"$audit_dir/properties-panel\" \"$audit_dir/element-templates\"\ncurl -fsSL https://codeload.github.com/bpmn-io/bpmn-js-properties-panel/tar.gz/01026a41fc86750bc0d25e9ec279684f50d26aa2 |\n  tar xz --strip-components=1 -C \"$audit_dir/properties-panel\"\ncurl -fsSL https://codeload.github.com/bpmn-io/bpmn-js-element-templates/tar.gz/03a26c16112a47bf6e912cf52276cb368a7417a6 |\n  tar xz --strip-components=1 -C \"$audit_dir/element-templates\"\n```\n\nEdit [functional-coverage.json](functional-coverage.json) and run `npm run generate:coverage` to update this report.",
   "sections": [
     {
       "id": "notation",
@@ -1046,7 +1046,7 @@
       "id": "boundary-events",
       "section": "properties-templates-simulation",
       "name": "Boundary events",
-      "status": "unsupported",
+      "status": "implemented",
       "upstream": {
         "behavior": "Token simulation handles boundary subscriptions, interrupting and non-interrupting execution.",
         "references": [
@@ -1057,21 +1057,23 @@
         ]
       },
       "local": {
-        "behavior": "Local preflight rejects the fixture containing a boundary timer before a token can start.",
+        "behavior": "A manual timer trigger selects an active host task token or subprocess frame. Interrupting triggers cancel only that host execution and descendants. Non-interrupting triggers start the boundary route and retain the host.",
         "paths": [
-          "../internal/simulation/simulation.mbt"
+          "../simulator_boundary.mbt",
+          "../internal/simulation/simulation.mbt",
+          "../site/src/main.tsx"
         ]
       },
-      "evidence": "`node compat/functional-probes.mjs simulation` and [browser preflight](browser.spec.mjs). .",
+      "evidence": "[Advanced simulation regressions](advanced-simulation.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt) and [pinned token simulation comparison](upstream-browser.spec.mjs).",
       "issues": [
-        "../issues/open/20261202-simulate-boundary-events.md"
+        "../issues/done/20261202-simulate-boundary-events.md"
       ]
     },
     {
       "id": "inclusive-gateway",
       "section": "properties-templates-simulation",
       "name": "Inclusive split and join",
-      "status": "unsupported",
+      "status": "implemented",
       "upstream": {
         "behavior": "Token simulation enables several outgoing paths and waits for active paths to reach an inclusive join.",
         "references": [
@@ -1082,14 +1084,16 @@
         ]
       },
       "local": {
-        "behavior": "Local preflight rejects an inclusive gateway.",
+        "behavior": "Inclusive splits accept an outgoing subset. Joins consume one arrival per participating incoming flow and wait only for reachable missing arrivals within the same execution frame.",
         "paths": [
-          "../internal/simulation/simulation.mbt"
+          "../simulator_inclusive.mbt",
+          "../internal/simulation/simulation.mbt",
+          "../site/src/main.tsx"
         ]
       },
-      "evidence": "`node compat/functional-probes.mjs simulation`. .",
+      "evidence": "[Advanced simulation regressions](advanced-simulation.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt) and [pinned token simulation comparison](upstream-browser.spec.mjs).",
       "issues": [
-        "../issues/open/20261202-simulate-inclusive-gateway.md"
+        "../issues/done/20261202-simulate-inclusive-gateway.md"
       ]
     },
     {
@@ -1113,7 +1117,7 @@
           "../simulator.mbt"
         ]
       },
-      "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs).",
+      "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs). The opt-in `additionalSimulation` probe reproduces the rejection.",
       "issues": []
     },
     {
@@ -1137,7 +1141,7 @@
           "../simulator.mbt"
         ]
       },
-      "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs).",
+      "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs). The opt-in `additionalSimulation` probe reproduces the rejection.",
       "issues": []
     },
     {

@@ -39,6 +39,22 @@ fn number(args : Json, key : String) -> Double {
 }
 
 ///|
+fn serial_number(args : Json, key : String) -> Int32? raise @model.Failure {
+  if @schema.get(args, key) is Null {
+    return None
+  }
+  guard optional_number(args, key) is Some(number) &&
+    number > 0 &&
+    number <= 2147483647.0 &&
+    number.to_int().to_double() == number else {
+    raise issue(
+      "invalid-simulation-address", "Provide a positive token or frame number",
+    )
+  }
+  Some(number.to_int())
+}
+
+///|
 fn handle(args : Json) -> Int32 {
   number(args, "handle").to_int()
 }
@@ -391,14 +407,50 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       json(id)
     }
     "simulationState" => json(require_simulator(args).state())
-    "step" =>
+    "step" => {
+      let simulator = require_simulator(args)
+      let serial = serial_number(args, "serial")
+      if @schema.get(args, "choices") is Null {
+        json(
+          simulator.step(
+            serial?,
+            choice?=optional(args, "choice"),
+            trigger=@schema.get(args, "trigger") is True,
+          ),
+        )
+      } else {
+        guard @schema.get(args, "choices") is Array(items) &&
+          @schema.get(args, "choice") is Null &&
+          !(@schema.get(args, "trigger") is True) &&
+          items.all(item => item is String(_)) else {
+          raise issue(
+            "invalid-choice", "Provide only an array of outgoing flow IDs",
+          )
+        }
+        json(simulator.step_inclusive(items.map(@schema.string), serial?))
+      }
+    }
+    "boundaryTargets" => json(require_simulator(args).boundary_targets())
+    "triggerBoundary" => {
+      let options = @schema.get(args, "host")
+      let token = serial_number(options, "tokenSerial")
+      let frame = serial_number(options, "frameId")
+      let host : @bpmn.BoundaryHost? = match (token, frame) {
+        (Some(token), None) => Some(TokenHost(token))
+        (None, Some(frame)) => Some(FrameHost(frame))
+        (None, None) if options is Null => None
+        _ =>
+          raise issue(
+            "invalid-simulation-address", "Provide a tokenSerial or frameId",
+          )
+      }
       json(
-        require_simulator(args).step(
-          serial?=optional_number(args, "serial").map(fn(v) { v.to_int() }),
-          choice?=optional(args, "choice"),
-          trigger=@schema.get(args, "trigger") is True,
+        require_simulator(args).trigger_boundary(
+          string(args, "boundaryId"),
+          host?,
         ),
       )
+    }
     "reset" => json(require_simulator(args).reset())
     "closeSimulator" => {
       simulators.remove(handle(args))

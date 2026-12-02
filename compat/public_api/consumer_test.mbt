@@ -237,3 +237,31 @@ test "consumer supplies a generated value and edits a template transactionally" 
   ignore(editor.apply(@bpmn.RemoveTemplate(id="A", template~)))
   assert_false(@bpmn.stringify(editor.document()).contains(uuid))
 }
+
+///|
+test "consumer selects inclusive branches and fires a boundary timer" {
+  let xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P">
+    #|<startEvent id="S"/><inclusiveGateway id="G"/><task id="A"/><task id="B"/>
+    #|<boundaryEvent id="Timer" attachedToRef="A"><timerEventDefinition/></boundaryEvent><endEvent id="E"/>
+    #|<sequenceFlow id="Start" sourceRef="S" targetRef="G"/><sequenceFlow id="First" sourceRef="G" targetRef="A"/>
+    #|<sequenceFlow id="Second" sourceRef="G" targetRef="B"/><sequenceFlow id="Normal" sourceRef="A" targetRef="E"/>
+    #|<sequenceFlow id="Other" sourceRef="B" targetRef="E"/><sequenceFlow id="Timeout" sourceRef="Timer" targetRef="E"/>
+    #|</process></definitions>
+  let (doc, _) = @bpmn.parse(xml)
+  let sim = @bpmn.Simulator::new(doc, "P")
+  ignore(sim.step())
+  let branch = sim.step_inclusive(["First", "Second"])
+  assert_eq(branch.tokens.length(), 2)
+  let target = sim.boundary_targets()[0]
+  let after = sim.trigger_boundary(
+    "Timer",
+    host=@bpmn.TokenHost(target.token_serial.unwrap()),
+  )
+  assert_eq(after.tokens.map(t => t.at), ["B", "E"])
+  assert_eq(
+    after.transitions[after.transitions.length() - 1].via,
+    Some("Timeout"),
+  )
+  assert_eq(sim.reset().tokens[0].at, "S")
+}

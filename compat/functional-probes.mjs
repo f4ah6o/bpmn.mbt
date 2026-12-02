@@ -5,16 +5,16 @@ import { bpmn } from '../dist/bindings/js.mjs';
 
 const fixture = (name) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8');
 
-function simulation() {
-  const boundary = { xml: fixture('collaboration.bpmn') };
-  assert(bpmn.validateSimulation(boundary, 'Process').some((d) =>
-    d.code === 'simulation-unsupported' && d.element_id === 'Boundary'));
-  const xml = fixture('intake.bpmn').replaceAll('exclusiveGateway', 'inclusiveGateway');
-  assert(bpmn.validateSimulation({ xml }, 'Intake').some((d) =>
-    d.code === 'simulation-unsupported' && d.element_id === 'Decision'));
+function additionalSimulation() {
+  const diagram = fixture('intake.bpmn');
+  for (const gateway of ['eventBasedGateway', 'complexGateway']) {
+    const xml = diagram.replaceAll('exclusiveGateway', gateway);
+    assert(bpmn.validateSimulation({ xml }, 'Intake').some((issue) =>
+      issue.code === 'simulation-unsupported' && issue.element_id === 'Decision'));
+  }
 }
 
-const probes = { simulation };
+const probes = { additionalSimulation };
 const { positionals } = parseArgs({ allowPositionals: true });
 for (const name of positionals.length ? positionals : Object.keys(probes)) {
   assert(Object.hasOwn(probes, name), 'Unknown probe: ' + name);

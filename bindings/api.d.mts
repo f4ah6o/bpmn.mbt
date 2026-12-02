@@ -111,9 +111,13 @@ export interface SimulationState {
   transitions: { token: number; from?: string; to?: string; via?: string; action: string }[];
   diagnostics: Diagnostic[];
 }
+export type BoundaryHost = { tokenSerial: number } | { frameId: number };
+export interface BoundaryTarget { boundary_id: string; host_id: string; token_serial?: number; frame_id?: number }
 export interface Simulator {
   state(): SimulationState;
-  step(options?: { serial?: number; choice?: string; trigger?: boolean }): SimulationState;
+  step(options?: { serial?: number; choice?: string; choices?: string[]; trigger?: boolean }): SimulationState;
+  boundaryTargets(): BoundaryTarget[];
+  triggerBoundary(boundaryId: string, host?: BoundaryHost): SimulationState;
   reset(): SimulationState;
   dispose(): void;
 }

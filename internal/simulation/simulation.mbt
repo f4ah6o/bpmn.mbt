@@ -96,7 +96,7 @@ pub fn validate_graph(
         kind(e, "SubProcess") ||
         [
           "bpmn:ExclusiveGateway", "bpmn:ParallelGateway", "bpmn:StartEvent", "bpmn:EndEvent",
-          "bpmn:IntermediateCatchEvent",
+          "bpmn:IntermediateCatchEvent", "bpmn:BoundaryEvent", "bpmn:InclusiveGateway",
         ].contains(e.kind)) {
         reject("Unsupported execution semantics for " + e.kind)
         continue
@@ -133,12 +133,21 @@ pub fn validate_graph(
       } else if outgoing.is_empty() {
         reject("No outgoing sequence flow")
       }
+      if kind(e, "BoundaryEvent") {
+        if !incoming.is_empty() || boundary_host(doc, e) is None {
+          reject(
+            "A boundary timer needs no incoming flow and a supported activity in the same scope",
+          )
+        }
+      }
       if kind(e, "StartEvent") &&
         !graph.incoming.get(e.index).unwrap_or([]).is_empty() {
         reject("Start event has incoming flows")
       }
-      if !kind(e, "ExclusiveGateway") && outgoing.any(has_condition) {
-        reject("Conditional flows require an exclusive gateway")
+      if !kind(e, "ExclusiveGateway") &&
+        !kind(e, "InclusiveGateway") &&
+        outgoing.any(has_condition) {
+        reject("Conditional flows require an exclusive or inclusive gateway")
       }
       if kind(e, "SubProcess") {
         if !expanded(doc, e) || outgoing.length() != 1 {
@@ -166,9 +175,10 @@ pub fn expanded(doc : Document, entry : @model.Entry) -> Bool {
 ///|
 pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
   [
-    "bpmn:InclusiveGateway", "bpmn:ComplexGateway", "bpmn:EventBasedGateway", "bpmn:CallActivity",
-    "bpmn:AdHocSubProcess", "bpmn:Transaction", "bpmn:BoundaryEvent", "bpmn:IntermediateThrowEvent",
+    "bpmn:ComplexGateway", "bpmn:EventBasedGateway", "bpmn:CallActivity", "bpmn:AdHocSubProcess",
+    "bpmn:Transaction", "bpmn:IntermediateThrowEvent",
   ].contains(e.kind) ||
+  (kind(e, "BoundaryEvent") && boundary_host(doc, e) is None) ||
   is_true(doc, e, "triggeredByEvent") ||
   is_true(doc, e, "isForCompensation") ||
   doc.children(e).any(fn(child) { is_a(doc, child, "LoopCharacteristics") }) ||
@@ -176,6 +186,19 @@ pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
     (kind(e, "StartEvent") || kind(e, "EndEvent")) &&
     !event_defs(doc, e).is_empty()
   )
+}
+
+///|
+pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
+  guard kind(boundary, "BoundaryEvent") &&
+    event_defs(doc, boundary) is [timer] &&
+    kind(timer, "TimerEventDefinition") &&
+    doc.resolve(boundary, attr(boundary, "attachedToRef")) is Some(host) &&
+    host.parent == boundary.parent &&
+    (is_a(doc, host, "Task") || kind(host, "SubProcess")) else {
+    return None
+  }
+  Some(host)
 }
 
 ///|
@@ -197,7 +220,7 @@ pub fn choose_flows(
   }
   if !exclusive && outgoing.any(has_condition) {
     return Waiting(
-      "simulation-unsupported", "Conditional flows require an exclusive choice in this simulator",
+      "simulation-unsupported", "Conditional flows require an explicit gateway choice",
     )
   }
   let flows = if exclusive &&

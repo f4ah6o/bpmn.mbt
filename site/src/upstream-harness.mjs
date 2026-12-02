@@ -14,8 +14,10 @@ window.runUpstream = async (xml, options) => {
   const eventBus = viewer.get('eventBus');
   simulator.reset();
   if (options.gateway) {
-    simulator.setConfig(registry.get(options.gateway), { activeOutgoing: registry.get(options.flow) });
+    const activeOutgoing = options.subset ? options.subset.map(flow => registry.get(flow)) : registry.get(options.flow);
+    simulator.setConfig(registry.get(options.gateway), { activeOutgoing });
   }
+  for (const host of options.wait ?? []) simulator.setConfig(registry.get(host), { wait: true });
   const traversed = [];
   const trace = ({ action, element }) => {
     if (action === 'enter' && element?.type === 'bpmn:SequenceFlow') traversed.push(element.id);
@@ -29,6 +31,16 @@ window.runUpstream = async (xml, options) => {
       const subscription = [...waiting.subscriptions][0];
       if (!subscription) throw new Error('Cannot locate upstream catch subscription');
       simulator.trigger({ scope: waiting, event: subscription.event });
+    }
+    if (options.boundary) {
+      const scopes = simulator.findScopes({ element: registry.get(options.host) });
+      if (scopes.length !== 1) throw new Error('Expected one upstream host scope');
+      const subscription = simulator.findSubscription({ scope: scopes[0], element: registry.get(options.boundary) });
+      if (!subscription) throw new Error('Cannot locate upstream boundary subscription');
+      simulator.trigger({ scope: scopes[0], event: subscription.event });
+    }
+    if (options.wait) {
+      return { traversed, hosts: options.wait.filter(host => simulator.findScope({ element: registry.get(host) })) };
     }
     return traversed;
   } finally {

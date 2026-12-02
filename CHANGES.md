@@ -5,6 +5,7 @@
 ### Added
 
 - Load an exact-version template catalog, update reopened BPMN, unlink template metadata, or remove template-owned fields. Typed conditions and host-generated UUIDs are committed with the edit.
+- Manually trigger a boundary timer against an active token or subprocess frame. Select multiple outgoing flows at inclusive gateways and join the arrivals within the current execution scope.
 
 - Append a connected task, replace a compatible task type, edit one DI edge’s waypoints, and edit sequence flow conditions in the APIs and workbench.
 

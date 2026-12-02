@@ -142,3 +142,59 @@ test('matches the upstream visual data association endpoints before and after re
     editor.dispose();
   }
 });
+
+const advancedGraph = (nodes, flows) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:simulation-oracle"><process id="P">
+  ${nodes}${flows.map(([id, source, target]) => `<sequenceFlow id="${id}" sourceRef="${source}" targetRef="${target}"/>`).join('')}
+  </process></definitions>`;
+const traversed = (state) => state.transitions.flatMap(transition => transition.via ? [transition.via] : []);
+
+test('inclusive subset and join take the same paths as the pinned token simulator', async ({ page }) => {
+  const xml = advancedGraph('<startEvent id="Start"/><inclusiveGateway id="Split"/><task id="A"/><task id="B"/><task id="C"/><inclusiveGateway id="Join"/><endEvent id="End"/>', [
+    ['Begin', 'Start', 'Split'], ['ToA', 'Split', 'A'], ['ToB', 'Split', 'B'], ['ToC', 'Split', 'C'],
+    ['FromA', 'A', 'Join'], ['FromB', 'B', 'Join'], ['FromC', 'C', 'Join'], ['Finish', 'Join', 'End'],
+  ]);
+  const doc = bpmn.layout({ xml });
+  const sim = bpmn.createSimulator(doc, 'P');
+  try {
+    sim.step();
+    sim.step({ choices: ['ToA', 'ToB'] });
+    sim.step();
+    sim.step();
+    sim.step();
+    const state = sim.step();
+    expect(state.tokens).toEqual([]);
+    await page.goto('/compat.html');
+    const upstream = await page.evaluate(([xml, options]) => window.runUpstream(xml, options), [
+      doc.xml, { process: 'P', start: 'Start', gateway: 'Split', subset: ['ToA', 'ToB'] },
+    ]);
+    const local = traversed(state);
+    expect(upstream.at(0)).toBe(local.at(0));
+    expect(upstream.at(-1)).toBe(local.at(-1));
+    expect(upstream.sort()).toEqual(local.sort());
+  } finally { sim.dispose(); }
+});
+
+for (const interrupting of [true, false]) {
+  test('boundary timer routes and surviving hosts match pinned simulation · ' + interrupting, async ({ page }) => {
+    const xml = advancedGraph(`<startEvent id="Start"/><parallelGateway id="Fork"/><task id="A"/><task id="B"/>
+      <boundaryEvent id="Timer" attachedToRef="A" cancelActivity="${interrupting}"><timerEventDefinition/></boundaryEvent>
+      <endEvent id="End"/><endEvent id="Timeout"/>`, [
+      ['Begin', 'Start', 'Fork'], ['ToA', 'Fork', 'A'], ['ToB', 'Fork', 'B'],
+      ['FinishA', 'A', 'End'], ['FinishB', 'B', 'End'], ['TimedOut', 'Timer', 'Timeout'],
+    ]);
+    const doc = bpmn.layout({ xml });
+    const sim = bpmn.createSimulator(doc, 'P');
+    try {
+      sim.step(); sim.step();
+      const [host] = sim.boundaryTargets();
+      const fired = sim.triggerBoundary('Timer', { tokenSerial: host.token_serial });
+      const local = sim.step({ serial: fired.tokens.find(token => token.at === 'Timeout').serial });
+      await page.goto('/compat.html');
+      const upstream = await page.evaluate(([xml, options]) => window.runUpstream(xml, options), [
+        doc.xml, { process: 'P', start: 'Start', boundary: 'Timer', host: 'A', wait: ['A', 'B'] },
+      ]);
+      expect(upstream.traversed).toEqual(traversed(local));
+      expect(upstream.hosts).toEqual(local.tokens.map(token => token.at));
+    } finally { sim.dispose(); }
+  });
+}
