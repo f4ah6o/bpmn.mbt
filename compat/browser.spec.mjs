@@ -380,6 +380,52 @@ test('adds to the selection, moves it as one edit, and deletes a lasso selection
   await expect(decision).toBeVisible();
 });
 
+test('cuts a selection into the session clipboard and pastes it as one edit', async ({ page }) => {
+  await page.goto('/');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await page.getByRole('button', { name: 'Copy selection', exact: true }).click();
+  await page.getByRole('button', { name: 'Paste selection', exact: true }).click();
+  await expect(item(page, 'Review_copy')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'Review_copy')).toHaveCount(0);
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await page.getByRole('button', { name: 'Cut selection', exact: true }).click();
+  await expect(item(page, 'Review')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'Review')).toBeVisible();
+  await expect(item(page, 'ToReview')).toHaveCount(1);
+});
+
+test('a refused cut preserves the source and the previous session clipboard', async ({ page }) => {
+  await page.goto('/');
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    targetNamespace="urn:clipboard-regression">
+    <process id="P"><task id="Safe" name="Safe task"/><task id="Bad" name="Malformed label"/></process>
+    <d:BPMNDiagram id="D"><d:BPMNPlane id="Plane" bpmnElement="P">
+      <d:BPMNShape id="SafeShape" bpmnElement="Safe"><dc:Bounds x="20" y="20" width="120" height="76"/></d:BPMNShape>
+      <d:BPMNShape id="BadShape" bpmnElement="Bad"><dc:Bounds x="240" y="20" width="120" height="76"/>
+        <d:BPMNLabel><dc:Bounds x="250" y="NaN" width="14" height="12"/></d:BPMNLabel>
+      </d:BPMNShape>
+    </d:BPMNPlane></d:BPMNDiagram>
+  </definitions>`;
+  await page.getByLabel('Open BPMN').setInputFiles({ name: 'cut-check.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Safe task/ }).click();
+  await page.getByRole('button', { name: 'Copy selection', exact: true }).click();
+  await elements.getByRole('button', { name: /^Malformed label/ }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Cut selection', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Clipboard bounds require finite');
+  await expect(item(page, 'Bad')).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Paste selection', exact: true }).click();
+  await expect(item(page, 'Safe_copy')).toBeVisible();
+  await expect(item(page, 'Bad_copy')).toHaveCount(0);
+});
+
 test('moves a task and selected boundary timer once in either selection order', async ({ page }) => {
   const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
     xmlns:b="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"

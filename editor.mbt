@@ -176,6 +176,15 @@ fn Editor::apply_commands(
     candidate = edited
     diagnostics.append(warnings)
   }
+  self.commit_edit(candidate, diagnostics)
+}
+
+///|
+fn Editor::commit_edit(
+  self : Editor,
+  candidate : Document,
+  diagnostics : Array[Diagnostic],
+) -> Array[Diagnostic] raise Failure {
   ignore(stringify(candidate))
   if self.history_limit > 0 {
     if self.past.length() == self.history_limit {
@@ -187,6 +196,62 @@ fn Editor::apply_commands(
   self.current = candidate
   diagnostics.append(candidate.diagnostics)
   diagnostics
+}
+
+///|
+/// Copy a process selection as a self-contained BPMN and DI fragment.
+pub fn Editor::copy_selection(
+  self : Editor,
+  ids : Array[String],
+  diagram_key : String,
+) -> String raise Failure {
+  @modeling.capture_clipboard(self.current, diagram_key, ids)
+}
+
+///|
+/// Copy, then remove the selection in one history entry.
+pub fn Editor::cut_selection(
+  self : Editor,
+  ids : Array[String],
+  diagram_key : String,
+) -> String raise Failure {
+  let fragment = @modeling.capture_clipboard(
+    self.current,
+    diagram_key,
+    ids,
+    cut=true,
+  )
+  let unique = Set(ids)
+  let commands = []
+  for entry in self.current.entries {
+    if entry.id() is Some(id) &&
+      unique.contains(id) &&
+      entry.kind == "bpmn:SequenceFlow" {
+      commands.push(Delete(id))
+    }
+  }
+  for id in unique {
+    if required(self.current, id).kind != "bpmn:SequenceFlow" {
+      commands.push(Delete(id))
+    }
+  }
+  ignore(self.apply_batch_on_diagram(commands, diagram_key))
+  fragment
+}
+
+///|
+/// Paste the fragment into a process diagram after shifting its DI by the supplied offset.
+pub fn Editor::paste_selection(
+  self : Editor,
+  fragment : String,
+  diagram_key : String,
+  dx~ : Double,
+  dy~ : Double,
+) -> Array[Diagnostic] raise Failure {
+  let candidate = self.current.copy()
+  @modeling.insert_clipboard(candidate, diagram_key, fragment, dx, dy)
+  candidate.reindex()
+  self.commit_edit(candidate, [])
 }
 
 ///|

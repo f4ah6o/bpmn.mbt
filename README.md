@@ -72,6 +72,8 @@ Refresh them after structural edits. The workbench uses the representation selec
 
 In the Modeler, Shift-click to toggle elements in the selection or use **Select area** to draw a selection rectangle. Drag a selected shape or use the arrow keys to move the group. Delete applies to the full selection in one step.
 
+The Modeler session clipboard copies flow nodes and the sequence flows between them in unpartitioned process diagrams. Cut and paste use one undo step. Paste assigns new IDs and shifts the copied DI. Copy requires exactly one DI representation per selected element in the active diagram. Cut is rejected if it would remove geometry from another diagram or if the captured geometry cannot be pasted back without movement. Use Copy rather than Cut for selections that span diagram representations. Unsupported references and attachments are rejected.
+
 Use `Editor::apply_batch` or JS and Wasm GC `applyBatch` to commit several ordered edits as one undo step. Any failed edit rolls back the batch. Use `apply_batch_on_diagram` or `applyBatchOnDiagram` to address an anonymous diagram.
 
 Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. The workbench prompts for an occurrence when an input association has several sources.

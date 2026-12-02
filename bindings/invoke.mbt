@@ -399,6 +399,28 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       }
       editor_state(editor, diagnostics~)
     }
+    "copySelection" | "cutSelection" => {
+      let editor = require_editor(args)
+      let ids = @schema.array(@schema.get(args, "ids")).map(@schema.string)
+      let diagram = string(args, "diagramKey")
+      json(
+        if string(args, "op") == "copySelection" {
+          editor.copy_selection(ids, diagram)
+        } else {
+          editor.cut_selection(ids, diagram)
+        },
+      )
+    }
+    "pasteSelection" => {
+      let editor = require_editor(args)
+      let diagnostics = editor.paste_selection(
+        string(args, "fragment"),
+        string(args, "diagramKey"),
+        dx=number(args, "dx"),
+        dy=number(args, "dy"),
+      )
+      editor_state(editor, diagnostics~)
+    }
     "undo" => {
       let editor = require_editor(args)
       ignore(editor.undo())

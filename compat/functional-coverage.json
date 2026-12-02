@@ -1694,7 +1694,7 @@
       "id": "modeler-clipboard",
       "section": "modeler-workflows",
       "name": "Copy, cut and paste",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "Copy serializes a selection tree, and paste reconstructs it in the destination. BPMN behaviors copy semantic properties and apply BPMN placement rules.",
         "references": [
@@ -1709,13 +1709,14 @@
         ]
       },
       "local": {
-        "behavior": "The command API and workbench have no BPMN clipboard operation.",
+        "behavior": "MoonBit, JS and Wasm GC copy self-contained flow-node fragments with internal sequence flows and unique DI, paste with ID remapping and an offset, and cut or paste in one history step. The workbench has a session clipboard for unpartitioned process diagrams. Lanes, nested containers, attached boundary events and ambiguous DI remain outside this contract.",
         "paths": [
           "../editor.mbt",
-          "../site/src/main.tsx"
+          "../site/src/main.tsx",
+          "../internal/modeling/clipboard.mbt"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Select a task pair and their sequence flow. Copy and paste into a process, then cut them and check undo.",
+      "evidence": "[Cross-backend fragment, DI, namespace and history tests](clipboard.test.mjs) and [session clipboard interaction](browser.spec.mjs).",
       "issues": [
         "../issues/open/20261202-modeler-clipboard.md"
       ]
