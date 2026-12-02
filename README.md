@@ -72,7 +72,7 @@ Refresh them after structural edits. The workbench uses the representation selec
 
 Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. The workbench prompts for an occurrence when an input association has several sources.
 
-The editor supports `Append` for a task and its sequence flow in one undo step, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector.
+The editor supports `Append` for a task and its sequence flow in one undo step, `AppendAuto` (`appendAuto` in JS and Wasm GC) to search for a nearby non-overlapping position within the source's lane and container, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector. In the workbench, **Auto-place task** ignores the coordinate fields and does not resize containers; if the bounded search finds no position, use manual placement or make room.
 
 Load a template catalog in the workbench to resolve the exact applied ID and version after opening a BPMN file. Updates require the applied definition and an applicable newer version. Unlink keeps the values and removes template metadata. Remove template values uses the exact definition to clear its owned fields.
 

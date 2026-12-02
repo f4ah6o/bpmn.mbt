@@ -504,6 +504,12 @@ fn insert_semantic_node(
 }
 
 ///|
+let default_shape_width : Double = 120.0
+
+///|
+let default_shape_height : Double = 76.0
+
+///|
 pub fn create(
   doc : Document,
   plane : @model.Entry,
@@ -575,7 +581,7 @@ pub fn create(
   } else if type_name.has_suffix("Gateway") {
     (54.0, 54.0)
   } else {
-    (120.0, 76.0)
+    (default_shape_width, default_shape_height)
   }
   validate_extent(x, y, width, height, node_id)
   let mut bounds : Bounds = { x, y, width, height, }
@@ -1710,8 +1716,7 @@ pub fn append_task(
   flow_id : String,
   type_name : String,
   name : String,
-  x : Double,
-  y : Double,
+  position : Point?,
 ) -> Unit raise Failure {
   guard @model_ops.concrete_task(type_name) else {
     raise fail(
@@ -1744,6 +1749,10 @@ pub fn append_task(
       "Append requires one lane for the source",
       id=id(source),
     )
+  }
+  let { x, y, } = match position {
+    Some(point) => point
+    None => auto_task_position(doc, plane, source, lanes.get(0))
   }
   create(doc, plane, owner_id, type_name, node_id, name, x, y, None)
   doc.reindex()

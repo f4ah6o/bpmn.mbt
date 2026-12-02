@@ -258,6 +258,25 @@ test('appends, replaces, and edits an expression and waypoints in the workbench'
   await expect(svg(page).locator('[data-element="ToReview"] polyline')).not.toHaveAttribute('points', /200,180/);
 });
 
+test('auto-places a task in the workbench without manual coordinates and undoes the complete edit', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'auto-placement.bpmn');
+  const select = page.getByRole('complementary', { name: 'Diagram elements' });
+  await select.getByRole('button', { name: /^Source task\b/ }).click();
+  await page.getByText('Append connected task', { exact: true }).click();
+  await page.getByLabel('New task name').fill('Automatically placed');
+  await page.getByLabel('Append X').fill('');
+  await page.getByLabel('Append Y').fill('');
+  await page.getByRole('button', { name: 'Auto-place task', exact: true }).press('Enter');
+  const task = item(page, 'Task_1');
+  await expect(select.getByRole('button', { name: /^Automatically placed\b/ })).toBeVisible();
+  await expect(task.locator('rect')).toHaveAttribute('y', '216');
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(task).toHaveCount(0);
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(0);
+});
+
 test('loads an exact session template catalog and resolves a reopened version', async ({ page }) => {
   await page.goto('/');
   await open(page, 'extensions.bpmn');

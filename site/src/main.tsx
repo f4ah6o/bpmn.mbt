@@ -396,7 +396,7 @@ function App() {
       setError('');
       setMessage(notice || 'Diagram updated');
       if (command.type === 'delete') select('');
-      if (command.type === 'create' || command.type === 'append' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
+      if (command.type === 'create' || command.type === 'append' || command.type === 'appendAuto' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
       if (command.type === 'renameId') select(command.newId);
       return true;
     } catch (error) {
@@ -713,8 +713,13 @@ function App() {
                       event.preventDefault();
                       const data = new FormData(event.currentTarget);
                       const elementType = String(data.get('taskType'));
-                      apply({ type: 'append', source: selected, id: freshId(elementType), flowId: freshId('SequenceFlow'),
-                        elementType, name: String(data.get('taskName')), x: Number(data.get('x')), y: Number(data.get('y')) });
+                      const task = { source: selected, id: freshId(elementType), flowId: freshId('SequenceFlow'),
+                        elementType, name: String(data.get('taskName')) };
+                      if (event.submitter?.getAttribute('value') === 'auto') {
+                        apply({ type: 'appendAuto', ...task });
+                      } else {
+                        apply({ type: 'append', ...task, x: Number(data.get('x')), y: Number(data.get('y')) });
+                      }
                     }}>
                       <label>New task type<select name="taskType">{taskTypes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
                       <label>New task name<input name="taskName" /></label>
@@ -722,7 +727,10 @@ function App() {
                         <label>Append X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x + selectionShape.bounds.width + 40} required /></label>
                         <label>Append Y<input type="number" name="y" step="any" defaultValue={selectionShape.bounds.y} required /></label>
                       </div>
-                      <button>Append task</button>
+                      <div class="button-group">
+                        <button type="submit">Append task</button>
+                        <button type="submit" value="auto" formNoValidate>Auto-place task</button>
+                      </div>
                     </form>
                   </details>}
                 {taskTypes.some(([type]) => 'bpmn:' + type === entry.type_name) &&
