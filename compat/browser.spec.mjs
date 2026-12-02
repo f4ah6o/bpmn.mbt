@@ -329,3 +329,53 @@ test('selects several outgoing flows at an inclusive gateway', async ({ page }) 
   await expect(tokens).toContainText('Record approval');
   await expect(tokens).toContainText('Request changes');
 });
+
+test('adds to the selection, moves it as one edit, and deletes a lasso selection', async ({ page }) => {
+  await page.goto('/');
+  const stage = page.getByTestId('diagram');
+  const review = item(page, 'Review');
+  const decision = item(page, 'Decision');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await elements.getByRole('button', { name: /^Accept request/ }).click({ modifiers: ['Shift'] });
+  await expect(review).toHaveClass(/selected/);
+  await expect(decision).toHaveClass(/selected/);
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+  const original = await review.locator('rect').first().getAttribute('x');
+  const polygon = await decision.locator('polygon').getAttribute('points');
+  await stage.press('ArrowRight');
+  await expect(review.locator('rect').first()).toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).not.toHaveAttribute('points', polygon);
+  const movedPolygon = await decision.locator('polygon').getAttribute('points');
+  const drag = await review.locator('rect').first().boundingBox();
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(drag.x + drag.width / 2 + 27, drag.y + drag.height / 2 + 12, { steps: 6 });
+  await page.mouse.up();
+  await expect(review.locator('rect').first()).not.toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).not.toHaveAttribute('points', movedPolygon);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(review.locator('rect').first()).toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).toHaveAttribute('points', movedPolygon);
+  await undo.click();
+  await expect(review.locator('rect').first()).toHaveAttribute('x', original);
+  await expect(decision.locator('polygon')).toHaveAttribute('points', polygon);
+
+  await page.getByRole('button', { name: 'Select area', exact: true }).click();
+  const a = await review.locator('rect').first().boundingBox();
+  const b = await decision.locator('polygon').boundingBox();
+  await page.mouse.move(Math.min(a.x, b.x) - 4, Math.min(a.y, b.y) - 4);
+  await page.mouse.down();
+  await page.mouse.move(Math.max(a.x + a.width, b.x + b.width) + 4,
+    Math.max(a.y + a.height, b.y + b.height) + 4, { steps: 5 });
+  await page.mouse.up();
+  await expect(review).toHaveClass(/selected/);
+  await expect(decision).toHaveClass(/selected/);
+  await page.getByRole('button', { name: 'Delete selected elements' }).click();
+  await expect(review).toHaveCount(0);
+  await expect(decision).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(review).toBeVisible();
+  await expect(decision).toBeVisible();
+});
