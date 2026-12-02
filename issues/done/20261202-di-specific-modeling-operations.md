@@ -1,10 +1,10 @@
 # R5-P2-03 — DI 表現を指定して要素を選択・移動・リサイズする
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
-Branch: fix/20261202-di-specific-modeling-operations
+Branch: feat/20261202-di-specific-modeling-operations
 
 ## 概要
 
@@ -32,8 +32,8 @@ Branch: fix/20261202-di-specific-modeling-operations
 
 ## 受け入れ条件
 
-- [ ] 同じ意味要素の二つ目を指定して移動またはリサイズすると、その図形と該当経路だけが変わる。
-- [ ] 意味 ID の既存呼び出し、複数平面、匿名 DI、Undo/Redo、Native・JS・Wasm GC の出力を検証する。
+- [x] 同じ意味要素の二つ目を指定して移動またはリサイズすると、その図形と該当経路だけが変わる。
+- [x] 意味 ID の既存呼び出し、複数平面、匿名 DI、Undo/Redo、Native・JS・Wasm GC の出力を検証する。
 
 ## テスト計画
 
@@ -50,3 +50,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [bpmn-js DI registration](https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/import/BpmnTreeWalker.js#L103) · [編集コマンド](../../editor.mbt#L14) · [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 図面キーと DI キーで描画・移動・リサイズを指定し、選択した図形の経路だけを更新。匿名キー、無効なキー、既存の意味 ID、Undo/Redo を確認。 [両バインディング](../../compat/di-identity.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ブラウザー](../../compat/browser.spec.mjs)

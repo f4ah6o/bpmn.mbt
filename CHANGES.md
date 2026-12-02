@@ -4,6 +4,8 @@
 
 ### Added
 
+- Select, move and resize an individual DI shape when a BPMN element has multiple representations. The detailed drawing API and SVG expose the same keys as the geometry diff. [Issue](issues/done/20261202-di-specific-modeling-operations.md)
+
 - Export resolved qualified BPMN and DI references as bare IDs with the opt-in interoperable export in MoonBit, JS, Wasm GC, the CLI and the workbench. [Issue](issues/done/20261202-qname-interoperable-export.md)
 
 - Detailed geometry diffs identify the specific DI representation in MoonBit, JS, Wasm GC, the CLI and the workbench.

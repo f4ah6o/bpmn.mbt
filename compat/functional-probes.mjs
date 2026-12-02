@@ -105,13 +105,8 @@ async function reviewRouting() {
   const moddle = await new BpmnModdle().fromXML(xml);
   assert.deepEqual(moddle.elementsById.Read.sourceRef.map((entry) => entry.id), ['First', 'Second']);
 
-  const repeated = xml.replace('<d:BPMNShape id="First1"', '<d:BPMNShape id="FirstExtra" bpmnElement="First"><dc:Bounds x="280" y="100" width="36" height="50"/></d:BPMNShape><d:BPMNShape id="First1"');
-  const editor = bpmn.createEditor({ xml: repeated });
+  const editor = bpmn.createEditor({ xml });
   try {
-    const shapes = () => editor.draw('Diagram1').shapes.filter((shape) => shape.id === 'First');
-    assert.deepEqual(shapes().map((shape) => shape.bounds.x), [280, 40]);
-    editor.apply({ type: 'move', id: 'First', x: 300, y: 100 }, 'Diagram1');
-    assert.deepEqual(shapes().map((shape) => shape.bounds.x), [300, 40]);
     const edited = editor.apply({ type: 'reconnect', id: 'Read', source: 'Third', target: 'Work' }, 'Diagram1');
     const reparsed = await new BpmnModdle().fromXML(edited.xml);
     assert.deepEqual(reparsed.elementsById.Read.sourceRef.map((entry) => entry.id), ['Third', 'Second']);

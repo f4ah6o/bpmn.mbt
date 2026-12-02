@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
-  Bounds, Command, Diagnostic, DetailedDiff, Document, Drawing, EditorState,
+  Bounds, Command, Diagnostic, DetailedDiff, DiAddress, Document, Drawing, EditorState,
   Element, Json, Point, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -41,17 +41,17 @@ function readFile(file: File): Promise<string> {
   return file.text();
 }
 
-type DiagramPointer = { id: string; point: Point; original: Point; target: SVGGElement; x: number; y: number; moved: boolean };
+type DiagramPointer = { id: string; diKey?: string; point: Point; original: Point; target: SVGGElement; x: number; y: number; moved: boolean };
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
 
 function Diagram({
-  drawing, svg, selected, lintIds, tokenIds, editable, onSelect, onEdit, onMove, diagramKey,
+  drawing, shapeKeys, svg, selected, selectedDi, lintIds, tokenIds, editable, onSelect, onEdit, onMove, diagramKey,
 }: {
-  drawing: Drawing; svg: string; selected: string; lintIds: Set<string>; tokenIds: Set<string>;
-  editable: boolean; onSelect: (id: string) => void; onEdit: (id: string) => void;
-  onMove: (id: string, point: Point) => void; diagramKey: string;
+  drawing: Drawing; shapeKeys: string[]; svg: string; selected: string; selectedDi: string; lintIds: Set<string>; tokenIds: Set<string>;
+  editable: boolean; onSelect: (id: string, diKey?: string) => void; onEdit: (id: string, diKey?: string) => void;
+  onMove: (id: string, point: Point, diKey?: string) => void; diagramKey: string;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const drag = useRef<DiagramPointer | null>(null);
@@ -71,11 +71,11 @@ function Diagram({
     element?.setAttribute('viewBox', [view.x, view.y, view.width, view.height].join(' '));
     for (const group of element?.querySelectorAll<SVGGElement>('[data-element]') ?? []) {
       const id = group.dataset.element || '';
-      group.classList.toggle('selected', id === selected);
+      group.classList.toggle('selected', selectedDi ? group.dataset.diKey === selectedDi : id === selected);
       group.classList.toggle('has-finding', lintIds.has(id));
       group.classList.toggle('has-token', tokenIds.has(id));
     }
-  }, [svg, view, selected, lintIds, tokenIds]);
+  }, [svg, view, selected, selectedDi, lintIds, tokenIds]);
 
   function zoom(scale: number) {
     setView((before) => {
@@ -116,11 +116,12 @@ function Diagram({
         if (event.button !== 0) return;
         const group = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         const id = group?.dataset.element ?? '';
-        const shape = drawing.shapes.find((shape) => shape.id === id);
-        if (id) onSelect(id);
+        const diKey = group?.dataset.diKey;
+        const shape = diKey ? drawing.shapes[shapeKeys.indexOf(diKey)] : drawing.shapes.find((shape) => shape.id === id);
+        if (id) onSelect(id, diKey);
         if (group && shape && editable && !event.altKey) {
           const point = coordinates(event);
-          drag.current = { id, target: group, point, original: shape.bounds, x: 0, y: 0, moved: false };
+          drag.current = { id, diKey, target: group, point, original: shape.bounds, x: 0, y: 0, moved: false };
         } else if (!id || event.altKey) {
           const point = coordinates(event);
           pan.current = { x: point.x, y: point.y, view, moved: false };
@@ -153,7 +154,7 @@ function Diagram({
           if (moving.moved) onMove(moving.id, {
             x: Math.round(moving.original.x + moving.x),
             y: Math.round(moving.original.y + moving.y),
-          });
+          }, moving.diKey);
         } else if (pan.current && !pan.current.moved) onSelect('');
         pan.current = null;
       }}
@@ -164,7 +165,7 @@ function Diagram({
       }}
       onDblClick={(event) => {
         const item = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
-        if (editable && item?.dataset.element) onEdit(item.dataset.element);
+        if (editable && item?.dataset.element) onEdit(item.dataset.element, item.dataset.diKey);
       }}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
@@ -235,9 +236,10 @@ function App() {
   const [filename, setFilename] = useState('Request intake');
   const [mode, setMode] = useState<Mode>('Modeler');
   const [tab, setTab] = useState<Tab>('properties');
-  const [diagramId, setDiagramId] = useState('');
+  const [diagramKey, setDiagramKey] = useState('');
   const [generation, setGeneration] = useState(0);
   const [selected, setSelected] = useState('');
+  const [selectedDi, setSelectedDi] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [editLabel, setEditLabel] = useState('');
@@ -258,9 +260,10 @@ function App() {
   const [simulationStart, setSimulationStart] = useState('');
 
   const editable = mode === 'Modeler';
-  const preview = useMemo(() => state.diagramIds.length ? state : bpmn.layout(state), [state]);
-  const drawing = useMemo(() => editor.draw(diagramId || undefined), [editor, state, diagramId]);
-  const svg = useMemo(() => editor.renderSvg(diagramId || undefined), [editor, state, diagramId]);
+  const preview = useMemo(() => state.model.elements.some((e) => e.type_name === 'bpmndi:BPMNDiagram') ? state : bpmn.layout(state), [state]);
+  const details = useMemo(() => editor.drawDetailed(diagramKey || undefined), [editor, state, diagramKey]);
+  const drawing = details.drawing;
+  const svg = useMemo(() => editor.renderSvgDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const lint = useMemo(() => editor.lint(), [editor, state]);
   const issues = [...state.diagnostics, ...drawing.diagnostics, ...lint];
   const lintIds = new Set(showLint ? issues.flatMap((issue) => issue.element_id ? [issue.element_id] : []) : []);
@@ -272,13 +275,20 @@ function App() {
   const startId = simulationStart || simStarts[0]?.id;
   const preflight = useMemo(() => tab === 'simulation' && simProcess ? bpmn.validateSimulation(state, simProcess, startId) : [], [tab, state, simProcess, startId]);
   const byId = new Map(elements.flatMap((entry) => entry.id ? [[entry.id, entry] as const] : []));
-  const visible = [...drawing.shapes.map((shape) => shape.id), ...drawing.edges.map((edge) => edge.id)];
+  const visible = [
+    ...drawing.shapes.map((shape, index) => ({ id: shape.id, key: details.shape_keys[index] })),
+    ...drawing.edges.map((edge, index) => ({ id: edge.id, key: details.edge_keys[index] })),
+  ];
   const entry = byId.get(selected);
-  const selectionShape = drawing.shapes.find((shape) => shape.id === selected);
-  const selectionEdge = drawing.edges.find((edge) => edge.id === selected);
+  const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
+  const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
   const propertyFields = entry ? editor.properties(selected).filter((field) => field.key !== 'name') : [];
   const previewElements = preview.model.elements;
-  const diagram = previewElements.find((element) => element.type_name === 'bpmndi:BPMNDiagram' && element.id === drawing.diagram_id);
+  const diagramIndex = details.diagram_keys.indexOf(details.diagram_key || '');
+  const diagram = drawing.diagram_id
+    ? previewElements.find((element) => element.type_name === 'bpmndi:BPMNDiagram' && element.id === drawing.diagram_id)
+    : previewElements.filter((element) => element.type_name === 'bpmndi:BPMNDiagram' &&
+      previewElements.some((candidate) => candidate.type_name === 'bpmndi:BPMNPlane' && previewElements[candidate.parent ?? -1] === element))[diagramIndex];
   const plane = diagram ? previewElements.find((element) => element.type_name === 'bpmndi:BPMNPlane' && previewElements[element.parent ?? -1] === diagram) : undefined;
   const planeRoot = byId.get(value(plane, 'bpmnElement'));
   const defaultParent = planeRoot?.type_name === 'bpmn:Process'
@@ -297,15 +307,16 @@ function App() {
     setChoice('');
   }
 
-  function select(id: string) {
+  function select(id: string, diKey = '') {
     setSelected(id);
+    setSelectedDi(diKey);
     if (editLabel !== id) setEditLabel('');
   }
 
-  function edit(id: string) {
+  function edit(id: string, diKey = selected === id ? selectedDi : '') {
     const item = byId.get(id);
     if (!item) return;
-    select(id);
+    select(id, diKey);
     setLabelDraft(value(item, 'name') || (item.type_name === 'bpmn:TextAnnotation'
       ? elements.find((e) => e.tag === 'text' && e.parent !== undefined && elements[e.parent] === item)?.text ?? ''
       : ''));
@@ -315,14 +326,14 @@ function App() {
 
   function apply(command: Command, notice?: string) {
     try {
-      const next = editor.apply(command, diagramId || undefined);
+      const next = diagramKey ? editor.applyOnDiagram(command, diagramKey) : editor.apply(command);
       stopSimulation();
       setState(next);
       setEditLabel('');
       setError('');
       setMessage(notice || 'Diagram updated');
       if (command.type === 'delete') select('');
-      if (['create', 'connect', 'reconnect'].includes(command.type)) select(command.id);
+      if (command.type === 'create' || command.type === 'connect' || command.type === 'reconnect') select(command.id);
       if (command.type === 'renameId') select(command.newId);
       return true;
     } catch (error) {
@@ -331,14 +342,23 @@ function App() {
     }
   }
 
+  function address(diKey: string): DiAddress | undefined {
+    return diKey && details.diagram_key ? { diagramKey: details.diagram_key, diKey } : undefined;
+  }
+
+  function move(id: string, point: Point, diKey = '') {
+    const di = address(diKey);
+    return apply(di ? { type: 'moveDi', ...di, ...point } : { type: 'move', id, ...point });
+  }
+
   function history(direction: 'undo' | 'redo') {
     try {
       const next = editor[direction]();
       stopSimulation();
       setState(next);
       if (!next.model.elements.some((e) => e.id === selected)) select('');
-      const nextDiagrams = next.diagramIds.length ? next.diagramIds : bpmn.layout(next).diagramIds;
-      if (!nextDiagrams.includes(diagramId)) setDiagramId('');
+      if (selectedDi.startsWith('#')) setSelectedDi('');
+      if (!editor.drawDetailed().diagram_keys.includes(diagramKey)) setDiagramKey('');
       setEditLabel('');
       setError('');
       setMessage(direction === 'undo' ? 'Edit undone' : 'Edit restored');
@@ -358,7 +378,7 @@ function App() {
     setEditor(next);
     setState(next.state());
     setFilename(filename);
-    setDiagramId('');
+    setDiagramKey('');
     setSimulationProcess('');
     setSimulationStart('');
     setGeneration((value) => value + 1);
@@ -407,10 +427,10 @@ function App() {
     } else if (selectionShape && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       const distance = event.shiftKey ? 20 : 4;
       event.preventDefault();
-      apply({ type: 'move', id: selected,
+      move(selected, {
         x: selectionShape.bounds.x + (event.key === 'ArrowLeft' ? -distance : event.key === 'ArrowRight' ? distance : 0),
         y: selectionShape.bounds.y + (event.key === 'ArrowUp' ? -distance : event.key === 'ArrowDown' ? distance : 0),
-      });
+      }, selectedDi);
     }
   }
 
@@ -497,9 +517,9 @@ function App() {
       <div class="document-bar">
         <div class="document-title"><h1>{filename}</h1><span>{drawing.shapes.length} shapes · {drawing.edges.length} connections</span></div>
         <div class="document-actions">
-          {preview.diagramIds.length > 1 && <label>Diagram <select aria-label="Diagram" value={diagramId || drawing.diagram_id}
-            onChange={(event) => { setDiagramId(event.currentTarget.value); select(''); }}>
-            {preview.diagramIds.map((id) => <option key={id} value={id}>{id}</option>)}
+          {details.diagram_keys.length > 1 && <label>Diagram <select aria-label="Diagram" value={details.diagram_key}
+            onChange={(event) => { setDiagramKey(event.currentTarget.value); select(''); }}>
+            {details.diagram_keys.map((key, index) => <option key={index} value={key} disabled={details.diagram_keys.indexOf(key) !== details.diagram_keys.lastIndexOf(key)}>{key.startsWith('#') ? 'Diagram ' + (index + 1) : key}</option>)}
           </select></label>}
           {editable && <div class="button-group">
             <button disabled={!state.canUndo} onClick={() => history('undo')}>Undo</button>
@@ -527,18 +547,18 @@ function App() {
           </section>}
           <section>
             <h2>Elements</h2>
-            {visible.length ? <ul class="element-list">{visible.map((id, index) => {
+            {visible.length ? <ul class="element-list">{visible.map(({ id, key }, index) => {
               const element = byId.get(id);
-              return <li key={id + index}><button aria-pressed={selected === id} onClick={() => select(id)}
-                onDblClick={() => editable && edit(id)}><span>{displayName(element)}</span><small>{typeName(element)}</small></button></li>;
+              return <li key={id + index}><button aria-pressed={selectedDi ? selectedDi === key : selected === id} onClick={() => select(id, key)}
+                onDblClick={() => editable && edit(id, key)}><span>{displayName(element)}</span><small>{typeName(element)}{visible.filter((item) => item.id === id).length > 1 ? ' · ' + key : ''}</small></button></li>;
             })}</ul> : <p class="muted">This diagram is empty.</p>}
           </section>
         </aside>
         <section class="canvas panel" aria-label="BPMN drawing">
-          <Diagram drawing={drawing} svg={svg} selected={selected} lintIds={lintIds} tokenIds={tokenIds}
+          <Diagram drawing={drawing} shapeKeys={details.shape_keys} svg={svg} selected={selected} selectedDi={selectedDi} lintIds={lintIds} tokenIds={tokenIds}
             editable={editable} onSelect={select} onEdit={edit}
-            onMove={(id, point) => apply({ type: 'move', id, ...point })}
-            diagramKey={generation + ':' + diagramId} />
+            onMove={move}
+            diagramKey={generation + ':' + diagramKey} />
           <div class="canvas-footer"><span>{selected ? displayName(entry) : 'Nothing selected'}</span>
             <span role="status">{message || (editable ? 'Drag to move · F2 to rename' : 'Drag the background to pan')}</span></div>
         </section>
@@ -563,12 +583,12 @@ function App() {
                   <div class="button-group"><button type="submit">Save name</button>
                     <button type="button" class="danger" onClick={() => apply({ type: 'delete', id: selected })}>Delete</button></div>
                 </form>
-                {selectionShape && <details key={'size-' + selected}>
+                {selectionShape && <details key={'size-' + (selectedDi || selected)}>
                   <summary>Size and position</summary>
                   <form class="stack" key={'position-' + state.xml} onSubmit={(event) => {
                     event.preventDefault();
                     const form = new FormData(event.currentTarget);
-                    apply({ type: 'move', id: selected, x: Number(form.get('x')), y: Number(form.get('y')) });
+                    move(selected, { x: Number(form.get('x')), y: Number(form.get('y')) }, selectedDi);
                   }}>
                     <div class="field-pair">
                       <label>X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x} required /></label>
@@ -579,7 +599,9 @@ function App() {
                   <form class="stack" key={state.xml} onSubmit={(event) => {
                     event.preventDefault();
                     const form = new FormData(event.currentTarget);
-                    apply({ type: 'resize', id: selected, width: Number(form.get('width')), height: Number(form.get('height')) });
+                    const di = address(selectedDi);
+                    const size = { width: Number(form.get('width')), height: Number(form.get('height')) };
+                    apply(di ? { type: 'resizeDi', ...di, ...size } : { type: 'resize', id: selected, ...size });
                   }}>
                     <div class="field-pair">
                       <label>Width<input type="number" name="width" min="16" step="any" defaultValue={selectionShape.bounds.width} required /></label>

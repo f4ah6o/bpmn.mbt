@@ -33,3 +33,34 @@ test "consumer can opt in to interoperable serialization" {
   assert_true(exported.contains("<outgoing>F</outgoing>"))
   assert_eq(@bpmn.stringify(doc), before)
 }
+
+///|
+test "consumer draws and edits an anonymous DI address" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC">
+      #|<process id="P"><task id="T"/></process>
+      #|<d:BPMNDiagram><d:BPMNPlane bpmnElement="P"><d:BPMNShape bpmnElement="T"><dc:Bounds x="20" y="20" width="80" height="60"/></d:BPMNShape></d:BPMNPlane></d:BPMNDiagram>
+      #|</definitions>
+    ),
+  )
+  let detailed = @bpmn.draw_detailed(doc)
+  let address : @bpmn.DiAddress = {
+    diagram_key: detailed.diagram_key.unwrap(),
+    di_key: detailed.shape_keys[0],
+  }
+  assert_eq(address.diagram_key, "#P/0")
+  assert_eq(address.di_key, "#bpmndi:BPMNShape/T/0")
+  assert_true(@bpmn.drawing_svg_detailed(detailed).contains("data-di-key"))
+  let editor = @bpmn.Editor::new(doc)
+  ignore(editor.apply(@bpmn.MoveDi(address~, x=40.0, y=60.0)))
+  let after = @bpmn.stringify(editor.document())
+  assert_eq(
+    @bpmn.draw_detailed(editor.document()).drawing.shapes[0].bounds.x,
+    40.0,
+  )
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), after)
+}

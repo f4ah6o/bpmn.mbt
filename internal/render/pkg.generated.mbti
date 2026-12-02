@@ -10,13 +10,23 @@ import {
 // Values
 pub fn draw(@bpmn_moddle.Document, diagram_id? : String) -> Drawing raise @bpmn_moddle.Failure
 
-pub fn drawing_svg(Drawing) -> String
+pub fn draw_detailed(@bpmn_moddle.Document, diagram_id? : String, diagram_key? : String) -> DetailedDrawing raise @bpmn_moddle.Failure
+
+pub fn drawing_svg(Drawing, shape_keys? : Array[String], edge_keys? : Array[String]) -> String
 
 pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
 
 // Errors
 
 // Types and methods
+pub struct DetailedDrawing {
+  drawing : Drawing
+  diagram_key : String?
+  diagram_keys : Array[String]
+  shape_keys : Array[String]
+  edge_keys : Array[String]
+}
+
 #derive(@json.ToJson)
 pub(all) struct Drawing {
   diagram_id : String?

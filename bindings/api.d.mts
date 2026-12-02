@@ -60,11 +60,21 @@ export interface GeometryChange extends Change {
 }
 export interface DetailedDiff extends Diff { geometry: GeometryChange[] }
 export interface Property { key: string; kind: string; value: string }
+export interface DiAddress { diagramKey: string; diKey: string }
+export interface DetailedDrawing {
+  drawing: Drawing;
+  diagram_key?: string;
+  diagram_keys: string[];
+  shape_keys: string[];
+  edge_keys: string[];
+}
 export type Command =
   | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
   | { type: 'delete'; id: string }
   | { type: 'move'; id: string; x: number; y: number }
   | { type: 'resize'; id: string; width: number; height: number }
+  | ({ type: 'moveDi'; x: number; y: number } & DiAddress)
+  | ({ type: 'resizeDi'; width: number; height: number } & DiAddress)
   | { type: 'connect'; id: string; source: string; target: string; elementType?: 'SequenceFlow' | 'MessageFlow' | 'Association' }
   | { type: 'reconnect'; id: string; source: string; target: string }
   | { type: 'setName'; id: string; name: string }
@@ -75,10 +85,13 @@ export interface EditorState extends Document { canUndo: boolean; canRedo: boole
 export interface Editor {
   state(): EditorState;
   apply(command: Command, diagramId?: string): EditorState;
+  applyOnDiagram(command: Command, diagramKey: string): EditorState;
   undo(): EditorState;
   redo(): EditorState;
   draw(diagramId?: string): Drawing;
   renderSvg(diagramId?: string): string;
+  drawDetailed(diagramKey?: string): DetailedDrawing;
+  renderSvgDetailed(diagramKey?: string): string;
   lint(options?: LintOptions): Diagnostic[];
   properties(id: string): Property[];
   dispose(): void;
@@ -102,6 +115,8 @@ export interface BpmnApi {
   layout(doc: XmlDocument, options?: LayoutOptions): Document;
   renderSvg(doc: XmlDocument, diagramId?: string): string;
   draw(doc: XmlDocument, diagramId?: string): Drawing;
+  drawDetailed(doc: XmlDocument, diagramKey?: string): DetailedDrawing;
+  renderSvgDetailed(doc: XmlDocument, diagramKey?: string): string;
   diff(before: XmlDocument, after: XmlDocument): Diff;
   diffDetailed(before: XmlDocument, after: XmlDocument): DetailedDiff;
   properties(doc: XmlDocument, id: string): Property[];

@@ -8,6 +8,8 @@ export const stringifyInteroperable: BpmnApi['stringifyInteroperable'];
 export const lint: BpmnApi['lint'];
 export const layout: BpmnApi['layout'];
 export const draw: BpmnApi['draw'];
+export const drawDetailed: BpmnApi['drawDetailed'];
+export const renderSvgDetailed: BpmnApi['renderSvgDetailed'];
 export const renderSvg: BpmnApi['renderSvg'];
 export const diff: BpmnApi['diff'];
 export const diffDetailed: BpmnApi['diffDetailed'];

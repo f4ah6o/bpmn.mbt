@@ -62,6 +62,13 @@ The Compare view accepts two source files and offers semantic, geometry, and XML
 Use MoonBit `diff_detailed`, JS or Wasm GC `diffDetailed`, or CLI
 `diff --di-identity` for geometry rows with `di_kind`, `di_key` and optional
 `di_id`. The workbench displays this identity in its Geometry view.
+
+`draw_detailed` (`drawDetailed` in JS/Wasm GC) reuses those same diagram and DI keys.
+Its shape and edge keys follow the order of the drawing arrays. `render_svg_detailed`
+(`renderSvgDetailed` in JS/Wasm GC) adds a `data-di-key` to each selectable SVG group.
+Use `MoveDi` or `ResizeDi` with both keys to edit one representation.
+Anonymous keys beginning with `#` describe document order in the current drawing.
+Refresh them after structural edits. The workbench uses the representation selected on the canvas or in the element list.
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
 counting only anonymous peers of the same kind and reference in document

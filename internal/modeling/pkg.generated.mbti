@@ -3,6 +3,7 @@ package "f4ah6o/bpmn/internal/modeling"
 
 import {
   "f4ah6o/bpmn/bpmn_moddle",
+  "f4ah6o/bpmn/internal/di",
 }
 
 // Values
@@ -13,6 +14,8 @@ pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String,
 pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
+
+pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
