@@ -1,0 +1,179 @@
+///|
+using @model_ops {required}
+
+///|
+using @di {diagrams}
+
+///|
+using @modeling {create, diagram_plane, move_shapes, connect, delete, set_name}
+
+///|
+using @extensions {apply_template, set_property}
+
+///|
+pub(all) enum Command {
+  Create(
+    parent~ : String,
+    type_name~ : String,
+    id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+    attached_to~ : String?,
+  )
+  Delete(String)
+  Move(id~ : String, x~ : Double, y~ : Double)
+  Resize(id~ : String, width~ : Double, height~ : Double)
+  Connect(id~ : String, source~ : String, target~ : String, type_name~ : String)
+  Reconnect(id~ : String, source~ : String, target~ : String)
+  SetName(String, String)
+  SetProperty(id~ : String, property~ : String, value~ : String)
+  RenameId(String, String)
+  ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
+}
+
+///|
+pub struct Editor {
+  priv mut current : Document
+  priv history_limit : Int32
+  priv past : Array[Document]
+  priv future : Array[Document]
+}
+
+///|
+pub fn Editor::new(
+  document : Document,
+  history_limit~ : Int32 = 50,
+) -> Editor raise Failure {
+  if history_limit < 0 {
+    raise @model_ops.fail(
+      "invalid-history-limit", "History limit must be nonnegative",
+    )
+  }
+  { history_limit, current: document.copy(), past: [], future: [], }
+}
+
+///|
+pub fn Editor::document(self : Editor) -> Document raise Failure {
+  self.current.copy()
+}
+
+///|
+pub fn Editor::can_undo(self : Editor) -> Bool {
+  !self.past.is_empty()
+}
+
+///|
+pub fn Editor::can_redo(self : Editor) -> Bool {
+  !self.future.is_empty()
+}
+
+///|
+pub fn Editor::undo(self : Editor) -> Bool {
+  guard self.past.pop() is Some(previous) else { return false }
+  self.future.push(self.current)
+  self.current = previous
+  true
+}
+
+///|
+pub fn Editor::redo(self : Editor) -> Bool {
+  guard self.future.pop() is Some(next) else { return false }
+  self.past.push(self.current)
+  self.current = next
+  true
+}
+
+///|
+pub fn Editor::apply(
+  self : Editor,
+  command : Command,
+  diagram_id? : String,
+) -> Array[Diagnostic] raise Failure {
+  let mut candidate = self.current.copy()
+  let mut diagnostics = []
+  let geometry = match command {
+    Create(..) | Move(..) | Resize(..) | Connect(..) | Reconnect(..) => true
+    _ => false
+  }
+  if geometry && diagrams(candidate).is_empty() {
+    let (laid_out, warnings) = layout(candidate)
+    candidate = laid_out
+    diagnostics = warnings
+  }
+  match command {
+    Create(parent~, type_name~, id~, name~, x~, y~, attached_to~) =>
+      create(
+        candidate,
+        diagram_plane(candidate, diagram_id),
+        parent,
+        type_name,
+        id,
+        name,
+        x,
+        y,
+        attached_to,
+      )
+    Delete(id) => delete(candidate, id)
+    Move(id~, x~, y~) =>
+      move_shapes(
+        candidate,
+        diagram_plane(candidate, diagram_id),
+        id,
+        Some(x),
+        Some(y),
+        None,
+        None,
+      )
+    Resize(id~, width~, height~) =>
+      move_shapes(
+        candidate,
+        diagram_plane(candidate, diagram_id),
+        id,
+        None,
+        None,
+        Some(width),
+        Some(height),
+      )
+    Connect(id~, source~, target~, type_name~) =>
+      connect(
+        candidate,
+        diagram_plane(candidate, diagram_id),
+        id,
+        source,
+        target,
+        type_name,
+        None,
+      )
+    Reconnect(id~, source~, target~) => {
+      let entry = required(candidate, id)
+      connect(
+        candidate,
+        diagram_plane(candidate, diagram_id),
+        id,
+        source,
+        target,
+        @schema.name_part(entry.kind),
+        Some(entry),
+      )
+    }
+    SetName(id, name) => set_name(required(candidate, id), name)
+    RenameId(before, after) => candidate.rename_id(before, after)
+    SetProperty(id~, property~, value~) =>
+      set_property(candidate, required(candidate, id), property, value)
+    ApplyTemplate(id~, template~, previous~) =>
+      apply_template(candidate, required(candidate, id), template, previous)
+  }
+  candidate.reindex()
+  ignore(stringify(candidate))
+  if self.history_limit > 0 {
+    if self.past.length() == self.history_limit {
+      ignore(self.past.remove(0))
+    }
+    self.past.push(self.current)
+  }
+  self.future.clear()
+  self.current = candidate
+  diagnostics.append(candidate.diagnostics)
+  diagnostics
+}

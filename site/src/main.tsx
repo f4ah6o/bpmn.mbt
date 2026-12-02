@@ -175,7 +175,9 @@ function Compare() {
   const [files, setFiles] = useState<(Document | null)[]>([null, null]);
   const [names, setNames] = useState(['', '']);
   const [error, setError] = useState('');
-  const result: Diff | null = files[0] && files[1] ? bpmn.diff(files[0], files[1]) : null;
+  const [view, setView] = useState('semantic');
+  const [sources, setSources] = useState(['','']);
+  const result: Diff | null = useMemo(() => files[0] && files[1] ? bpmn.diff(files[0], files[1]) : null, [files]);
   return <main class="comparison">
     <h1>Compare diagrams</h1>
     <div class="compare-files">
@@ -186,7 +188,9 @@ function Compare() {
             event.currentTarget.value = '';
             if (!file) return;
             try {
-              const parsed = bpmn.parse(await readFile(file));
+              const source = await readFile(file);
+              const parsed = bpmn.parse(source);
+              setSources((old) => old.map((item,i) => index === i ? source : item));
               setFiles((old) => old.map((item, i) => index === i ? parsed : item));
               setNames((old) => old.map((item, i) => index === i ? file.name : item));
               setError('');
@@ -202,11 +206,16 @@ function Compare() {
         {Object.entries(result).map(([key, changes]) =>
           <div key={key} class="panel summary-item"><strong>{changes.length}</strong><span>{key}</span></div>)}
       </div>
-      {(result.added.length > 0 || result.removed.length > 0) && <section class="panel report">
+      <label>Difference view <select value={view} onChange={e => setView(e.currentTarget.value)}>
+        <option value="semantic">Semantic</option><option value="geometry">Geometry</option><option value="xml">XML</option>
+      </select></label>
+      {view === 'geometry' && result.geometry.length === 0 && <p>No geometry changes.</p>}
+      {view === 'xml' && <pre class="panel report xml-diff">{bpmn.diffXml(sources[0],sources[1]).join('\n')}</pre>}
+      {view === 'semantic' && (result.added.length > 0 || result.removed.length > 0) && <section class="panel report">
         <h2>Element changes</h2>
         <ul>{result.added.map((id) => <li key={id}>Added {id}</li>)}{result.removed.map((id) => <li key={id}>Removed {id}</li>)}</ul>
       </section>}
-      {(['semantic', 'geometry'] as const).map((name) => result[name].length > 0 && <section class="panel report" key={name}>
+      {(['semantic', 'geometry'] as const).map((name) => view === name && result[name].length > 0 && <section class="panel report" key={name}>
         <h2>{name === 'semantic' ? 'Semantic changes' : 'Geometry changes'}</h2>
         <div class="table-wrap"><table><thead><tr><th>Element</th><th>Property</th><th>Before</th><th>After</th></tr></thead>
           <tbody>{result[name].map((change, index) => <tr key={index}>
@@ -259,6 +268,8 @@ function App() {
   const processes = elements.filter((e) => e.type_name === 'bpmn:Process' && e.id);
   const simProcess = simulationProcess || processes[0]?.id || '';
   const simStarts = elements.filter((e) => e.type_name === 'bpmn:StartEvent' && e.id && e.parent !== undefined && elements[e.parent]?.id === simProcess);
+  const startId = simulationStart || simStarts[0]?.id;
+  const preflight = useMemo(() => tab === 'simulation' && simProcess ? bpmn.validateSimulation(state, simProcess, startId) : [], [tab, state, simProcess, startId]);
   const byId = new Map(elements.flatMap((entry) => entry.id ? [[entry.id, entry] as const] : []));
   const visible = [...drawing.shapes.map((shape) => shape.id), ...drawing.edges.map((edge) => edge.id)];
   const entry = byId.get(selected);
@@ -422,7 +433,7 @@ function App() {
   function beginSimulation() {
     try {
       stopSimulation();
-      const next = bpmn.createSimulator(state, simProcess, simulationStart || simStarts[0]?.id);
+      const next = bpmn.createSimulator(state, simProcess, startId);
       simulator.current = next;
       setSimulation(next.state());
       setError('');
@@ -627,7 +638,8 @@ function App() {
                 onChange={(e) => { setSimulationStart(e.currentTarget.value); stopSimulation(); }}>
                 {simStarts.map((start) => <option key={start.id} value={start.id}>{displayName(start)}</option>)}
               </select></label>}
-              {!simulation ? <button disabled={!simProcess} onClick={beginSimulation}>Start simulation</button> : <>
+              {!simulation && preflight.length > 0 && diagnosticList(preflight)}
+              {!simulation ? <button disabled={!simProcess || preflight.length > 0} onClick={beginSimulation}>Start simulation</button> : <>
                 {simulation.tokens.length > 0 && <label>Token<select value={token?.serial} onChange={(e) => { setSerial(e.currentTarget.value); setChoice(''); }}>
                   {simulation.tokens.map((token) => <option value={token.serial} key={token.serial}>{token.serial} · {displayName(byId.get(token.at))}</option>)}
                 </select></label>}

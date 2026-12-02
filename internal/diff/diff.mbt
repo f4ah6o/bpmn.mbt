@@ -1,4 +1,13 @@
 ///|
+using @di {diagrams, geometry_entry, label_bounds, read_bounds, waypoint}
+
+///|
+using @model_ops {attr, id, node_ref, own_child}
+
+///|
+using @model {type Document}
+
+///|
 #derive(ToJson)
 pub struct Change {
   id : String
@@ -20,11 +29,6 @@ pub struct Diff {
 ///|
 fn[T : @json.ToJson] to_json(value : T) -> Json {
   @json.ToJson::to_json(value)
-}
-
-///|
-fn geometry_entry(entry : @model.Entry) -> Bool {
-  [@model.bpmndi, @model.dc, @model.di].contains(entry.node.uri)
 }
 
 ///|
@@ -216,6 +220,7 @@ fn geometry_records(
   doc : Document,
 ) -> Map[String, Map[String, Map[String, Json]]] {
   let result = Map([])
+  let diagram_counts : Map[String, Int32] = Map([])
   for diagram in diagrams(doc) {
     guard doc
       .children(diagram)
@@ -225,14 +230,27 @@ fn geometry_records(
       continue
     }
     let root_id = node_ref(doc, plane, "bpmnElement")
-    let key = if id(diagram) == "" { root_id } else { id(diagram) }
+    let occurrence = diagram_counts.get(root_id).unwrap_or(0)
+    if diagram.id() is None {
+      diagram_counts[root_id] = occurrence + 1
+    }
+    let key = diagram
+      .id()
+      .unwrap_or("#" + root_id + "/" + occurrence.to_string())
     let records = result.get(key).unwrap_or(Map([]))
     result[key] = records
-    for e in doc.children(plane) {
-      let element_id = node_ref(doc, e, "bpmnElement")
-      if element_id == "" {
-        continue
+    let counts : Map[String, Int32] = Map([])
+    for
+      e in doc.children(plane) +
+      doc.children(diagram).filter(fn(e) { e.kind == "bpmndi:BPMNLabelStyle" }) {
+      let element_id = attr(e, "bpmnElement")
+      let element_id = doc.resolve(e, element_id).map(id).unwrap_or(element_id)
+      let group = e.kind + "/" + element_id
+      let occurrence = counts.get(group).unwrap_or(0)
+      if e.id() is None {
+        counts[group] = occurrence + 1
       }
+      let key = e.id().unwrap_or("#" + group + "/" + occurrence.to_string())
       let record : Map[String, Json] = Map([])
       if e.kind == "bpmndi:BPMNShape" {
         record["bounds"] = to_json(
@@ -249,9 +267,33 @@ fn geometry_records(
       if label_bounds(e.node) is Some(bounds) {
         record["labelBounds"] = to_json(bounds)
       }
-      if !record.is_empty() {
-        records[element_id] = record
+      fn attrs(node : @model.Entry, prefix : String) -> Unit {
+        for a in node.node.attributes {
+          if a.uri == "" &&
+            ["id", "isExpanded", "isHorizontal", "isMarkerVisible"].contains(
+              a.name_part,
+            ) {
+            continue
+          }
+          let prop = prefix +
+            (if a.uri == "" { "" } else { a.uri + "#" }) +
+            a.name_part
+          record[prop] = Json::string(
+            if a.uri == "" && a.name_part == "bpmnElement" {
+              element_id
+            } else {
+              a.value
+            },
+          )
+        }
       }
+      attrs(e, "")
+      for child in doc.children(e) {
+        if child.kind == "bpmndi:BPMNLabel" || child.kind == "dc:Font" {
+          attrs(child, child.kind + "/")
+        }
+      }
+      records[key] = record
     }
   }
   result
@@ -315,8 +357,13 @@ pub fn diff(before : Document, after : Document) -> Diff {
     }
     ids.sort()
     for entry_id in ids {
+      let latest = b.get(entry_id).unwrap_or(a.get(entry_id).unwrap_or(Map([])))
+      let display_id = match latest.get("bpmnElement") {
+        Some(String(value)) => value
+        _ => entry_id
+      }
       compare_properties(
-        entry_id,
+        display_id,
         Some(key),
         a.get(entry_id).unwrap_or(Map([])),
         b.get(entry_id).unwrap_or(Map([])),
@@ -325,4 +372,70 @@ pub fn diff(before : Document, after : Document) -> Diff {
     }
   }
   { added, removed, semantic, geometry, }
+}
+
+///|
+/// Each record is prefixed with a space (context), '-' or '+'.
+/// Keep the original carriage returns and the final empty line.
+pub fn diff_xml(before : String, after : String) -> Array[String] {
+  let a = before.split("\n").to_array()
+  let b = after.split("\n").to_array()
+  let lines = []
+  // Match unique common lines in increasing order, recursively refining gaps.
+  fn visit(left : Int32, end : Int32, right : Int32, stop : Int32) -> Unit {
+    let mut i = left
+    let mut j = right
+    while i < end && j < stop && a[i] == b[j] {
+      lines.push(" " + a[i].to_owned())
+      i += 1
+      j += 1
+    }
+    let mut n = end
+    let mut m = stop
+    while i < n && j < m && a[n - 1] == b[m - 1] {
+      n -= 1
+      m -= 1
+    }
+    let positions : Map[String, Int32] = Map([])
+    for k in j..<m {
+      let key = b[k].to_owned()
+      positions[key] = if positions.contains(key) { -1 } else { k }
+    }
+    let mid = i + (n - i) / 2
+    let mut anchor = None
+    for distance in 0..<(n - i) {
+      for k in [mid - distance, mid + distance] {
+        if k >= i &&
+          k < n &&
+          positions.get(a[k].to_owned()) is Some(p) &&
+          p >= 0 {
+          anchor = Some((k, p))
+          break
+        }
+      }
+      if anchor is Some(_) {
+        break
+      }
+    }
+    match anchor {
+      Some((k, p)) => {
+        visit(i, k, j, p)
+        lines.push(" " + a[k].to_owned())
+        visit(k + 1, n, p + 1, m)
+      }
+      None => {
+        for k in i..<n {
+          lines.push("-" + a[k].to_owned())
+        }
+        for k in j..<m {
+          lines.push("+" + b[k].to_owned())
+        }
+      }
+    }
+    for k in n..<end {
+      lines.push(" " + a[k].to_owned())
+    }
+  }
+  visit(0, a.length(), 0, b.length())
+  lines
 }

@@ -1,6 +1,29 @@
 ///|
+using @di {
+  type Bounds,
+  type Point,
+  diagrams,
+  label_bounds,
+  number,
+  read_bounds,
+  waypoint,
+}
+
+///|
+using @graph {event_defs, has_condition}
+
+///|
+using @layout {layout}
+
+///|
+using @model_ops {attr, fail, id, is_a, is_true, kind, node_ref, own_child}
+
+///|
+using @model {type Diagnostic, type Document, type Failure}
+
+///|
 #derive(ToJson)
-pub struct Shape {
+pub(all) struct Shape {
   id : String
   kind : String
   label : String
@@ -9,6 +32,12 @@ pub struct Shape {
   expanded : Bool
   horizontal : Bool
   marked : Bool
+  pool_with_process : Bool
+  band_message : String
+  throwing : Bool
+  dashed : Bool
+  markers : Array[String]
+  label_style : LabelStyle
   symbol : String
   fill : String
   stroke : String
@@ -16,42 +45,25 @@ pub struct Shape {
 
 ///|
 #derive(ToJson)
-pub struct Edge {
+pub(all) struct Edge {
   id : String
   kind : String
   label : String
   points : Array[Point]
   label_bounds : Bounds?
+  stroke : String
+  label_style : LabelStyle
   marker : String
 }
 
 ///|
 #derive(ToJson)
-pub struct Drawing {
+pub(all) struct Drawing {
   diagram_id : String?
   shapes : Array[Shape]
   edges : Array[Edge]
   viewport : Bounds
   diagnostics : Array[Diagnostic]
-}
-
-///|
-fn label_bounds(di_entry : @tree.Element) -> Bounds? {
-  own_child(di_entry, @model.bpmndi, "BPMNLabel").bind(fn(label) {
-    own_child(label, @model.dc, "Bounds").bind(read_bounds)
-  })
-}
-
-///|
-fn waypoint(node : @tree.Element) -> Point? {
-  if node.uri == @model.di &&
-    node.name_part == "waypoint" &&
-    number(node, "x") is Some(x) &&
-    number(node, "y") is Some(y) {
-    Some({ x, y, })
-  } else {
-    None
-  }
 }
 
 ///|
@@ -109,6 +121,15 @@ fn shape_kind(doc : Document, entry : @model.Entry) -> String {
       "activity"
     }
   } else {
+    if is_a(doc, entry, "ConversationNode") {
+      return "conversation"
+    }
+    if is_a(doc, entry, "ChoreographyActivity") {
+      return "choreography"
+    }
+    if !entry.kind.has_prefix("bpmn:") {
+      return "unsupported"
+    }
     match @schema.name_part(entry.kind) {
       "Participant" => "pool"
       "Lane" => "lane"
@@ -116,6 +137,7 @@ fn shape_kind(doc : Document, entry : @model.Entry) -> String {
       "Group" => "group"
       "DataObjectReference" | "DataObject" | "DataInput" | "DataOutput" =>
         "data"
+      "Message" => "message-shape"
       "DataStoreReference" => "store"
       _ => "unsupported"
     }
@@ -136,6 +158,8 @@ fn edge_marker(doc : Document, entry : @model.Entry) -> String {
     } else {
       ""
     }
+  } else if is_a(doc, entry, "DataAssociation") {
+    "One"
   } else if kind(entry, "Association") {
     attr(entry, "associationDirection")
   } else {
@@ -182,6 +206,88 @@ fn drawing_viewport(shapes : Array[Shape], edges : Array[Edge]) -> Bounds {
 }
 
 ///|
+#derive(ToJson)
+pub(all) struct LabelStyle {
+  color : String
+  family : String
+  size : Double?
+  bold : Bool
+  italic : Bool
+  underline : Bool
+  strike : Bool
+}
+
+///|
+fn label_style(doc : Document, element : @model.Entry) -> LabelStyle {
+  let label = doc
+    .children(element)
+    .iter()
+    .find_first(fn(e) { e.kind == "bpmndi:BPMNLabel" })
+  let font = label
+    .bind(fn(e) { doc.resolve(e, attr(e, "labelStyle")) })
+    .bind(fn(style) {
+      doc.children(style).iter().find_first(fn(e) { e.kind == "dc:Font" })
+    })
+  let flag = fn(key) {
+    font.map(fn(f) { is_true(doc, f, key) }).unwrap_or(false)
+  }
+  {
+    color: label.map(fn(e) { color(e.node, ["color"]) }).unwrap_or(""),
+    family: font.map(fn(e) { attr(e, "name") }).unwrap_or(""),
+    size: font.bind(fn(e) { number(e.node, "size") }),
+    bold: flag("isBold"),
+    italic: flag("isItalic"),
+    underline: flag("isUnderline"),
+    strike: flag("isStrikeThrough"),
+  }
+}
+
+///|
+fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
+  let marks = []
+  if is_true(doc, e, "isCollection") ||
+    doc
+    .resolve(e, attr(e, "dataObjectRef"))
+    .map(fn(d) { is_true(doc, d, "isCollection") })
+    .unwrap_or(false) ||
+    own_child(e.node, @model.bpmn, "participantMultiplicity") is Some(_) {
+    marks.push("parallel")
+  }
+  if kind(e, "SubConversation") {
+    marks.push("collapsed")
+  }
+  if is_a(doc, e, "ChoreographyActivity") {
+    match attr(e, "loopType") {
+      "Standard" => marks.push("loop")
+      "MultiInstanceSequential" => marks.push("sequential")
+      "MultiInstanceParallel" => marks.push("parallel")
+      _ => ()
+    }
+  }
+  for child in doc.children(e) {
+    if kind(child, "StandardLoopCharacteristics") {
+      marks.push("loop")
+    }
+    if kind(child, "MultiInstanceLoopCharacteristics") {
+      marks.push(
+        if is_true(doc, child, "isSequential") {
+          "sequential"
+        } else {
+          "parallel"
+        },
+      )
+    }
+  }
+  if is_true(doc, e, "isForCompensation") {
+    marks.push("compensation")
+  }
+  if kind(e, "AdHocSubProcess") {
+    marks.push("adhoc")
+  }
+  marks
+}
+
+///|
 pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
   let (active, diagnostics) = if diagrams(doc).is_empty() {
     layout(doc)
@@ -219,6 +325,17 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
         } else {
           attr(target, "name")
         }
+        for label in active.children(element) {
+          if label.kind == "bpmndi:BPMNLabel" &&
+            attr(label, "labelStyle") != "" &&
+            active.resolve(label, attr(label, "labelStyle")) is None {
+            diagnostics.push(
+              target.located(
+                "render-unresolved-label-style", "Cannot resolve DI label style",
+              ),
+            )
+          }
+        }
         let label_bounds = label_bounds(element.node)
         if element.kind == "bpmndi:BPMNShape" {
           guard own_child(element.node, @model.dc, "Bounds").bind(read_bounds)
@@ -230,7 +347,12 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
             )
             continue
           }
-          let notation = shape_kind(active, target)
+          let band = attr(element, "participantBandKind")
+          let notation = if band != "" && kind(target, "Participant") {
+            "participant-band"
+          } else {
+            shape_kind(active, target)
+          }
           if notation == "unsupported" {
             diagnostics.push(
               target.located(
@@ -239,14 +361,38 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
               ),
             )
           }
-          let event = event_defs(active, target)
-            .get(0)
-            .map(fn(e) { @schema.name_part(e.kind) })
-            .unwrap_or("")
-          let symbol = if event == "" {
-            @schema.name_part(target.kind)
+          if is_a(active, target, "Event") &&
+            active
+            .references_from(target)
+            .any(fn(r) {
+              r.property == "eventDefinitionRef" && r.target is None
+            }) {
+            diagnostics.push(
+              target.located(
+                "render-unresolved-event", "Cannot resolve event definition",
+              ),
+            )
+          }
+          let defs = event_defs(active, target)
+          let symbol = if defs.length() > 1 {
+            if is_true(active, target, "parallelMultiple") {
+              "ParallelMultiple"
+            } else {
+              "Multiple"
+            }
+          } else if kind(target, "EventBasedGateway") &&
+            attr(target, "eventGatewayType") == "Parallel" {
+            "ParallelEventGateway"
+          } else if kind(target, "EventBasedGateway") &&
+            is_true(active, target, "instantiate") {
+            "InstantiatingEventGateway"
+          } else if kind(target, "ReceiveTask") &&
+            is_true(active, target, "instantiate") {
+            "InstantiatingReceiveTask"
+          } else if defs.get(0) is Some(definition) {
+            @schema.name_part(definition.kind)
           } else {
-            event
+            @schema.name_part(target.kind)
           }
           shapes.push({
             id: id(target),
@@ -255,10 +401,39 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
             bounds,
             label_bounds,
             expanded: is_true(active, element, "isExpanded"),
-            horizontal: is_true(active, element, "isHorizontal"),
+            horizontal: element.node.get("isHorizontal") is None ||
+            is_true(active, element, "isHorizontal"),
             marked: is_true(active, element, "isMarkerVisible"),
+            pool_with_process: kind(target, "Participant") &&
+            node_ref(active, target, "processRef") != "",
+            band_message: if band != "" &&
+              is_true(active, element, "isMessageVisible") {
+              band
+            } else {
+              ""
+            },
+            throwing: is_a(active, target, "ThrowEvent") ||
+            kind(target, "SendTask"),
+            dashed: (
+              kind(target, "BoundaryEvent") &&
+              !is_true(active, target, "cancelActivity")
+            ) ||
+            (
+              kind(target, "StartEvent") &&
+              !is_true(active, target, "isInterrupting")
+            ) ||
+            is_true(active, target, "triggeredByEvent"),
+            markers: activity_markers(active, target),
+            label_style: label_style(active, element),
             symbol,
-            fill: color(element.node, ["fill", "background-color"]),
+            fill: {
+              let paint = color(element.node, ["fill", "background-color"])
+              if paint == "" && band.has_suffix("non_initiating") {
+                "#d0d0d0"
+              } else {
+                paint
+              }
+            },
             stroke: color(element.node, ["stroke", "border-color"]),
           })
         } else if element.kind == "bpmndi:BPMNEdge" {
@@ -275,8 +450,19 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
             "message"
           } else if kind(target, "SequenceFlow") {
             "sequence"
-          } else {
+          } else if kind(target, "ConversationLink") {
+            "conversation-link"
+          } else if kind(target, "Association") ||
+            is_a(active, target, "DataAssociation") {
             "association"
+          } else {
+            diagnostics.push(
+              target.located(
+                "render-unsupported",
+                "Unsupported BPMN edge " + target.kind,
+              ),
+            )
+            "unsupported"
           }
           edges.push({
             id: id(target),
@@ -284,7 +470,14 @@ pub fn draw(doc : Document, diagram_id? : String) -> Drawing raise Failure {
             label,
             points,
             label_bounds,
-            marker: edge_marker(active, target),
+            stroke: color(element.node, ["stroke", "border-color"]),
+            label_style: label_style(active, element),
+            marker: if kind(target, "MessageFlow") &&
+              active.resolve(target, attr(target, "messageRef")) is Some(_) {
+              element.node.get("messageVisibleKind").unwrap_or("initiating")
+            } else {
+              edge_marker(active, target)
+            },
           })
         }
       }
@@ -320,10 +513,35 @@ fn svg_text(
   x : Double,
   y : Double,
   limit : Int32,
+  style : LabelStyle,
   anchor~ : String = "middle",
 ) -> Unit {
   if text == "" {
     return
+  }
+  let paint = if style.color == "" { "#17283a" } else { style.color }
+  let attrs = StringBuilder()
+  if style.family != "" {
+    attrs.write_string(" font-family=\"" + escape(style.family) + "\"")
+  }
+  if style.size is Some(size) && size > 0 {
+    attrs.write_string(" font-size=\"" + size.to_string() + "\"")
+  }
+  if style.bold {
+    attrs.write_string(" font-weight=\"bold\"")
+  }
+  if style.italic {
+    attrs.write_string(" font-style=\"italic\"")
+  }
+  let decorations = []
+  if style.underline {
+    decorations.push("underline")
+  }
+  if style.strike {
+    decorations.push("line-through")
+  }
+  if !decorations.is_empty() {
+    attrs.write_string(" text-decoration=\"" + decorations.join(" ") + "\"")
   }
   let lines = []
   for paragraph in text.split("\n") {
@@ -346,7 +564,11 @@ fn svg_text(
     y.to_string() +
     "\" text-anchor=\"" +
     anchor +
-    "\" fill=\"#17283a\" stroke=\"none\">",
+    "\" fill=\"" +
+    paint +
+    "\"" +
+    attrs.to_string() +
+    " stroke=\"none\">",
   )
   for i, line in lines {
     out.write_string(
@@ -378,8 +600,18 @@ fn svg_symbol(
       "<path d=\"M-9 0H9M0-9V9M-6-6L6 6M6-6L-6 6\" stroke-width=\"2\"/>"
     "EventBasedGateway" =>
       "<circle r=\"14\"/><circle r=\"11\"/><path d=\"M0-7L7-2 4 6H-4L-7-2Z\"/>"
+    "ParallelEventGateway" =>
+      "<circle r=\"14\"/><path d=\"M-3-8H3V-3H8V3H3V8H-3V3H-8V-3H-3Z\"/>"
+    "InstantiatingEventGateway" =>
+      "<circle r=\"14\"/><path d=\"M0-7L7-2 4 6H-4L-7-2Z\"/>"
+    "InstantiatingReceiveTask" =>
+      "<circle r=\"12\"/><path d=\"M-8-5H8V5H-8ZM-8-5L0 1 8-5\"/>"
+    "Multiple" => "<path d=\"M0-9L9-3 5 8H-5L-9-3Z\"/>"
+    "ParallelMultiple" => "<path d=\"M-3-9H3V-3H9V3H3V9H-3V3H-9V-3H-3Z\"/>"
     "MessageEventDefinition" | "SendTask" | "ReceiveTask" =>
-      "<path d=\"M-9-5H9V6H-9ZM-9-5L0 1 9-5\"/>"
+      "<path d=\"M-9-5H9V6H-9Z\"/><path fill=\"none\" stroke=\"" +
+      (if shape.throwing { "white" } else { "currentColor" }) +
+      "\" d=\"M-9-5L0 1 9-5\"/>"
     "TimerEventDefinition" => "<circle r=\"8\"/><path d=\"M0-6V0L4 3\"/>"
     "SignalEventDefinition" => "<path d=\"M0-8L8 7H-8Z\"/>"
     "ErrorEventDefinition" => "<path d=\"M-8 5L-1-7 1 3 8-5 2 8-1-2Z\"/>"
@@ -395,8 +627,8 @@ fn svg_symbol(
       "<circle cy=\"-5\" r=\"3\"/><path d=\"M-6 7V4a6 6 0 0 1 12 0v3ZM-3 4v3m6-3v3\"/>"
     "ServiceTask" =>
       "<path d=\"M-2-8H2L3-5 6-6 8-2 6 0 8 2 6 6 3 5 2 8H-2L-3 5-6 6-8 2-6 0-8-2-6-6-3-5Z\"/><circle r=\"2.5\"/>"
-    "ScriptTask" | "BusinessRuleTask" =>
-      "<path d=\"M-6-7H6V7H-6ZM-3-3H3M-3 0H3M-3 3H3\"/>"
+    "BusinessRuleTask" => "<path d=\"M-8-6H8V7H-8ZM-8-2H8M-3-2V7\"/>"
+    "ScriptTask" => "<path d=\"M-6-7H6V7H-6ZM-3-3H3M-3 0H3M-3 3H3\"/>"
     "ManualTask" =>
       "<path d=\"M-7 1L-4 3V-5Q-1-9 0-4V-1L2-4 4-2 6-2 7 1 4 7H-3Z\"/>"
     _ => ""
@@ -407,7 +639,9 @@ fn svg_symbol(
       x.to_string() +
       " " +
       y.to_string() +
-      ")\" fill=\"none\">" +
+      ")\" fill=\"" +
+      (if shape.throwing { "currentColor" } else { "none" }) +
+      "\">" +
       symbol +
       "</g>",
     )
@@ -481,12 +715,17 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
           "/>",
         )
       }
-      ellipse(b.width / 2.0, b.height / 2.0, " stroke-width=\"" + outer + "\"")
+      let dash = if shape.dashed { " stroke-dasharray=\"5 3\"" } else { "" }
+      ellipse(
+        b.width / 2.0,
+        b.height / 2.0,
+        " stroke-width=\"" + outer + "\"" + dash,
+      )
       if shape.kind == "intermediate" || shape.kind == "boundary" {
         ellipse(
           @cmp.maximum(1.0, b.width / 2.0 - 4.0),
           @cmp.maximum(1.0, b.height / 2.0 - 4.0),
-          " fill=\"none\"",
+          " fill=\"none\"" + dash,
         )
       }
       svg_symbol(out, shape, cx, cy)
@@ -505,27 +744,74 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
       )
       svg_symbol(out, shape, cx, cy)
     }
-    "activity" | "subprocess" => {
+    "conversation" => {
+      let half = b.width / 2.0
+      let quarter = half / 2.0
+      let points : Array[Point] = [
+        { x: b.x + quarter, y: b.y, },
+        { x: b.x + 3.0 * quarter, y: b.y, },
+        { x: b.x + b.width, y: cy, },
+        { x: b.x + 3.0 * quarter, y: b.y + b.height, },
+        { x: b.x + quarter, y: b.y + b.height, },
+        { x: b.x, y: cy, },
+      ]
+      out.write_string(
+        "<polygon points=\"" +
+        points.map(svg_position).join(" ") +
+        "\" stroke-width=\"" +
+        (if shape.symbol == "CallConversation" { "3" } else { "1.5" }) +
+        "\"/>",
+      )
+    }
+    "participant-band" => {
+      svg_rect(out, b, "")
+      if shape.band_message != "" {
+        let top = shape.band_message.has_prefix("top")
+        let edge_y = if top { b.y } else { b.y + b.height }
+        let offset = if top { -20.0 } else { 20.0 }
+        let filled = shape.band_message.has_suffix("non_initiating")
+        out.write_string(
+          "<g transform=\"translate(" +
+          cx.to_string() +
+          " " +
+          edge_y.to_string() +
+          ")\"><path d=\"M0 0V" +
+          offset.to_string() +
+          "\" stroke-dasharray=\"3 3\"/><g transform=\"translate(0 " +
+          offset.to_string() +
+          ")\"><path d=\"M-9-6H9V6H-9Z\" fill=\"" +
+          (if filled { "currentColor" } else { "white" }) +
+          "\"/><path d=\"M-9-6L0 1 9-6\" fill=\"none\" stroke=\"" +
+          (if filled { "white" } else { "currentColor" }) +
+          "\"/></g></g>",
+        )
+      }
+    }
+    "activity" | "subprocess" | "choreography" => {
       svg_rect(
         out,
         b,
         " rx=\"8\"" +
-        (if shape.symbol == "CallActivity" {
+        (if shape.dashed { " stroke-dasharray=\"5 3\"" } else { "" }) +
+        (if ["CallActivity", "CallChoreography"].contains(shape.symbol) {
           " stroke-width=\"3\""
         } else {
           ""
         }),
       )
-      svg_symbol(out, shape, b.x + 16.0, b.y + 16.0)
-      if shape.kind == "subprocess" && !shape.expanded {
-        out.write_string(
-          "<g transform=\"translate(" +
-          cx.to_string() +
-          " " +
-          (b.y + b.height - 12.0).to_string() +
-          ")\" fill=\"none\"><rect x=\"-6\" y=\"-6\" width=\"12\" height=\"12\"/><path d=\"M-4 0H4M0-4V4\"/></g>",
+      if shape.symbol == "Transaction" {
+        svg_rect(
+          out,
+          {
+            x: b.x + 3.0,
+            y: b.y + 3.0,
+            width: b.width - 6.0,
+            height: b.height - 6.0,
+          },
+          " rx=\"6\" fill=\"none\"",
         )
       }
+      svg_symbol(out, shape, b.x + 16.0, b.y + 16.0)
     }
     "pool" | "lane" => {
       svg_rect(out, b, "")
@@ -534,7 +820,9 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
       } else {
         "M" + x + "," + (b.y + 28.0).to_string() + "h" + w
       }
-      out.write_string("<path d=\"" + points + "\" fill=\"none\"/>")
+      if shape.pool_with_process {
+        out.write_string("<path d=\"" + points + "\" fill=\"none\"/>")
+      }
     }
     "annotation" =>
       out.write_string(
@@ -547,6 +835,24 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
         "H14\" fill=\"none\"/>",
       )
     "group" => svg_rect(out, b, " rx=\"8\" stroke-dasharray=\"9 4 2 4\"")
+    "message-shape" => {
+      svg_rect(out, b, "")
+      out.write_string(
+        "<path d=\"M" +
+        x +
+        " " +
+        y +
+        "L" +
+        cx.to_string() +
+        " " +
+        cy.to_string() +
+        "L" +
+        (b.x + b.width).to_string() +
+        " " +
+        y +
+        "\" fill=\"none\"/>",
+      )
+    }
     "data" => {
       let fold = (b.width - 12.0).to_string()
       out.write_string(
@@ -566,6 +872,17 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
         w +
         "\"/>",
       )
+      if shape.symbol == "DataInput" || shape.symbol == "DataOutput" {
+        out.write_string(
+          "<path transform=\"translate(" +
+          (b.x + 4.0).to_string() +
+          " " +
+          (b.y + 8.0).to_string() +
+          ")\" fill=\"" +
+          (if shape.symbol == "DataOutput" { "currentColor" } else { "none" }) +
+          "\" d=\"M0-2H5V-4L10 0 5 4V2H0Z\"/>",
+        )
+      }
     }
     "store" => {
       let base = (b.height - 9.0).to_string()
@@ -593,6 +910,33 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
     }
     _ => svg_rect(out, b, " stroke-dasharray=\"4 4\"")
   }
+  let marks = shape.markers.copy()
+  if (shape.kind == "subprocess" || shape.symbol == "SubChoreography") &&
+    !shape.expanded {
+    marks.push("collapsed")
+  }
+  for i, mark in marks {
+    let path = match mark {
+      "loop" => "M4 3A5 5 0 1 0-4 3L-6 0M-4 3L-1 1"
+      "parallel" => "M-4-5V5M0-5V5M4-5V5"
+      "sequential" => "M-5-4H5M-5 0H5M-5 4H5"
+      "compensation" => "M-7 0L0-5V5ZM0 0L7-5V5Z"
+      "adhoc" => "M-7 2Q-4-5 0 0T7-2"
+      _ => "M-6-6H6V6H-6ZM-4 0H4M0-4V4"
+    }
+    let x = cx + (i.to_double() - (marks.length() - 1).to_double() / 2.0) * 16.0
+    out.write_string(
+      "<path data-marker=\"" +
+      mark +
+      "\" transform=\"translate(" +
+      x.to_string() +
+      " " +
+      (b.y + b.height - 10.0).to_string() +
+      ")\" fill=\"none\" d=\"" +
+      path +
+      "\"/>",
+    )
+  }
   match shape.label_bounds {
     Some(label) =>
       svg_text(
@@ -601,17 +945,31 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
         label.x + label.width / 2.0,
         label.y + 13.0,
         @cmp.maximum(8, (label.width / 7.0).to_int()),
+        shape.label_style,
       )
     None =>
       if [
           "start", "end", "intermediate", "gateway", "boundary", "data", "store",
         ].contains(shape.kind) {
-        svg_text(out, shape.label, cx, b.y + b.height + 17.0, 21)
-      } else if (shape.kind == "pool" || shape.kind == "lane") &&
-        shape.horizontal {
+        svg_text(
+          out,
+          shape.label,
+          cx,
+          b.y + b.height + 17.0,
+          21,
+          shape.label_style,
+        )
+      } else if (
+          (shape.pool_with_process || shape.kind == "lane") && shape.horizontal
+        ) ||
+        (shape.kind == "pool" && !shape.pool_with_process && !shape.horizontal) {
         out.write_string(
           "<g transform=\"translate(" +
-          (b.x + 17.0).to_string() +
+          (if shape.kind == "pool" && !shape.pool_with_process {
+            cx
+          } else {
+            b.x + 17.0
+          }).to_string() +
           " " +
           cy.to_string() +
           ") rotate(-90)\">",
@@ -622,13 +980,22 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
           0.0,
           0.0,
           @cmp.maximum(10, (b.height / 8.0).to_int()),
+          shape.label_style,
         )
         out.write_string("</g>")
       } else if shape.kind == "annotation" {
-        svg_text(out, shape.label, b.x + 8.0, b.y + 15.0, 25, anchor="start")
+        svg_text(
+          out,
+          shape.label,
+          b.x + 8.0,
+          b.y + 15.0,
+          25,
+          shape.label_style,
+          anchor="start",
+        )
       } else {
         let baseline = if shape.expanded ||
-          shape.kind == "pool" ||
+          shape.pool_with_process ||
           shape.kind == "lane" {
           b.y + 21.0
         } else {
@@ -640,6 +1007,7 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
           cx,
           baseline,
           @cmp.maximum(8, (b.width / 8.0).to_int()),
+          shape.label_style,
         )
       }
   }
@@ -649,7 +1017,10 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
 ///|
 fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
   let points = edge.points.map(svg_position).join(" ")
+  let stroke = if edge.stroke == "" { "#344c63" } else { edge.stroke }
   let attrs = match edge.kind {
+    "conversation-link" => ""
+    "unsupported" => " stroke-dasharray=\"4 4\""
     "message" =>
       " stroke-dasharray=\"8 5\" marker-start=\"url(#source-circle)\" marker-end=\"url(#open-arrow)\""
     "association" =>
@@ -675,20 +1046,66 @@ fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
       })
   }
   out.write_string(
-    "<g data-element=\"" + escape(edge.id) + "\" data-kind=\"edge\">",
+    "<g data-element=\"" +
+    escape(edge.id) +
+    "\" data-kind=\"edge\" color=\"" +
+    stroke +
+    "\">",
   )
   out.write_string(
     "<polyline points=\"" +
     points +
-    "\" fill=\"none\" stroke=\"#344c63\" stroke-width=\"1.6\"" +
+    "\" fill=\"none\" stroke=\"" +
+    stroke +
+    "\" stroke-width=\"1.6\"" +
     attrs +
     "/>",
   )
+  if edge.kind == "conversation-link" {
+    out.write_string(
+      "<polyline points=\"" +
+      points +
+      "\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\"/><polyline points=\"" +
+      points +
+      "\" fill=\"none\" stroke=\"white\" stroke-width=\"2\"/>",
+    )
+  }
+  if edge.kind == "message" && edge.marker != "" {
+    let i = edge.points.length() / 2
+    let center : Point = {
+      x: (edge.points[i].x + edge.points[i - 1].x) / 2.0,
+      y: (edge.points[i].y + edge.points[i - 1].y) / 2.0,
+    }
+    let filled = edge.marker == "non_initiating"
+    out.write_string(
+      "<g transform=\"translate(" +
+      svg_position(center) +
+      ")\"><path d=\"M-9-6H9V6H-9Z\" stroke=\"currentColor\" fill=\"" +
+      (if filled { "currentColor" } else { "white" }) +
+      "\"/><path d=\"M-9-6L0 1 9-6\" fill=\"none\" stroke=\"" +
+      (if filled { "white" } else { "currentColor" }) +
+      "\"/></g>",
+    )
+  }
   if edge.label_bounds is Some(label) {
-    svg_text(out, edge.label, label.x + label.width / 2.0, label.y + 13.0, 26)
+    svg_text(
+      out,
+      edge.label,
+      label.x + label.width / 2.0,
+      label.y + 13.0,
+      26,
+      edge.label_style,
+    )
   } else {
     let midpoint = edge.points[edge.points.length() / 2]
-    svg_text(out, edge.label, midpoint.x, midpoint.y - 8.0, 24)
+    svg_text(
+      out,
+      edge.label,
+      midpoint.x,
+      midpoint.y - 8.0,
+      24,
+      edge.label_style,
+    )
   }
   out.write_string("</g>")
 }
@@ -705,16 +1122,16 @@ pub fn drawing_svg(drawing : Drawing) -> String {
   out.write_string(
     (
       #|<defs>
-      #|<marker id="sequence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#344c63"/></marker>
-      #|<marker id="open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="white" stroke="#344c63"/></marker>
-      #|<marker id="source-circle" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="white" stroke="#344c63"/></marker>
-      #|<marker id="default-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M3 9L8 1" stroke="#344c63"/></marker>
-      #|<marker id="conditional-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 5L5 1 10 5 5 9Z" fill="white" stroke="#344c63"/></marker>
+      #|<marker id="sequence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5 0 10Z" fill="context-stroke"/></marker>
+      #|<marker id="open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="white" stroke="context-stroke"/></marker>
+      #|<marker id="source-circle" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="white" stroke="context-stroke"/></marker>
+      #|<marker id="default-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M3 9L8 1" stroke="context-stroke"/></marker>
+      #|<marker id="conditional-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 5L5 1 10 5 5 9Z" fill="white" stroke="context-stroke"/></marker>
       #|</defs>
     ),
   )
   let backdrop = fn(s : Shape) {
-    s.kind == "pool" || s.kind == "lane" || s.kind == "group" || s.expanded
+    ["pool", "lane", "group", "choreography"].contains(s.kind) || s.expanded
   }
   for shape in drawing.shapes {
     if backdrop(shape) {

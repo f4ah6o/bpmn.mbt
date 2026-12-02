@@ -1,4 +1,26 @@
 ///|
+using @di {read_bounds}
+
+///|
+using @graph {type Connections, connections, event_defs, has_condition}
+
+///|
+using @model_ops {
+  attr,
+  children_of,
+  has_child,
+  id,
+  is_a,
+  is_true,
+  kind,
+  node_ref,
+  own_child,
+}
+
+///|
+using @model {type Diagnostic, type Document}
+
+///|
 pub(all) struct LintConfig {
   preset : String
   rules : Map[String, String]
@@ -26,60 +48,6 @@ let correctness_errors : ReadOnlyArray[String] = [
 ]
 
 ///|
-priv struct Connections {
-  incoming : Map[Int32, Array[@model.Entry]]
-  outgoing : Map[Int32, Array[@model.Entry]]
-}
-
-///|
-fn record_connection(
-  map : Map[Int32, Array[@model.Entry]],
-  index : Int32,
-  flow : @model.Entry,
-) -> Unit {
-  let items = map.get(index).unwrap_or([])
-  items.push(flow)
-  map[index] = items
-}
-
-///|
-fn connections(doc : Document, from_endpoints~ : Bool = false) -> Connections {
-  let result = { incoming: {}, outgoing: {}, }
-  for reference in doc.references() {
-    guard reference.target is Some(target) else { continue }
-    if from_endpoints {
-      if !kind(reference.owner, "SequenceFlow") {
-        continue
-      }
-      if reference.property == "sourceRef" {
-        record_connection(result.outgoing, target.index, reference.owner)
-      }
-      if reference.property == "targetRef" {
-        record_connection(result.incoming, target.index, reference.owner)
-      }
-    } else {
-      if reference.property == "outgoing" {
-        record_connection(result.outgoing, reference.owner.index, target)
-      }
-      if reference.property == "incoming" {
-        record_connection(result.incoming, reference.owner.index, target)
-      }
-    }
-  }
-  result
-}
-
-///|
-fn event_defs(doc : Document, entry : @model.Entry) -> Array[@model.Entry] {
-  children_of(doc, entry, "EventDefinition")
-}
-
-///|
-fn has_condition(entry : @model.Entry) -> Bool {
-  has_child(entry, "conditionExpression")
-}
-
-///|
 type Report = (String, @model.Entry, String) -> Unit
 
 ///|
@@ -98,13 +66,13 @@ fn check_link_events(
       if name == "" {
         report("link-event", element, "Link event is missing link name")
       }
-      let key = if name == "" { "_" } else { name }
-      let entries = groups.get(key).unwrap_or([])
+      let entries = groups.get(name).unwrap_or([])
       entries.push(element)
-      groups[key] = entries
+      groups[name] = entries
     }
   }
-  for name, entries in groups {
+  for raw_name, entries in groups {
+    let name = if raw_name == "" { "_" } else { raw_name }
     let catches = entries.filter(fn(e) { is_a(doc, e, "CatchEvent") })
     if entries.length() == 1 {
       let missing = if is_a(doc, entries[0], "ThrowEvent") {
@@ -137,7 +105,7 @@ fn check_link_events(
           "Link catch event with link name <" + name + "> missing in scope",
         )
       }
-    } else if entries.filter(fn(e) { is_a(doc, e, "ThrowEvent") }).length() > 1 {
+    } else if raw_name != "" && entries.length() - catches.length() > 1 {
       report(
         "fake-join",
         catches[0],
@@ -237,13 +205,74 @@ fn check_container(
 }
 
 ///|
-fn check_di(doc : Document, report : Report) -> Unit {
+fn check_standard_size(
+  doc : Document,
+  shape : @model.Entry,
+  element : @model.Entry,
+  report : Report,
+) -> Unit {
+  guard own_child(shape.node, @model.dc, "Bounds").bind(read_bounds) is Some(b) else {
+    return
+  }
+  if kind(element, "Participant") && node_ref(doc, element, "processRef") == "" {
+    let horizontal = attr(shape, "isHorizontal") == "" ||
+      is_true(doc, shape, "isHorizontal")
+    if horizontal && b.height != 60 {
+      report(
+        "standard-size", element, "Element has a non-standard height; expected height of 60",
+      )
+    }
+    if !horizontal && b.width != 60 {
+      report(
+        "standard-size", element, "Element has a non-standard width; expected width of 60",
+      )
+    }
+    return
+  }
+  if is_a(doc, element, "SubProcess") && is_true(doc, shape, "isExpanded") {
+    return
+  }
+  let (width, height) = if is_a(doc, element, "Task") ||
+    is_a(doc, element, "SubProcess") ||
+    kind(element, "CallActivity") {
+    (100, 80)
+  } else if is_a(doc, element, "Gateway") || kind(element, "DataStoreReference") {
+    (50, 50)
+  } else if is_a(doc, element, "Event") {
+    (36, 36)
+  } else if kind(element, "DataObjectReference") {
+    (36, 50)
+  } else {
+    return
+  }
+  if b.width != width.to_double() || b.height != height.to_double() {
+    report(
+      "standard-size",
+      element,
+      "Element has a non-standard size; expected " +
+      width.to_string() +
+      "x" +
+      height.to_string(),
+    )
+  }
+}
+
+///|
+fn check_di(
+  doc : Document,
+  references : Array[@model.Reference],
+  standard_size : Bool,
+  report : Report,
+) -> Unit {
   let di_entries : Map[Int32, @model.Entry] = Map([])
-  for r in doc.references() {
+  for r in references {
     if ["bpmndi:BPMNShape", "bpmndi:BPMNEdge"].contains(r.owner.kind) &&
       r.property == "bpmnElement" &&
       r.target is Some(target) {
       di_entries[target.index] = r.owner
+      if standard_size && r.owner.kind == "bpmndi:BPMNShape" {
+        check_standard_size(doc, r.owner, target, report)
+      }
     }
   }
   let bounds = fn(index) {
@@ -329,14 +358,17 @@ fn check_di(doc : Document, report : Report) -> Unit {
 }
 
 ///|
-fn check_globals(doc : Document, report : Report) -> Unit {
+fn check_globals(
+  doc : Document,
+  references : Array[@model.Reference],
+  report : Report,
+) -> Unit {
   let globals = doc.entries.filter(fn(e) {
     e.parent == Some(0) &&
     ["bpmn:Error", "bpmn:Escalation", "bpmn:Message", "bpmn:Signal"].contains(
       e.kind,
     )
   })
-  let references = doc.references()
   for global in globals {
     let name = global.node.get("name")
     if name is Some(value) && value.trim().is_empty() {
@@ -411,9 +443,15 @@ pub fn lint(
       results.push(entry.located(code, message, severity=level))
     }
   }
-  check_globals(doc, report)
-  check_di(doc, report)
-  let graph = connections(doc)
+  let references = doc.references()
+  check_globals(doc, references, report)
+  check_di(
+    doc,
+    references,
+    severity.get("standard-size").unwrap_or("off") != "off",
+    report,
+  )
+  let graph = connections(references)
   let seen : Map[String, Bool] = Map([])
   let sources : Map[String, Bool] = Map([])
   let targets : Map[String, Bool] = Map([])

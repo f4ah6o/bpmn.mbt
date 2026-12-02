@@ -1,4 +1,19 @@
 ///|
+using @model_ops {
+  fail,
+  id,
+  is_a,
+  kind,
+  model_node,
+  own_child,
+  remove_children,
+  required,
+}
+
+///|
+using @model {type Diagnostic, type Document, type Failure}
+
+///|
 let zeebe_uri = "http://camunda.org/schema/zeebe/1.0"
 
 ///|
@@ -148,7 +163,7 @@ pub fn properties(
 }
 
 ///|
-fn set_property(
+pub fn set_property(
   doc : Document,
   entry : @model.Entry,
   key : String,
@@ -511,7 +526,7 @@ fn morph_task(
 }
 
 ///|
-fn apply_template(
+pub fn apply_template(
   doc : Document,
   entry : @model.Entry,
   template : Json,

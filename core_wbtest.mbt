@@ -91,7 +91,7 @@ test "malformed XML and DTD report locations" {
     ] {
     let result = Ok(parse(xml)) catch { e => Err(e) }
     guard result is Err(@model.Failure::Failure(issue)) else {
-      raise fail("invalid-test", "Expected an XML error")
+      fail("Expected an XML error")
     }
     assert_eq(issue.code, "invalid-xml")
     assert_true(issue.line is Some(_))
@@ -246,4 +246,46 @@ test "editor snapshots stay independent of user documents and returned copies" {
   assert_eq(stringify(editor.document()), before)
   assert_true(editor.redo())
   assert_true(editor.document().lookup("T") is Some(_))
+}
+
+///|
+test "deleting a local flow preserves identically spelled foreign child QNames" {
+  let xml = workflow.replace(
+    old="<b:incoming>F1</b:incoming>",
+    new="<b:incoming xmlns:q=\"urn:demo\">q:F1</b:incoming><b:incoming xmlns:q=\"urn:other\">q:F1</b:incoming>",
+  )
+  let editor = Editor::new(parse(xml).0)
+  ignore(editor.apply(Delete("F1")))
+  let refs = editor.document().references().filter(fn(r) { r.text == "q:F1" })
+  assert_eq(refs.length(), 1)
+  assert_true(refs[0].target is None)
+}
+
+///|
+test "failed edit preserves redo and bounded history" {
+  let editor = Editor::new(parse(workflow).0, history_limit=1)
+  ignore(editor.apply(SetName("T", "first")))
+  ignore(editor.apply(SetName("T", "second")))
+  assert_true(editor.undo())
+  let result = Ok(editor.apply(SetName("absent", "fail"))) catch { e => Err(e) }
+  assert_true(result is Err(_))
+  assert_false(editor.can_undo())
+  assert_true(editor.redo())
+  let disabled = Editor::new(parse(workflow).0, history_limit=0)
+  ignore(disabled.apply(SetName("T", "first")))
+  assert_false(disabled.can_undo())
+}
+
+///|
+test "ordinary task boundary event is diagnosed before starting" {
+  let xml = workflow.replace(
+    old="</b:process>",
+    new="<b:boundaryEvent id=\"Timeout\" attachedToRef=\"T\"><b:timerEventDefinition/></b:boundaryEvent></b:process>",
+  )
+  let doc = parse(xml).0
+  assert_true(
+    validate_simulation(doc, "P").any(fn(d) { d.element_id == Some("Timeout") }),
+  )
+  let result = Ok(Simulator::new(doc, "P")) catch { e => Err(e) }
+  assert_true(result is Err(_))
 }

@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/lint"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+}
+
+// Values
+pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
+
+// Errors
+
+// Types and methods
+pub(all) struct LintConfig {
+  preset : String
+  rules : Map[String, String]
+}
+
+// Type aliases
+
+// Traits

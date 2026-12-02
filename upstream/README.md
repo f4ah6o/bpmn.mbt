@@ -20,3 +20,9 @@ The descriptor generator normalizes line endings to LF. License notices supplied
 ## Fixture provenance
 
 All [BPMN and template fixtures](../compat/fixtures/) were written for this project. They contain synthetic workflow names, IDs, and extension values. The browser opens the intake fixture as its local example. Tests derive edited variants in memory and compare them with the pinned upstream implementations. The XML reader's depth limit of 512 elements bounds recursive model indexing and writing on all supported targets.
+
+## Review corpus
+
+The source pins for the nine JavaScript oracle and descriptor projects are recorded in [revisions.json](revisions.json). Each [inventory record](../compat/results/upstream-inventory.jsonl) identifies the source file at its commit, the repository's declared license, and the comparison or exclusion. The inventory includes every file ending in `.bpmn` or `.xml`, including fragments, snapshots, examples and negative tests. The inventory runner reads the original files from temporary source checkouts. The repository stores measurements and paths. The focused regression fixtures, benchmark generator, MoonBit editor, simulator and SVG renderer were written for this project. The project-specific license decision is pending.
+
+The development harness loads bpmn-js NavigatedViewer for render and simulator comparisons and bpmn-js Modeler for editing comparisons. Its bpmn.io attribution remains visible in the reference images. Pixel comparisons use pngjs and pixelmatch as development dependencies.

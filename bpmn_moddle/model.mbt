@@ -292,6 +292,8 @@ fn add(doc : Document, node : @tree.Element, parent : Entry?) -> Unit {
 
 ///|
 pub struct Reference {
+  location : Entry
+  descriptor : @moddle.Property
   owner : Entry
   property : String
   text : String
@@ -345,41 +347,64 @@ fn attr_uri(
 pub fn Document::references(self : Document) -> Array[Reference] {
   let result = []
   for entry in self.entries {
-    for property in self.registry.properties(entry.kind) {
-      if !property.reference {
-        continue
+    self.collect_references(entry, result)
+  }
+  result
+}
+
+///|
+pub fn Document::references_from(
+  self : Document,
+  entry : Entry,
+) -> Array[Reference] {
+  let result = []
+  self.collect_references(entry, result)
+  result
+}
+
+///|
+fn Document::collect_references(
+  self : Document,
+  entry : Entry,
+  result : Array[Reference],
+) -> Unit {
+  for property in self.registry.properties(entry.kind) {
+    if !property.reference {
+      continue
+    }
+    if property.attribute {
+      let value = entry.node
+        .get(property.name, uri=attr_uri(self.registry, entry.kind, property))
+        .unwrap_or("")
+      for value in tokens(value, property.many) {
+        result.push(Reference::{
+          location: entry,
+          descriptor: property,
+          owner: entry,
+          property: property.name,
+          text: value,
+          target: reference_target(self, entry, value),
+        })
       }
-      if property.attribute {
-        let value = entry.node
-          .get(property.name, uri=attr_uri(self.registry, entry.kind, property))
-          .unwrap_or("")
-        for value in tokens(value, property.many) {
+    } else {
+      for child in self.children(entry) {
+        if child.node.uri != property.uri ||
+          child.node.name_part != property.name {
+          continue
+        }
+        for value in tokens(child.node.text(), false) {
           result.push(Reference::{
+            location: child,
+            descriptor: property,
             owner: entry,
             property: property.name,
             text: value,
-            target: reference_target(self, entry, value),
+            target: reference_target(self, child, value),
           })
-        }
-      } else {
-        for child in self.children(entry) {
-          if child.node.uri != property.uri ||
-            child.node.name_part != property.name {
-            continue
-          }
-          for value in tokens(child.node.text(), false) {
-            result.push(Reference::{
-              owner: entry,
-              property: property.name,
-              text: value,
-              target: reference_target(self, child, value),
-            })
-          }
         }
       }
     }
   }
-  result
 }
 
 ///|
@@ -517,42 +542,29 @@ pub fn Document::rename_id(
       ),
     )
   }
-  for owner in self.entries {
-    for property in self.registry.properties(owner.kind) {
-      if !property.reference {
-        continue
-      }
-      let replace = fn(context : Entry, value : String) {
-        match reference_target(self, context, value) {
-          Some(target) if target.index == entry.index =>
-            match value.split_once(":") {
-              Some((prefix, _)) => prefix.to_owned() + ":" + after
-              None => after
-            }
-          _ => value
-        }
-      }
-      if property.attribute {
-        let uri = attr_uri(self.registry, owner.kind, property)
-        if owner.node.get(property.name, uri~) is Some(value) {
-          let parts = tokens(value, property.many)
-          let updated = parts.map(fn(value) { replace(owner, value) })
-          if parts != updated {
-            owner.node.set(property.name, updated.join(" "), uri~)
-          }
-        }
-      } else {
-        for child in self.children(owner) {
-          if child.node.uri == property.uri &&
-            child.node.name_part == property.name {
-            let value = child.node.text().trim().to_owned()
-            let next = replace(child, value)
-            if next != value {
-              child.node.set_text(next)
-            }
-          }
-        }
-      }
+  for reference in self.references() {
+    guard reference.target is Some(target) && target.index == entry.index else {
+      continue
+    }
+    let next = match reference.text.split_once(":") {
+      Some((prefix, _)) => prefix.to_owned() + ":" + after
+      None => after
+    }
+    if reference.descriptor.attribute {
+      let uri = self.attribute_uri(reference.owner, reference.descriptor)
+      let values = tokens(
+        reference.location.node.get(reference.property, uri~).unwrap_or(""),
+        reference.descriptor.many,
+      )
+      reference.location.node.set(
+        reference.property,
+        values
+        .map(fn(v) { if v == reference.text { next } else { v } })
+        .join(" "),
+        uri~,
+      )
+    } else {
+      reference.location.node.set_text(next)
     }
   }
   if entry.id_property is Some((name, uri)) {
@@ -644,30 +656,24 @@ pub fn Document::resolve(
 ///|
 pub fn remove_reference(doc : Document, reference : Reference) -> Unit {
   let owner = reference.owner
-  for property in doc.registry.properties(owner.kind) {
-    if !property.reference || property.name != reference.property {
-      continue
-    }
-    if property.attribute {
-      let uri = attr_uri(doc.registry, owner.kind, property)
-      let values = tokens(
-        owner.node.get(property.name, uri~).unwrap_or(""),
-        property.many,
-      )
-      let keep = values.filter(fn(v) { v != reference.text })
-      if keep.is_empty() {
-        owner.node.unset(property.name, uri~)
-      } else {
-        owner.node.set(property.name, keep.join(" "), uri~)
-      }
+  let property = reference.descriptor
+  if property.attribute {
+    let uri = doc.attribute_uri(owner, property)
+    let keep = tokens(
+      owner.node.get(property.name, uri~).unwrap_or(""),
+      property.many,
+    ).filter(fn(v) { v != reference.text })
+    if keep.is_empty() {
+      owner.node.unset(property.name, uri~)
     } else {
-      for i = owner.node.content.length() - 1; i >= 0; i = i - 1 {
-        if owner.node.content[i] is @tree.Child(child) &&
-          child.uri == property.uri &&
-          child.name_part == property.name &&
-          child.text().trim().to_owned() == reference.text {
-          ignore(owner.node.content.remove(i))
-        }
+      owner.node.set(property.name, keep.join(" "), uri~)
+    }
+  } else {
+    for i = owner.node.content.length() - 1; i >= 0; i = i - 1 {
+      if owner.node.content[i] is @tree.Child(child) &&
+        physical_equal(child.content, reference.location.node.content) {
+        ignore(owner.node.content.remove(i))
+        break
       }
     }
   }

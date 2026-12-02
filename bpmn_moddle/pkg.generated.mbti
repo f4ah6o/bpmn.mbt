@@ -223,6 +223,7 @@ pub fn Document::is_a(Self, Entry, String) -> Bool
 pub fn Document::lookup(Self, String) -> Entry?
 pub fn Document::parent(Self, Entry) -> Entry?
 pub fn Document::references(Self) -> Array[Reference]
+pub fn Document::references_from(Self, Entry) -> Array[Reference]
 pub fn Document::reindex(Self) -> Unit
 pub fn Document::rename_id(Self, String, String) -> Unit raise Failure
 pub fn Document::resolve(Self, Entry, String) -> Entry?
@@ -241,6 +242,8 @@ pub fn Entry::id(Self) -> String?
 pub fn Entry::located(Self, String, String, severity? : String) -> Diagnostic
 
 pub struct Reference {
+  location : Entry
+  descriptor : @moddle.Property
   owner : Entry
   property : String
   text : String

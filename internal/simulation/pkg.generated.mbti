@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/simulation"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "f4ah6o/bpmn/internal/graph",
+}
+
+// Values
+pub fn choose_flows(@bpmn_moddle.Document, @bpmn_moddle.Entry, Array[@bpmn_moddle.Entry], String?) -> Routing raise @bpmn_moddle.Failure
+
+pub fn expanded(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
+pub fn unsupported(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
+pub fn validate_graph(@bpmn_moddle.Document, String, String?, @graph.Connections) -> Array[@bpmn_moddle.Diagnostic]
+
+pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
+
+// Errors
+
+// Types and methods
+pub(all) enum Routing {
+  Waiting(String, String)
+  Advance(Array[@bpmn_moddle.Entry])
+}
+
+// Type aliases
+
+// Traits

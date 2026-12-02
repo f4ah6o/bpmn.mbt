@@ -1,0 +1,56 @@
+[
+  {
+    "url": "https://github.com/bpmn-io/bpmn-auto-layout",
+    "sha": "50b69fe91732a64916fd09a90d24f749430d5858",
+    "license": "MIT",
+    "package": "bpmn-auto-layout"
+  },
+  {
+    "url": "https://github.com/bpmn-io/bpmn-js",
+    "sha": "b91243115488a9bf015e18d52661fff9605b09c2",
+    "license": "SEE LICENSE IN LICENSE",
+    "package": "bpmn-js"
+  },
+  {
+    "url": "https://github.com/bpmn-io/bpmn-js-differ",
+    "sha": "70a1d81b04acef8d39179495816b91fff68c8970",
+    "license": "MIT",
+    "package": "bpmn-js-differ"
+  },
+  {
+    "url": "https://github.com/bpmn-io/bpmn-js-token-simulation",
+    "sha": "b1ce5a9bc7836c2a57bd0900cedd297299324643",
+    "license": "MIT",
+    "package": "bpmn-js-token-simulation"
+  },
+  {
+    "url": "https://github.com/bpmn-io/bpmn-moddle",
+    "sha": "f35959afc443444b706a4f39542530134233db07",
+    "license": "MIT",
+    "package": "bpmn-moddle"
+  },
+  {
+    "url": "https://github.com/bpmn-io/bpmnlint",
+    "sha": "2d3f24b146d85f926cda884eb000c7520341e3ff",
+    "license": "MIT",
+    "package": "bpmnlint"
+  },
+  {
+    "url": "https://github.com/camunda/camunda-bpmn-moddle",
+    "sha": "d14a82d1791fbaaee10db55b95d060663e225ef2",
+    "license": "MIT",
+    "package": "camunda-bpmn-moddle"
+  },
+  {
+    "url": "https://github.com/camunda/zeebe-bpmn-moddle",
+    "sha": "9496ad48b93effd044fb09e36c7ef9f7fbdb76a7",
+    "license": "MIT",
+    "package": "zeebe-bpmn-moddle"
+  },
+  {
+    "url": "https://github.com/camunda/element-templates-json-schema",
+    "sha": "558705ca0f031258b5f3436249759b9ab862d775",
+    "license": "MIT",
+    "package": "@camunda/zeebe-element-templates-json-schema"
+  }
+]

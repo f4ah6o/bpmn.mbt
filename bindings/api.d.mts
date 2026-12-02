@@ -32,7 +32,9 @@ export interface Document extends XmlDocument {
 }
 export interface Point { x: number; y: number }
 export interface Bounds extends Point { width: number; height: number }
+export interface LabelStyle { color: string; family: string; size?: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean }
 export interface Shape {
+  pool_with_process: boolean; band_message: string; throwing: boolean; dashed: boolean; markers: string[]; label_style: LabelStyle;
   id: string; kind: string; label: string; bounds: Bounds; label_bounds?: Bounds;
   expanded: boolean; horizontal: boolean; marked: boolean; symbol: string; fill: string; stroke: string;
 }
@@ -41,7 +43,7 @@ export interface Drawing {
   viewport: Bounds;
   diagnostics: Diagnostic[];
   shapes: Shape[];
-  edges: { id: string; kind: string; label: string; points: Point[]; label_bounds?: Bounds; marker: string }[];
+  edges: { id: string; kind: string; label: string; points: Point[]; label_bounds?: Bounds; marker: string; stroke: string; label_style: LabelStyle }[];
 }
 export interface LintOptions {
   preset?: 'recommended' | 'correctness' | 'none';
@@ -95,7 +97,9 @@ export interface BpmnApi {
   diff(before: XmlDocument, after: XmlDocument): Diff;
   properties(doc: XmlDocument, id: string): Property[];
   validateTemplate(template: Json): Diagnostic[];
-  createEditor(doc: XmlDocument): Editor;
+  diffXml(before: string, after: string): string[];
+  validateSimulation(doc: XmlDocument, processId: string, startId?: string): Diagnostic[];
+  createEditor(doc: XmlDocument, options?: { historyLimit?: number }): Editor;
   createSimulator(doc: XmlDocument, processId: string, startId?: string): Simulator;
 }
 export function createApi(invoke: (input: string) => string): BpmnApi;

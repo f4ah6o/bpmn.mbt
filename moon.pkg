@@ -1,9 +1,18 @@
 import {
-  "f4ah6o/bpmn/bpmn_moddle" @model,
+  "f4ah6o/bpmn/internal/graph",
+  "f4ah6o/bpmn/internal/model_ops",
   "f4ah6o/bpmn/moddle" @schema,
-  "f4ah6o/bpmn/moddle_xml" @tree,
-  "Milky2018/xml",
-  "moonbitlang/core/json",
-  "moonbitlang/core/string",
-  "moonbitlang/core/cmp",
+  "f4ah6o/bpmn/bpmn_moddle" @model,
+  "f4ah6o/bpmn/internal/di",
+  "f4ah6o/bpmn/internal/modeling",
+  "f4ah6o/bpmn/internal/layout",
+  "f4ah6o/bpmn/internal/render",
+  "f4ah6o/bpmn/internal/lint",
+  "f4ah6o/bpmn/internal/diff",
+  "f4ah6o/bpmn/internal/extensions",
+  "f4ah6o/bpmn/internal/simulation",
 }
+
+import {
+  "moonbitlang/core/json",
+} for "wbtest"
