@@ -1,0 +1,10 @@
+{
+  "id": "worker.example",
+  "name": "Worker",
+  "version": 1,
+  "appliesTo": ["bpmn:ServiceTask"],
+  "properties": [
+    { "type": "Hidden", "value": "new-worker", "binding": { "type": "zeebe:taskDefinition", "property": "type" } },
+    { "type": "String", "label": "Queue", "value": "reports", "binding": { "type": "zeebe:taskHeader", "key": "queue" } }
+  ]
+}

@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/moddle"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn array(@json.Json) -> Array[@json.Json]
+
+pub fn get(@json.Json, String) -> @json.Json
+
+pub fn name_part(String) -> String
+
+pub fn string(@json.Json) -> String
+
+// Errors
+
+// Types and methods
+pub struct Property {
+  name : String
+  uri : String
+  kind : String
+  attribute : Bool
+  reference : Bool
+  identifier : Bool
+  many : Bool
+  body : Bool
+  default_value : @json.Json?
+  override_name : String
+  override_type : String
+  serialize : String
+}
+
+pub struct Registry {
+  // private fields
+}
+pub fn Registry::is_a(Self, String, String) -> Bool
+pub fn Registry::new(Array[@json.Json]) -> Self
+pub fn Registry::properties(Self, String) -> Array[Property]
+pub fn Registry::type_by_name(Self, String) -> SchemaType?
+pub fn Registry::type_for(Self, String, String) -> String
+pub fn Registry::uri_for(Self, String) -> String?
+pub fn Registry::xsi_type(Self, String, String) -> String?
+
+pub struct SchemaType {
+  key : String
+  xsi_name : String
+  tag : String
+  uri : String
+  parents : Array[String]
+  traits : Array[String]
+  properties : Array[Property]
+}
+
+// Type aliases
+
+// Traits

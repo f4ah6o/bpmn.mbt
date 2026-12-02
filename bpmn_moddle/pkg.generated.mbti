@@ -1,0 +1,252 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/bpmn_moddle"
+
+import {
+  "f4ah6o/bpmn/moddle",
+  "f4ah6o/bpmn/moddle_xml",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub let bpmn : String
+
+pub let bpmndi : String
+
+pub let dc : String
+
+pub let di : String
+
+pub fn diagnostic(String, String, element_id? : String, severity? : String) -> Diagnostic
+
+pub fn parse(String, extensions? : Array[@json.Json]) -> (Document, Array[Diagnostic]) raise Failure
+
+pub fn remove_reference(Document, Reference) -> Unit
+
+pub fn stringify(Document) -> String raise Failure
+
+pub fn typed_value(String, String) -> @json.Json
+
+pub fn valid_id(String) -> Bool
+
+// Errors
+pub(all) suberror Failure {
+  Failure(Diagnostic)
+}
+
+// Types and methods
+#derive(@json.ToJson)
+pub(all) struct Diagnostic {
+  code : String
+  severity : String
+  message : String
+  element_id : String?
+  line : Int32?
+  column : Int32?
+}
+
+pub struct Document {
+  tree : @moddle_xml.Tree
+  registry : @moddle.Registry
+  extensions : Array[@json.Json]
+  mut entries : Array[Entry]
+  mut ids : Map[String, Int32]
+  mut diagnostics : Array[Diagnostic]
+}
+pub fn Document::attribute(Self, Entry, String) -> @json.Json?
+pub fn Document::attribute_uri(Self, Entry, @moddle.Property) -> String
+pub fn Document::bioc_colored_edge(Self, String) -> Entry?
+pub fn Document::bioc_colored_shape(Self, String) -> Entry?
+pub fn Document::bpmn_activity(Self, String) -> Entry?
+pub fn Document::bpmn_ad_hoc_sub_process(Self, String) -> Entry?
+pub fn Document::bpmn_artifact(Self, String) -> Entry?
+pub fn Document::bpmn_assignment(Self, String) -> Entry?
+pub fn Document::bpmn_association(Self, String) -> Entry?
+pub fn Document::bpmn_auditing(Self, String) -> Entry?
+pub fn Document::bpmn_base_element(Self, String) -> Entry?
+pub fn Document::bpmn_boundary_event(Self, String) -> Entry?
+pub fn Document::bpmn_business_rule_task(Self, String) -> Entry?
+pub fn Document::bpmn_call_activity(Self, String) -> Entry?
+pub fn Document::bpmn_call_choreography(Self, String) -> Entry?
+pub fn Document::bpmn_call_conversation(Self, String) -> Entry?
+pub fn Document::bpmn_callable_element(Self, String) -> Entry?
+pub fn Document::bpmn_cancel_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_catch_event(Self, String) -> Entry?
+pub fn Document::bpmn_category(Self, String) -> Entry?
+pub fn Document::bpmn_category_value(Self, String) -> Entry?
+pub fn Document::bpmn_choreography(Self, String) -> Entry?
+pub fn Document::bpmn_choreography_activity(Self, String) -> Entry?
+pub fn Document::bpmn_choreography_task(Self, String) -> Entry?
+pub fn Document::bpmn_collaboration(Self, String) -> Entry?
+pub fn Document::bpmn_compensate_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_complex_behavior_definition(Self, String) -> Entry?
+pub fn Document::bpmn_complex_gateway(Self, String) -> Entry?
+pub fn Document::bpmn_conditional_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_conversation(Self, String) -> Entry?
+pub fn Document::bpmn_conversation_association(Self, String) -> Entry?
+pub fn Document::bpmn_conversation_link(Self, String) -> Entry?
+pub fn Document::bpmn_conversation_node(Self, String) -> Entry?
+pub fn Document::bpmn_correlation_key(Self, String) -> Entry?
+pub fn Document::bpmn_correlation_property(Self, String) -> Entry?
+pub fn Document::bpmn_correlation_property_binding(Self, String) -> Entry?
+pub fn Document::bpmn_correlation_property_retrieval_expression(Self, String) -> Entry?
+pub fn Document::bpmn_correlation_subscription(Self, String) -> Entry?
+pub fn Document::bpmn_data_association(Self, String) -> Entry?
+pub fn Document::bpmn_data_input(Self, String) -> Entry?
+pub fn Document::bpmn_data_input_association(Self, String) -> Entry?
+pub fn Document::bpmn_data_object(Self, String) -> Entry?
+pub fn Document::bpmn_data_object_reference(Self, String) -> Entry?
+pub fn Document::bpmn_data_output(Self, String) -> Entry?
+pub fn Document::bpmn_data_output_association(Self, String) -> Entry?
+pub fn Document::bpmn_data_state(Self, String) -> Entry?
+pub fn Document::bpmn_data_store(Self, String) -> Entry?
+pub fn Document::bpmn_data_store_reference(Self, String) -> Entry?
+pub fn Document::bpmn_definitions(Self, String) -> Entry?
+pub fn Document::bpmn_documentation(Self, String) -> Entry?
+pub fn Document::bpmn_end_event(Self, String) -> Entry?
+pub fn Document::bpmn_end_point(Self, String) -> Entry?
+pub fn Document::bpmn_error(Self, String) -> Entry?
+pub fn Document::bpmn_error_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_escalation(Self, String) -> Entry?
+pub fn Document::bpmn_escalation_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_event(Self, String) -> Entry?
+pub fn Document::bpmn_event_based_gateway(Self, String) -> Entry?
+pub fn Document::bpmn_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_exclusive_gateway(Self, String) -> Entry?
+pub fn Document::bpmn_expression(Self, String) -> Entry?
+pub fn Document::bpmn_extension(Self, String) -> Entry?
+pub fn Document::bpmn_extension_attribute_definition(Self, String) -> Entry?
+pub fn Document::bpmn_extension_definition(Self, String) -> Entry?
+pub fn Document::bpmn_extension_elements(Self, String) -> Entry?
+pub fn Document::bpmn_flow_element(Self, String) -> Entry?
+pub fn Document::bpmn_flow_elements_container(Self, String) -> Entry?
+pub fn Document::bpmn_flow_node(Self, String) -> Entry?
+pub fn Document::bpmn_formal_expression(Self, String) -> Entry?
+pub fn Document::bpmn_gateway(Self, String) -> Entry?
+pub fn Document::bpmn_global_business_rule_task(Self, String) -> Entry?
+pub fn Document::bpmn_global_choreography_task(Self, String) -> Entry?
+pub fn Document::bpmn_global_conversation(Self, String) -> Entry?
+pub fn Document::bpmn_global_manual_task(Self, String) -> Entry?
+pub fn Document::bpmn_global_script_task(Self, String) -> Entry?
+pub fn Document::bpmn_global_task(Self, String) -> Entry?
+pub fn Document::bpmn_global_user_task(Self, String) -> Entry?
+pub fn Document::bpmn_group(Self, String) -> Entry?
+pub fn Document::bpmn_human_performer(Self, String) -> Entry?
+pub fn Document::bpmn_implicit_throw_event(Self, String) -> Entry?
+pub fn Document::bpmn_import(Self, String) -> Entry?
+pub fn Document::bpmn_inclusive_gateway(Self, String) -> Entry?
+pub fn Document::bpmn_input_output_binding(Self, String) -> Entry?
+pub fn Document::bpmn_input_output_specification(Self, String) -> Entry?
+pub fn Document::bpmn_input_set(Self, String) -> Entry?
+pub fn Document::bpmn_interaction_node(Self, String) -> Entry?
+pub fn Document::bpmn_interface(Self, String) -> Entry?
+pub fn Document::bpmn_intermediate_catch_event(Self, String) -> Entry?
+pub fn Document::bpmn_intermediate_throw_event(Self, String) -> Entry?
+pub fn Document::bpmn_item_aware_element(Self, String) -> Entry?
+pub fn Document::bpmn_item_definition(Self, String) -> Entry?
+pub fn Document::bpmn_lane(Self, String) -> Entry?
+pub fn Document::bpmn_lane_set(Self, String) -> Entry?
+pub fn Document::bpmn_link_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_loop_characteristics(Self, String) -> Entry?
+pub fn Document::bpmn_manual_task(Self, String) -> Entry?
+pub fn Document::bpmn_message(Self, String) -> Entry?
+pub fn Document::bpmn_message_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_message_flow(Self, String) -> Entry?
+pub fn Document::bpmn_message_flow_association(Self, String) -> Entry?
+pub fn Document::bpmn_monitoring(Self, String) -> Entry?
+pub fn Document::bpmn_multi_instance_loop_characteristics(Self, String) -> Entry?
+pub fn Document::bpmn_operation(Self, String) -> Entry?
+pub fn Document::bpmn_output_set(Self, String) -> Entry?
+pub fn Document::bpmn_parallel_gateway(Self, String) -> Entry?
+pub fn Document::bpmn_participant(Self, String) -> Entry?
+pub fn Document::bpmn_participant_association(Self, String) -> Entry?
+pub fn Document::bpmn_participant_multiplicity(Self, String) -> Entry?
+pub fn Document::bpmn_partner_entity(Self, String) -> Entry?
+pub fn Document::bpmn_partner_role(Self, String) -> Entry?
+pub fn Document::bpmn_performer(Self, String) -> Entry?
+pub fn Document::bpmn_potential_owner(Self, String) -> Entry?
+pub fn Document::bpmn_process(Self, String) -> Entry?
+pub fn Document::bpmn_property(Self, String) -> Entry?
+pub fn Document::bpmn_receive_task(Self, String) -> Entry?
+pub fn Document::bpmn_relationship(Self, String) -> Entry?
+pub fn Document::bpmn_rendering(Self, String) -> Entry?
+pub fn Document::bpmn_resource(Self, String) -> Entry?
+pub fn Document::bpmn_resource_assignment_expression(Self, String) -> Entry?
+pub fn Document::bpmn_resource_parameter(Self, String) -> Entry?
+pub fn Document::bpmn_resource_parameter_binding(Self, String) -> Entry?
+pub fn Document::bpmn_resource_role(Self, String) -> Entry?
+pub fn Document::bpmn_root_element(Self, String) -> Entry?
+pub fn Document::bpmn_script_task(Self, String) -> Entry?
+pub fn Document::bpmn_send_task(Self, String) -> Entry?
+pub fn Document::bpmn_sequence_flow(Self, String) -> Entry?
+pub fn Document::bpmn_service_task(Self, String) -> Entry?
+pub fn Document::bpmn_signal(Self, String) -> Entry?
+pub fn Document::bpmn_signal_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_standard_loop_characteristics(Self, String) -> Entry?
+pub fn Document::bpmn_start_event(Self, String) -> Entry?
+pub fn Document::bpmn_sub_choreography(Self, String) -> Entry?
+pub fn Document::bpmn_sub_conversation(Self, String) -> Entry?
+pub fn Document::bpmn_sub_process(Self, String) -> Entry?
+pub fn Document::bpmn_task(Self, String) -> Entry?
+pub fn Document::bpmn_terminate_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_text_annotation(Self, String) -> Entry?
+pub fn Document::bpmn_throw_event(Self, String) -> Entry?
+pub fn Document::bpmn_timer_event_definition(Self, String) -> Entry?
+pub fn Document::bpmn_transaction(Self, String) -> Entry?
+pub fn Document::bpmn_user_task(Self, String) -> Entry?
+pub fn Document::bpmndi_bpmndiagram(Self, String) -> Entry?
+pub fn Document::bpmndi_bpmnedge(Self, String) -> Entry?
+pub fn Document::bpmndi_bpmnlabel(Self, String) -> Entry?
+pub fn Document::bpmndi_bpmnlabel_style(Self, String) -> Entry?
+pub fn Document::bpmndi_bpmnplane(Self, String) -> Entry?
+pub fn Document::bpmndi_bpmnshape(Self, String) -> Entry?
+pub fn Document::children(Self, Entry) -> Array[Entry]
+pub fn Document::copy(Self) -> Self raise Failure
+pub fn Document::dc_boolean(Self, String) -> Entry?
+pub fn Document::dc_bounds(Self, String) -> Entry?
+pub fn Document::dc_font(Self, String) -> Entry?
+pub fn Document::dc_integer(Self, String) -> Entry?
+pub fn Document::dc_point(Self, String) -> Entry?
+pub fn Document::dc_real(Self, String) -> Entry?
+pub fn Document::dc_string(Self, String) -> Entry?
+pub fn Document::di_diagram(Self, String) -> Entry?
+pub fn Document::di_diagram_element(Self, String) -> Entry?
+pub fn Document::di_edge(Self, String) -> Entry?
+pub fn Document::di_extension(Self, String) -> Entry?
+pub fn Document::di_label(Self, String) -> Entry?
+pub fn Document::di_labeled_edge(Self, String) -> Entry?
+pub fn Document::di_labeled_shape(Self, String) -> Entry?
+pub fn Document::di_node(Self, String) -> Entry?
+pub fn Document::di_plane(Self, String) -> Entry?
+pub fn Document::di_shape(Self, String) -> Entry?
+pub fn Document::di_style(Self, String) -> Entry?
+pub fn Document::is_a(Self, Entry, String) -> Bool
+pub fn Document::lookup(Self, String) -> Entry?
+pub fn Document::parent(Self, Entry) -> Entry?
+pub fn Document::references(Self) -> Array[Reference]
+pub fn Document::reindex(Self) -> Unit
+pub fn Document::rename_id(Self, String, String) -> Unit raise Failure
+pub fn Document::resolve(Self, Entry, String) -> Entry?
+pub fn Document::snapshot(Self) -> @json.Json
+
+pub struct Entry {
+  node : @moddle_xml.Element
+  kind : String
+  property : String
+  parent : Int32?
+  index : Int32
+  scope : Map[String, String]
+  // private fields
+}
+pub fn Entry::id(Self) -> String?
+pub fn Entry::located(Self, String, String, severity? : String) -> Diagnostic
+
+pub struct Reference {
+  owner : Entry
+  property : String
+  text : String
+  target : Entry?
+}
+
+// Type aliases
+
+// Traits

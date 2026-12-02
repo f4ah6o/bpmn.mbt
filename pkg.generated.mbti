@@ -1,0 +1,186 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn diagram_ids(@bpmn_moddle.Document) -> Array[String]
+
+pub fn diff(@bpmn_moddle.Document, @bpmn_moddle.Document) -> Diff
+
+pub fn draw(@bpmn_moddle.Document, diagram_id? : String) -> Drawing raise @bpmn_moddle.Failure
+
+pub fn drawing_svg(Drawing) -> String
+
+pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+
+pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
+
+pub fn parse(String, extensions? : Array[@json.Json]) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+
+pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @bpmn_moddle.Failure
+
+pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
+
+pub fn stringify(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
+
+pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.ToJson)
+pub(all) struct Bounds {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+#derive(@json.ToJson)
+pub struct Change {
+  id : String
+  diagram_id : String?
+  property : String
+  before : @json.Json
+  after : @json.Json
+}
+
+pub(all) enum Command {
+  Create(parent~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
+  Delete(String)
+  Move(id~ : String, x~ : Double, y~ : Double)
+  Resize(id~ : String, width~ : Double, height~ : Double)
+  Connect(id~ : String, source~ : String, target~ : String, type_name~ : String)
+  Reconnect(id~ : String, source~ : String, target~ : String)
+  SetName(String, String)
+  SetProperty(id~ : String, property~ : String, value~ : String)
+  RenameId(String, String)
+  ApplyTemplate(id~ : String, template~ : @json.Json, previous~ : @json.Json?)
+}
+
+#derive(@json.ToJson)
+pub struct Diff {
+  added : Array[String]
+  removed : Array[String]
+  semantic : Array[Change]
+  geometry : Array[Change]
+}
+
+#derive(@json.ToJson)
+pub struct Drawing {
+  diagram_id : String?
+  shapes : Array[Shape]
+  edges : Array[Edge]
+  viewport : Bounds
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+}
+
+#derive(@json.ToJson)
+pub struct Edge {
+  id : String
+  kind : String
+  label : String
+  points : Array[Point]
+  label_bounds : Bounds?
+  marker : String
+}
+
+pub struct Editor {
+  // private fields
+}
+pub fn Editor::apply(Self, Command, diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::can_redo(Self) -> Bool
+pub fn Editor::can_undo(Self) -> Bool
+pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
+pub fn Editor::new(@bpmn_moddle.Document) -> Self raise @bpmn_moddle.Failure
+pub fn Editor::redo(Self) -> Bool
+pub fn Editor::undo(Self) -> Bool
+
+pub(all) struct LayoutOptions {
+  root_id : String?
+  regenerate : Bool
+}
+
+pub(all) struct LintConfig {
+  preset : String
+  rules : Map[String, String]
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct Point {
+  x : Double
+  y : Double
+}
+
+#derive(@json.ToJson)
+pub struct PropertyField {
+  key : String
+  value : String
+  kind : String
+}
+
+#derive(@json.ToJson)
+pub struct Shape {
+  id : String
+  kind : String
+  label : String
+  bounds : Bounds
+  label_bounds : Bounds?
+  expanded : Bool
+  horizontal : Bool
+  marked : Bool
+  symbol : String
+  fill : String
+  stroke : String
+}
+
+#derive(@json.ToJson)
+pub struct SimulationState {
+  tokens : Array[Token]
+  transitions : Array[Transition]
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+}
+
+pub struct Simulator {
+  doc : @bpmn_moddle.Document
+  start : String
+  tokens : Array[Token]
+  transitions : Array[Transition]
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+  mut next : Int32
+  // private fields
+}
+pub fn Simulator::new(@bpmn_moddle.Document, String, start_id? : String) -> Self raise @bpmn_moddle.Failure
+pub fn Simulator::reset(Self) -> SimulationState
+pub fn Simulator::state(Self) -> SimulationState
+pub fn Simulator::step(Self, serial? : Int32, choice? : String, trigger? : Bool) -> SimulationState raise @bpmn_moddle.Failure
+
+#derive(@json.ToJson)
+pub struct Token {
+  serial : Int32
+  at : String
+  arrived_by : String?
+  frame : Int32
+}
+
+#derive(@json.ToJson)
+pub struct Transition {
+  token : Int32
+  from : String?
+  to : String?
+  via : String?
+  action : String
+}
+
+// Type aliases
+pub using @bpmn_moddle {type Diagnostic}
+
+pub using @bpmn_moddle {type Document}
+
+pub using @bpmn_moddle {type Failure}
+
+// Traits

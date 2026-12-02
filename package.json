@@ -1,0 +1,62 @@
+{
+  "name": "bpmn-mbt",
+  "version": "0.1.0",
+  "description": "BPMN 2.0 toolkit and local modeler",
+  "scripts": {
+    "test": "npm run build && npm run test:core && npm run test:compat && npm run test:browser",
+    "build:bindings": "bash scripts/build-bindings.sh",
+    "build:site": "vite build site --config site/vite.config.mjs",
+    "dev": "vite site --config site/vite.config.mjs",
+    "typecheck": "tsc -p site",
+    "test:browser": "playwright test",
+    "generate": "node scripts/schema.mjs",
+    "build:cli": "moon build cmd --target native --release && mkdir -p dist/bin && cp _build/native/release/build/cmd/cmd.exe dist/bin/bpmn",
+    "build": "npm run build:bindings && npm run build:cli && npm run typecheck && npm run build:site",
+    "test:core": "moon test --target native && moon test --target js && moon test --target wasm-gc",
+    "test:compat": "node --test --test-reporter=spec compat/differential.test.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "package:local": "npm run build && moon package && npm pack --pack-destination dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/f4ah6o/bpmn.mbt.git"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@camunda/zeebe-element-templates-json-schema": "0.47.0",
+    "@mizchi/vlmkit": "0.28.0",
+    "@playwright/test": "1.65.2",
+    "ajv": "8.20.0",
+    "bpmn-auto-layout": "1.3.0",
+    "bpmn-js": "18.33.1",
+    "bpmn-js-differ": "4.0.0",
+    "bpmn-js-token-simulation": "1.1.0",
+    "bpmn-moddle": "10.3.1",
+    "bpmnlint": "12.2.0",
+    "camunda-bpmn-moddle": "8.0.2",
+    "preact": "11.2.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "zeebe-bpmn-moddle": "2.0.1"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/bindings/js.d.mts",
+      "import": "./dist/bindings/js.mjs"
+    },
+    "./wasm": {
+      "types": "./dist/bindings/wasm.d.mts",
+      "import": "./dist/bindings/wasm.mjs"
+    },
+    "./core.wasm": "./dist/bindings/core.wasm"
+  },
+  "files": [
+    "dist/bindings",
+    "upstream/licenses",
+    "upstream/README.md"
+  ]
+}

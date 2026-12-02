@@ -1,0 +1,33 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:lint">
+  <message id="Global1" name=""/>
+  <message id="Global2" name=""/>
+  <process id="Rules" isExecutable="true">
+    <startEvent id="S1"><outgoing>F1</outgoing><outgoing>F2</outgoing><outgoing>F3</outgoing></startEvent>
+    <startEvent id="S2"/>
+    <task id="Task"><incoming>F1</incoming><incoming>F2</incoming><outgoing>F4</outgoing></task>
+    <complexGateway id="Complex"><incoming>F3</incoming><incoming>F4</incoming><outgoing>F5</outgoing><outgoing>F6</outgoing></complexGateway>
+    <inclusiveGateway id="Inclusive"><incoming>F5</incoming><outgoing>F7</outgoing></inclusiveGateway>
+    <eventBasedGateway id="EventGateway"><incoming>F6</incoming><outgoing>F8</outgoing></eventBasedGateway>
+    <intermediateCatchEvent id="Conditional"><incoming>F8</incoming><conditionalEventDefinition/><timerEventDefinition/></intermediateCatchEvent>
+    <intermediateThrowEvent id="Link"><linkEventDefinition name="unmatched"/></intermediateThrowEvent>
+    <intermediateThrowEvent id="Unnamed"><linkEventDefinition/></intermediateThrowEvent>
+    <subProcess id="Sub" triggeredByEvent="true"><startEvent id="EventStart"/></subProcess>
+    <subProcess id="Sub2">
+      <multiInstanceLoopCharacteristics/>
+      <startEvent id="Typed"><timerEventDefinition/><outgoing>F9</outgoing></startEvent>
+      <endEvent id="Terminate"><incoming>F9</incoming><terminateEventDefinition/></endEvent>
+      <sequenceFlow id="F9" sourceRef="Typed" targetRef="Terminate"/>
+    </subProcess>
+    <adHocSubProcess id="AdHoc"><startEvent id="DisallowedStart"/><endEvent id="DisallowedEnd"/></adHocSubProcess>
+    <endEvent id="End"><incoming>F7</incoming></endEvent>
+    <sequenceFlow id="F1" sourceRef="S1" targetRef="Task" name="Unnecessary"/>
+    <sequenceFlow id="F2" sourceRef="S1" targetRef="Task"/>
+    <sequenceFlow id="F3" sourceRef="S1" targetRef="Complex"/>
+    <sequenceFlow id="F4" sourceRef="Task" targetRef="Complex"/>
+    <sequenceFlow id="F5" sourceRef="Complex" targetRef="Inclusive"/>
+    <sequenceFlow id="F6" sourceRef="Complex" targetRef="EventGateway"/>
+    <sequenceFlow id="F7" sourceRef="Inclusive" targetRef="End"/>
+    <sequenceFlow id="F8" sourceRef="EventGateway" targetRef="Conditional"><conditionExpression>x</conditionExpression></sequenceFlow>
+  </process>
+  <process id="Empty"/>
+</definitions>

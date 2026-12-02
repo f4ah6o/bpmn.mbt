@@ -1,0 +1,249 @@
+///|
+let workflow : String =
+  #|<b:definitions xmlns:b="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:custom="urn:custom" id="D" targetNamespace="urn:demo">
+  #|<b:process id="P" isExecutable="true">
+  #|<b:startEvent id="S" name="Start"><b:outgoing>F1</b:outgoing></b:startEvent>
+  #|<b:serviceTask id="T" name="Review" custom:unknown="keep"><b:extensionElements><custom:data>before<inner xmlns="urn:inner"><![CDATA[<preserved>]]></inner>after</custom:data></b:extensionElements><b:incoming>F1</b:incoming><b:outgoing>F2</b:outgoing></b:serviceTask>
+  #|<b:endEvent id="E" name="End"><b:incoming>F2</b:incoming></b:endEvent>
+  #|<b:sequenceFlow id="F1" sourceRef="S" targetRef="T"/>
+  #|<b:sequenceFlow id="F2" sourceRef="T" targetRef="E"/>
+  #|</b:process>
+  #|</b:definitions>
+
+///|
+test "schema reads inheritance, defaults, xsi:type and vendor descriptors" {
+  let xml = workflow.replace(
+    old="<b:sequenceFlow id=\"F1\" sourceRef=\"S\" targetRef=\"T\"/>",
+    new="<b:sequenceFlow id=\"F1\" sourceRef=\"S\" targetRef=\"T\"><b:conditionExpression xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\" i:type=\"b:tFormalExpression\">x</b:conditionExpression></b:sequenceFlow>",
+  )
+  let (doc, diagnostics) = parse(xml)
+  assert_true(diagnostics.is_empty())
+  assert_true(doc.bpmn_activity("T") is Some(_))
+  assert_true(doc.bpmn_task("T") is Some(_))
+  assert_true(doc.bpmn_end_event("T") is None)
+  let task = doc.lookup("T").unwrap()
+  assert_eq(
+    doc.attribute(task, "isForCompensation"),
+    Some(Json::boolean(false)),
+  )
+  assert_true(
+    doc.entries.any(fn(e) {
+      e.kind == "bpmn:FormalExpression" && e.property == "conditionExpression"
+    }),
+  )
+}
+
+///|
+test "known references follow atomic ID edits while mixed XML survives" {
+  let (doc, _) = parse(workflow)
+  let (laid_out, _) = layout(doc)
+  let before = stringify(laid_out)
+  let collision = Ok(laid_out.rename_id("T", "E")) catch { e => Err(e) }
+  assert_true(collision is Err(_))
+  assert_eq(stringify(laid_out), before)
+  laid_out.rename_id("T", "T2")
+  let xml = stringify(laid_out)
+  assert_true(xml.contains("targetRef=\"T2\""))
+  assert_true(xml.contains("sourceRef=\"T2\""))
+  assert_true(xml.contains("bpmnElement=\"T2\""))
+  assert_true(
+    xml.contains(
+      "before<inner xmlns=\"urn:inner\"><![CDATA[<preserved>]]></inner>after",
+    ),
+  )
+  assert_true(xml.contains("custom:unknown=\"keep\""))
+  assert_true(parse(xml).1.is_empty())
+}
+
+///|
+test "a per-document descriptor adds typed extensions and references" {
+  let schema = @json.parse(
+    (
+      #|{"name":"Custom","uri":"urn:custom","prefix":"custom","xml":{"tagAlias":"lowerCase"},"types":[{"name":"Tracking","superClass":["Element"],"properties":[{"name":"target","type":"bpmn:BaseElement","isAttr":true,"isReference":true}]}]}
+    ),
+  )
+  let xml = workflow.replace(
+    old="<custom:data>",
+    new="<custom:tracking target=\"T\"/><custom:data>",
+  )
+  let (doc, issues) = parse(xml, extensions=[schema])
+  assert_true(issues.is_empty())
+  assert_true(
+    doc
+    .references()
+    .any(fn(r) {
+      r.owner.kind == "custom:Tracking" &&
+      r.target.bind(fn(e) { e.id() }) == Some("T")
+    }),
+  )
+  doc.rename_id("T", "Renamed")
+  assert_true(stringify(doc).contains("target=\"Renamed\""))
+  assert_true(
+    !parse(xml).0.references().any(fn(r) { r.owner.kind == "custom:Tracking" }),
+  )
+}
+
+///|
+test "malformed XML and DTD report locations" {
+  for
+    xml in [
+      "<!DOCTYPE definitions><definitions/>", "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">\n  <broken></definitions>",
+    ] {
+    let result = Ok(parse(xml)) catch { e => Err(e) }
+    guard result is Err(@model.Failure::Failure(issue)) else {
+      raise fail("invalid-test", "Expected an XML error")
+    }
+    assert_eq(issue.code, "invalid-xml")
+    assert_true(issue.line is Some(_))
+    assert_true(issue.column is Some(_))
+  }
+}
+
+///|
+test "layout is deterministic, retains authored DI and renders symbols" {
+  let (doc, _) = parse(workflow)
+  let (first, issues) = layout(doc)
+  let (second, _) = layout(doc)
+  assert_true(issues.is_empty())
+  assert_eq(stringify(first), stringify(second))
+  assert_true(diagram_ids(doc).is_empty())
+  assert_eq(stringify(first), stringify(layout(first).0))
+  let drawing = draw(first)
+  assert_eq(drawing.shapes.length(), 3)
+  assert_eq(drawing.edges.length(), 2)
+  assert_true(drawing.edges.all(fn(e) { e.points.length() >= 2 }))
+  assert_true(drawing_svg(drawing).contains("data-element=\"T\""))
+  assert_true(render_svg(first).contains("<ellipse"))
+  assert_true(lint(first).is_empty())
+}
+
+///|
+test "editor transactions restore exact XML and delete dependent edges" {
+  let (doc, _) = parse(workflow)
+  let original = layout(doc).0
+  let editor = Editor::new(original)
+  let before = stringify(original)
+  let invalid = Ok(
+    editor.apply(
+      Connect(id="Illegal", source="E", target="S", type_name="SequenceFlow"),
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(invalid is Err(_))
+  assert_true(!editor.can_undo())
+  assert_eq(stringify(editor.document()), before)
+  let first = draw(original).shapes[1]
+  ignore(
+    editor.apply(Move(id="T", x=first.bounds.x + 10.0, y=first.bounds.y + 36.0)),
+  )
+  let moved = stringify(editor.document())
+  assert_eq(diff(original, editor.document()).semantic.length(), 0)
+  assert_true(diff(original, editor.document()).geometry.length() > 0)
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), before)
+  assert_true(editor.redo())
+  assert_eq(stringify(editor.document()), moved)
+  assert_true(editor.undo())
+  ignore(editor.apply(Delete("T")))
+  assert_true(!editor.can_redo())
+  for id in ["T", "F1", "F2", "T_di", "F1_di", "F2_di"] {
+    assert_true(editor.document().lookup(id) is None)
+  }
+  assert_true(editor.document().diagnostics.is_empty())
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), before)
+}
+
+///|
+test "template edits are reversible and preserve unknown XML content" {
+  let (doc, _) = parse(workflow)
+  let template = @json.parse(
+    (
+      #|{"id":"test","name":"Test","version":1,"appliesTo":["bpmn:ServiceTask"],"properties":[{"type":"Hidden","value":"work","binding":{"type":"zeebe:taskDefinition","name":"type"}}]}
+    ),
+  )
+  let editor = Editor::new(doc)
+  let before = stringify(doc)
+  assert_true(validate_template(template).is_empty())
+  ignore(editor.apply(ApplyTemplate(id="T", template~, previous=None)))
+  let xml = stringify(editor.document())
+  assert_true(xml.contains("zeebe:taskDefinition"))
+  assert_true(xml.contains("custom:unknown=\"keep\""))
+  assert_true(xml.contains("<![CDATA[<preserved>]]>"))
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), before)
+}
+
+///|
+test "simulation traces tokens independently from model edits" {
+  let (doc, _) = parse(workflow)
+  let before = stringify(doc)
+  let simulator = Simulator::new(doc, "P")
+  assert_eq(simulator.step().tokens[0].at, "T")
+  assert_eq(simulator.step().tokens[0].at, "E")
+  assert_true(simulator.step().tokens.is_empty())
+  assert_eq(simulator.reset().tokens[0].at, "S")
+  assert_eq(stringify(doc), before)
+}
+
+///|
+test "regenerating one root keeps other authored diagrams" {
+  let xml = workflow.replace(
+    old="</b:definitions>",
+    new="<b:process id=\"P2\"><b:task id=\"Other\"/></b:process></b:definitions>",
+  )
+  let authored = layout(parse(xml).0).0
+  let editor = Editor::new(authored)
+  let shape = draw(authored, diagram_id="P2_diagram").shapes[0]
+  ignore(
+    editor.apply(
+      Move(id="Other", x=shape.bounds.x + 60.0, y=shape.bounds.y + 40.0),
+      diagram_id="P2_diagram",
+    ),
+  )
+  let before = editor.document()
+  assert_eq(stringify(layout(before).0), stringify(before))
+  let changed = layout(before, options={ root_id: Some("P"), regenerate: true, }).0
+  assert_true(
+    draw(changed, diagram_id="P2_diagram").shapes[0].bounds ==
+    draw(before, diagram_id="P2_diagram").shapes[0].bounds,
+  )
+  assert_eq(diff(before, changed).semantic.length(), 0)
+}
+
+///|
+test "known QName references compare as BPMN IDs" {
+  let first = parse(workflow).0
+  let alternative = workflow
+    .replace(
+      old="targetNamespace=\"urn:demo\"",
+      new="xmlns:q=\"urn:demo\" targetNamespace=\"urn:demo\"",
+    )
+    .replace(old="targetRef=\"T\"", new="targetRef=\"q:T\"")
+    .replace(
+      old="<b:incoming>F1</b:incoming>",
+      new="<b:incoming xmlns:r=\"urn:demo\">r:F1</b:incoming>",
+    )
+  let second = parse(alternative).0
+  assert_true(second.diagnostics.is_empty())
+  assert_eq(diff(first, second).semantic.length(), 0)
+  second.rename_id("F1", "Incoming")
+  assert_true(stringify(second).contains("r:Incoming"))
+}
+
+///|
+test "editor snapshots stay independent of user documents and returned copies" {
+  let original = parse(workflow).0
+  let before = stringify(original)
+  let editor = Editor::new(original)
+  original.rename_id("T", "ChangedOutside")
+  assert_eq(stringify(editor.document()), before)
+  let exposed = editor.document()
+  ignore(editor.apply(SetName("T", "Edited")))
+  exposed.rename_id("T", "ChangedSnapshot")
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), before)
+  assert_true(editor.redo())
+  assert_true(editor.document().lookup("T") is Some(_))
+}

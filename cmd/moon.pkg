@@ -1,0 +1,16 @@
+import {
+  "f4ah6o/bpmn",
+  "f4ah6o/bpmn/bpmn_moddle" @model,
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "stderr.c" ],
+)

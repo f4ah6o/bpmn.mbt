@@ -1,0 +1,9 @@
+/_build/
+/target/
+/.mooncakes/
+/node_modules/
+/dist/
+/site/dist/
+/playwright-report/
+/test-results/
+/.vlmkit/

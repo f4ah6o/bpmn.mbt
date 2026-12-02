@@ -1,0 +1,2 @@
+<!DOCTYPE definitions [<!ENTITY description "DTD content">]>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" name="&description;"/>

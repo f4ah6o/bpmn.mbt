@@ -1,0 +1,61 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/moddle_xml"
+
+import {
+  "Milky2018/xml",
+}
+
+// Values
+pub fn parse(String) -> Tree raise Failure
+
+pub fn write(Tree) -> String raise @xml.WriterError
+
+// Errors
+pub(all) suberror Failure {
+  Invalid(String, Int32, Int32)
+}
+
+// Types and methods
+pub(all) struct Attribute {
+  qualified : String
+  uri : String
+  name_part : String
+  mut value : String
+}
+
+pub(all) enum Content {
+  Child(Element)
+  Text(String)
+  CData(String)
+  Comment(String)
+  PI(String, String)
+  Declaration(String, String?)
+}
+
+pub(all) struct Element {
+  qualified : String
+  uri : String
+  name_part : String
+  attributes : Array[Attribute]
+  declarations : Map[String, String]
+  content : Array[Content]
+  line : Int32
+  column : Int32
+}
+pub fn Element::append(Self, Self) -> Unit
+pub fn Element::children(Self) -> Array[Self]
+pub fn Element::get(Self, String, uri? : String) -> String?
+pub fn Element::new(String, String, String) -> Self
+pub fn Element::set(Self, String, String, uri? : String, prefix? : String) -> Unit
+pub fn Element::set_text(Self, String) -> Unit
+pub fn Element::text(Self) -> String
+pub fn Element::unset(Self, String, uri? : String) -> Unit
+
+pub(all) struct Tree {
+  content : Array[Content]
+  root : Element
+}
+
+// Type aliases
+
+// Traits

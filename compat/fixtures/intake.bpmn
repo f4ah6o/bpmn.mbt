@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_Intake" targetNamespace="urn:bpmn-mbt:intake">
+  <bpmn:process id="Intake" name="Request intake" isExecutable="false">
+    <bpmn:startEvent id="Received" name="Request received"><bpmn:outgoing>ToReview</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="Review" name="Review request"><bpmn:incoming>ToReview</bpmn:incoming><bpmn:outgoing>ToDecision</bpmn:outgoing></bpmn:userTask>
+    <bpmn:exclusiveGateway id="Decision" name="Accept request?" default="ToRevise"><bpmn:incoming>ToDecision</bpmn:incoming><bpmn:outgoing>ToApprove</bpmn:outgoing><bpmn:outgoing>ToRevise</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Approve" name="Record approval"><bpmn:incoming>ToApprove</bpmn:incoming><bpmn:outgoing>ToClosed</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:task id="Revise" name="Request changes"><bpmn:incoming>ToRevise</bpmn:incoming><bpmn:outgoing>ToDeferred</bpmn:outgoing></bpmn:task>
+    <bpmn:endEvent id="Closed" name="Approved"><bpmn:incoming>ToClosed</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="Deferred" name="Changes requested"><bpmn:incoming>ToDeferred</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="Received" targetRef="Review"/>
+    <bpmn:sequenceFlow id="ToDecision" sourceRef="Review" targetRef="Decision"/>
+    <bpmn:sequenceFlow id="ToApprove" name="Yes" sourceRef="Decision" targetRef="Approve"><bpmn:conditionExpression>approved</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ToRevise" name="No" sourceRef="Decision" targetRef="Revise"/>
+    <bpmn:sequenceFlow id="ToClosed" sourceRef="Approve" targetRef="Closed"/>
+    <bpmn:sequenceFlow id="ToDeferred" sourceRef="Revise" targetRef="Deferred"/>
+  </bpmn:process>
+</bpmn:definitions>

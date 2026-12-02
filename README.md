@@ -1,2 +1,61 @@
 # bpmn.mbt
-MoonBit porting of BPMN libraries from bpmn.io
+
+A MoonBit toolkit for reading, verifying, laying out, comparing, and editing BPMN 2.0 diagrams. The browser workbench runs the same core through the JavaScript binding and reads local files in the browser.
+
+## Run locally
+
+Use MoonBit `0.1.20261126`, Node.js 24 or newer, and a native C toolchain.
+
+```sh
+npm ci
+npm run build
+npm run dev
+```
+
+`npm run build` produces `dist/bin/bpmn`, the JavaScript and Wasm GC bindings in `dist/bindings/`, and the static workbench in `site/dist/`. Serve the static build over HTTP. Run `npm run package:local` to produce a MoonBit module archive under `_build/` and an installable npm archive under `dist/`.
+
+The workbench has a Modeler, a Viewer, and a two-file Compare view. Open a BPMN file or start with the included example. Select elements from the canvas or the element list. In the Modeler, **F2** edits the selected name, **Delete** deletes the selection, arrow keys move a selected shape, and **Ctrl/Cmd+Z** undoes an edit. The inspector exposes connection, position, size, property, and template controls. Use the lint findings to locate elements and the simulation controls to step a token or trigger a waiting catch.
+
+## Native CLI
+
+```sh
+dist/bin/bpmn normalize input.bpmn > normalized.bpmn
+dist/bin/bpmn lint input.bpmn correctness
+dist/bin/bpmn layout input.bpmn > with-di.bpmn
+dist/bin/bpmn layout with-di.bpmn --regenerate Process_1 > relaid.bpmn
+dist/bin/bpmn render with-di.bpmn > diagram.svg
+dist/bin/bpmn diff before.bpmn after.bpmn
+```
+
+Commands read named files and write results to stdout. Diagnostic records go to stderr. Exit codes are `0` for success, `1` for lint errors or a failed operation, and `2` for invalid usage. Use `inspect FILE` for the indexed model and its references.
+
+## APIs
+
+The MoonBit package `f4ah6o/bpmn` exports `parse`, `stringify`, `lint`, `layout`, `draw`, `render_svg`, and `diff`. `parse` returns a document and diagnostics or raises a located parse error. Use `Document::lookup`, generated `Document::bpmn_…` methods, `Document::attribute`, and `Document::references` to inspect it. Pass additional upstream-format descriptors through `extensions`. `Document::rename_id` updates known local references atomically.
+
+Create an `Editor` to apply typed commands and use `undo` and `redo`. The editor owns its document, and `Editor::document` returns an independent copy. Both construction and retrieval can raise a document serialization failure. `layout` returns a new document. Authored diagrams are preserved by default. Explicit regeneration takes a process or collaboration ID. `draw` uses temporary DI when a document has no diagram.
+
+```js
+import { bpmn } from './dist/bindings/js.mjs';
+
+const before = bpmn.parse(xml);
+const withDi = bpmn.layout(before);
+const editor = bpmn.createEditor(withDi);
+const after = editor.apply({ type: 'setName', id: 'Task_1', name: 'Review request' });
+const changes = bpmn.diff(before, after);
+const svg = editor.renderSvg();
+editor.dispose();
+```
+
+Load the Wasm GC binding with `loadBpmn(bytes)` from `dist/bindings/wasm.mjs` in a host that supports Wasm GC and JS string builtins. It returns the same API. Both bindings ship TypeScript declarations. Failed binding calls throw `BpmnError` with a structured diagnostic.
+
+## Behavior supported
+
+- The XML model retains ordered content, unknown attributes and subtrees, namespaces, and existing DI through edits. Known references resolve within the document. Unresolved references remain in XML and receive diagnostics.
+- Both pinned lint presets are available. Per-rule severities can be set to `error`, `warning`, or `off`. As in the upstream lint rules, incoming and outgoing checks read the corresponding explicit BPMN reference properties.
+- Automatic layout covers flow nodes, expanded subprocesses, boundary events, pools, lanes, sequence flows, message flows, annotations, and associations. It reports unsupported notation and missing endpoints. Routes use orthogonal segments. Dense diagrams may require manual rerouting.
+- The editor supports the common activities, gateways, events, annotations, pools, and lanes exposed by the palette. Undo and redo restore the exact serialized document. Geometry edits apply to the selected diagram, while semantic edits apply to the document.
+- Camunda 7 and Zeebe descriptors load together. The properties panel covers common BPMN fields, Camunda attributes, and Zeebe job settings. Template application supports fixed/default values for common Camunda 8 bindings. Replacing an imported template requires its previous definition to identify the fields it owns. Generated fields, conditional template fields, and unsupported bindings receive diagnostics.
+- Simulation steps ordinary tasks, start and end events, explicit exclusive choices, parallel splits and joins, expanded subprocesses, and manual catches. It records transitions using a snapshot of the model. Unsupported BPMN execution behavior receives diagnostics.
+
+See [verification and coverage](compat/README.md) for phase checks and upstream comparison boundaries. See [upstream provenance](upstream/README.md) for version and license records.
