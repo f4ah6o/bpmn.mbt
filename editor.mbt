@@ -237,6 +237,21 @@ pub fn Editor::arrange_selection(
 }
 
 ///|
+/// Move an addressed task and grow its expanded subprocess as one edit.
+pub fn Editor::move_task_growing_subprocess(
+  self : Editor,
+  address : DiAddress,
+  x : Double,
+  y : Double,
+) -> Array[Diagnostic] raise Failure {
+  let candidate = self.current.copy()
+  if !@modeling.move_task_growing_subprocess(candidate, address, x, y) {
+    return []
+  }
+  self.commit_edit(candidate, [])
+}
+
+///|
 /// Copy a process selection as a self-contained BPMN and DI fragment.
 pub fn Editor::copy_selection(
   self : Editor,

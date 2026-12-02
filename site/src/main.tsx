@@ -439,6 +439,11 @@ function App() {
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
   const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
+  const semanticParent = entry?.parent === undefined ? undefined : elements[entry.parent];
+  const canGrowSubprocess = Boolean(selectedDi && selectionShape && semanticParent?.id &&
+    /^bpmn:[A-Za-z]*Task$/.test(entry?.type_name ?? '') &&
+    drawing.shapes.some(shape => shape.id === semanticParent.id && shape.kind === 'subprocess' && shape.expanded));
+
   const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
   function associationSources(association?: Element) {
     if (!association || !['bpmn:DataInputAssociation', 'bpmn:DataOutputAssociation'].includes(association.type_name)) return [];
@@ -646,6 +651,19 @@ function App() {
     ids.sort((a, b) => Number(edgeIds.has(b)) - Number(edgeIds.has(a)) ||
       (order.get(b) ?? 0) - (order.get(a) ?? 0));
     if (applySelection(ids.map(id => ({ type: 'delete', id })))) select('');
+  }
+
+  function moveGrowingSubprocess(point: Point) {
+    const di = address(selectedDi);
+    if (!di) return;
+    try {
+      const next = editor.moveTaskGrowingSubprocess(di, point);
+      if (next.xml !== state.xml) stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage(next.xml === state.xml ? 'Position unchanged' : 'Task position updated');
+    } catch (error) { setError(errorText(error)); }
   }
 
   function move(id: string, point: Point, diKey = '') {
@@ -957,13 +975,18 @@ function App() {
                   <form class="stack" key={'position-' + state.xml} onSubmit={(event) => {
                     event.preventDefault();
                     const form = new FormData(event.currentTarget);
-                    move(selected, { x: Number(form.get('x')), y: Number(form.get('y')) }, selectedDi);
+                    const position = { x: Number(form.get('x')), y: Number(form.get('y')) };
+                    if (event.submitter?.getAttribute('value') === 'grow') moveGrowingSubprocess(position);
+                    else move(selected, position, selectedDi);
                   }}>
                     <div class="field-pair">
                       <label>X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x} required /></label>
                       <label>Y<input type="number" name="y" step="any" defaultValue={selectionShape.bounds.y} required /></label>
                     </div>
-                    <button>Move</button>
+                    <div class="button-group">
+                      <button>Move</button>
+                      {canGrowSubprocess && <button value="grow">Move and expand subprocess</button>}
+                    </div>
                   </form>
                   <form class="stack" key={state.xml} onSubmit={(event) => {
                     event.preventDefault();

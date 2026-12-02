@@ -364,3 +364,36 @@ test "consumer aligns and distributes addressed shapes as single edits" {
   assert_eq(arranged[1].bounds.x, 170.0)
   assert_eq(arranged[2].bounds.x, 360.0)
 }
+
+///|
+test "consumer grows one expanded subprocess and moves a task in one edit" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      #| xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+      #| targetNamespace="urn:growth"><process id="P"><subProcess id="S"><task id="A"/></subProcess></process>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      #|<d:BPMNShape id="S_di" bpmnElement="S" isExpanded="true"><dc:Bounds x="20" y="40" width="180" height="150"/></d:BPMNShape>
+      #|<d:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="60" y="90" width="80" height="50"/></d:BPMNShape>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  ignore(
+    editor.move_task_growing_subprocess(
+      { diagram_key: "D", di_key: "A_di", },
+      160.0,
+      155.0,
+    ),
+  )
+  let shapes = @bpmn.draw(editor.document()).shapes
+  let frame = shapes.iter().find_first(s => s.id == "S").unwrap().bounds
+  let task = shapes.iter().find_first(s => s.id == "A").unwrap().bounds
+  assert_eq(frame.width, 244.0)
+  assert_eq(frame.height, 189.0)
+  assert_eq(task.x, 160.0)
+  assert_eq(task.y, 155.0)
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+}

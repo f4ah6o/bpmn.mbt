@@ -407,6 +407,15 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       }
       editor_state(editor, diagnostics~)
     }
+    "moveTaskGrowingSubprocess" => {
+      let editor = require_editor(args)
+      let diagnostics = editor.move_task_growing_subprocess(
+        di_address(args),
+        number(args, "x"),
+        number(args, "y"),
+      )
+      editor_state(editor, diagnostics~)
+    }
     "arrangeSelection" => {
       let editor = require_editor(args)
       let mode : @bpmn.ArrangeMode = match string(args, "mode") {

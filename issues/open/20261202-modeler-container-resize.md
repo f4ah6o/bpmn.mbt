@@ -1,9 +1,9 @@
 # Container auto-resize の Modeler 対応
 
 Status: open
-Model: unknown
+Model: gpt-6.2-sol
 Created: 2026-12-02
-Updated: 2026-12-02
+Updated: 2026-12-03
 Branch: feat/20261202-modeler-container-resize
 
 ## 概要
@@ -32,7 +32,8 @@ Explicit resize checks current children. Edits outside the existing container ar
 
 ## 受け入れ条件
 
-- [ ] 利用者が指定した編集で親の必要領域を計算する。レーンの連鎖と既存の配置を確認し、拡張と子編集を一履歴にする。
+- [x] 明示操作で、直下のタスクを動かすときに展開サブプロセスだけを右・下へ広げる。24図面単位の余白を取り、拡張と移動を一履歴にする。
+- [ ] レーンの連鎖と既存の配置を確認し、親の連鎖拡張を扱う。ドラッグや追加時に適用する範囲は個別に定める。
 
 ## テスト計画
 
@@ -49,3 +50,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ](../../compat/functional-coverage.md)
+
+- 2026-12-03: [固定ケース](../../compat/container-resize.test.mjs)で別DI、経路保持、競合、ロールバック、Undoを確認。境界イベントがタスクか親に付くときの拡張は保留。
