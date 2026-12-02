@@ -27,7 +27,7 @@
 
 ### Fixed
 
-- Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove diagram geometry outside the selected diagram.
+- Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.
 
 - Generated diagrams use a bounded routing pass to reduce proper edge crossings while preserving docking and containment.
 

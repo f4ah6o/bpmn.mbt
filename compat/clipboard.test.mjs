@@ -136,4 +136,29 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     }
   });
 
+  test('cut checks paste geometry before deleting a selection or changing history · ' + backend, () => {
+    const source = authored();
+    const cases = [
+      [source.replace('<di:waypoint x="200" y="38"/>',
+        '<di:waypoint x="NaN" y="38"/><di:waypoint x="200" y="38"/>'), /waypoints must be finite/],
+      [source.replace('x="3" y="4" width="14"', 'x="3" y="INF" width="14"'), /bounds require finite/],
+    ];
+    for (const [xml, message] of cases) {
+      const editor = api.createEditor({ xml });
+      try {
+        const previous = editor.copySelection(['B'], 'D1');
+        const beforeEdit = editor.state();
+        editor.apply({ type: 'setName', id: 'B', name: 'Renamed' });
+        const beforeCut = editor.undo();
+        assert.equal(beforeCut.xml, beforeEdit.xml);
+        assert.equal(beforeCut.canRedo, true);
+        assert.throws(() => editor.cutSelection(['A', 'B'], 'D1'),
+          e => e.diagnostic?.code === 'invalid-clipboard' && message.test(e.message));
+        assert.deepEqual(editor.state(), beforeCut);
+        const pasted = editor.pasteSelection(previous, 'D1', 0, 0);
+        assert(pasted.model.elements.some(element => element.id === 'B_copy'));
+      } finally { editor.dispose(); }
+    }
+  });
+
 }

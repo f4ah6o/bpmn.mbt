@@ -120,6 +120,10 @@ pub fn capture_clipboard(
   }
   let references = doc.references()
   if cut {
+    // Validate zero-offset paste before removing any source entries.
+    for entry in geometry {
+      ignore(clipboard_di_positions(entry, 0.0, 0.0))
+    }
     // Cutting deletes model entries globally. Reject if that would also erase
     // geometry not captured by this single-diagram clipboard fragment.
     let removed = Map([])
@@ -181,12 +185,12 @@ pub fn capture_clipboard(
 }
 
 ///|
-/// Shift an authored DI rectangle without applying the interactive resize minimum.
-fn translate_clipboard_bounds(
+/// Compute the destination of an authored rectangle without imposing a resize minimum.
+fn clipboard_bounds_position(
   bounds : @tree.Element,
   dx : Double,
   dy : Double,
-) -> Unit raise Failure {
+) -> Point raise Failure {
   guard @di.number(bounds, "x") is Some(x) &&
     @di.number(bounds, "y") is Some(y) &&
     @di.number(bounds, "width") is Some(width) &&
@@ -198,22 +202,23 @@ fn translate_clipboard_bounds(
     finite(x + dx + width) &&
     finite(y + dy + height) else {
     raise clipboard_error(
-      "Pasted bounds must have finite coordinates and nonnegative dimensions",
+      "Clipboard bounds require finite coordinates and nonnegative dimensions",
     )
   }
-  bounds.set("x", (x + dx).to_string())
-  bounds.set("y", (y + dy).to_string())
+  { x: x + dx, y: y + dy, }
 }
 
 ///|
-fn translate_clipboard_di(
+/// Shared validation for non-destructive cut preflight and paste translation.
+fn clipboard_di_positions(
   entry : @model.Entry,
   dx : Double,
   dy : Double,
-) -> Unit raise Failure {
+) -> Array[(@tree.Element, Point)] raise Failure {
+  let positions = []
   if entry.kind == "bpmndi:BPMNShape" {
     if bounds_node(entry) is Some(bounds) {
-      translate_clipboard_bounds(bounds, dx, dy)
+      positions.push((bounds, clipboard_bounds_position(bounds, dx, dy)))
     }
   } else if entry.kind == "bpmndi:BPMNEdge" {
     for node in entry.node.children() {
@@ -221,17 +226,17 @@ fn translate_clipboard_di(
         guard waypoint(node) is Some(point) &&
           finite(point.x + dx) &&
           finite(point.y + dy) else {
-          raise clipboard_error("Pasted waypoints must be finite")
+          raise clipboard_error("Clipboard waypoints must be finite")
         }
-        node.set("x", (point.x + dx).to_string())
-        node.set("y", (point.y + dy).to_string())
+        positions.push((node, { x: point.x + dx, y: point.y + dy, }))
       }
     }
   }
   if own_child(entry.node, @model.bpmndi, "BPMNLabel") is Some(label) &&
     own_child(label, @model.dc, "Bounds") is Some(bounds) {
-    translate_clipboard_bounds(bounds, dx, dy)
+    positions.push((bounds, clipboard_bounds_position(bounds, dx, dy)))
   }
+  positions
 }
 
 ///|
@@ -298,7 +303,11 @@ pub fn insert_clipboard(
   let (clip_owner, clip_plane) = process_plane(normalized, clip_diagram.key)
   let geometry = normalized.children(clip_plane)
   for entry in geometry {
-    translate_clipboard_di(entry, dx, dy)
+    for position in clipboard_di_positions(entry, dx, dy) {
+      let (node, point) = position
+      node.set("x", point.x.to_string())
+      node.set("y", point.y.to_string())
+    }
   }
   for entry in normalized.children(clip_owner) {
     insert_semantic_node(doc, process, clipboard_scoped(entry), "flowElement")
