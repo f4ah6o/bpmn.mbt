@@ -219,10 +219,11 @@ fn covers_endpoint(box : Bounds, shape : Bounds) -> Bool {
 fn reduce_crossings(
   edges : Array[GeneratedEdge],
   obstacles : Array[Bounds],
+  pools : Array[Bounds],
 ) -> Unit {
   // Large diagrams use the linear initial router. A single bounded pass on
   // smaller planes gives deterministic choices in their document order.
-  if edges.length() > 128 || obstacles.length() > 192 {
+  if edges.length() > 128 || obstacles.length() + pools.length() > 192 {
     return
   }
   for index, edge in edges {
@@ -233,6 +234,11 @@ fn reduce_crossings(
     let barriers = obstacles.filter(box => {
       !(covers_endpoint(box, edge.source) && covers_endpoint(box, edge.target))
     })
+    barriers.append(
+      pools.filter(box => {
+        !covers_endpoint(box, edge.source) && !covers_endpoint(box, edge.target)
+      }),
+    )
     let mut best = edge.points
     let mut best_count = count
     let mut best_length = route_length(best)

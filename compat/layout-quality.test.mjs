@@ -38,3 +38,21 @@ test('bounded rerouting removes crossings while retaining coverage and docking',
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('generated annotation routes avoid an unrelated participant', () => {
+  const xml = readFileSync(new URL('./fixtures/collaboration.bpmn', import.meta.url), 'utf8');
+  const doc = bpmn.layout({ xml });
+  const drawing = bpmn.draw(doc);
+  const edge = drawing.edges.find((edge) => edge.id === 'NoteLink');
+  const pool = drawing.shapes.find((shape) => shape.id === 'Partner').bounds;
+  for (let i = 1; i < edge.points.length; i++) {
+    const [a, b] = edge.points.slice(i - 1, i + 1);
+    const through = a.x === b.x
+      ? pool.x < a.x && a.x < pool.x + pool.width &&
+        Math.max(a.y, b.y) > pool.y && Math.min(a.y, b.y) < pool.y + pool.height
+      : pool.y < a.y && a.y < pool.y + pool.height &&
+        Math.max(a.x, b.x) > pool.x && Math.min(a.x, b.x) < pool.x + pool.width;
+    assert.equal(through, false);
+  }
+  assert.equal(layoutMetrics(doc, drawing).crossings, 0);
+});

@@ -369,6 +369,7 @@ fn layout_root(
   let bounds : Map[String, Bounds] = Map([])
   let obstacles = []
   let pool_bounds : Map[String, Bounds] = Map([])
+  let pool_boxes = []
   for p in placements {
     if bounds.contains(p.id) {
       continue
@@ -385,6 +386,7 @@ fn layout_root(
       shape.set("isHorizontal", "true")
     }
     if doc.lookup(p.id) is Some(participant) && kind(participant, "Participant") {
+      pool_boxes.push(p.bounds)
       let process = node_ref(doc, participant, "processRef")
       if process != "" && !pool_bounds.contains(process) {
         pool_bounds[process] = p.bounds
@@ -456,7 +458,7 @@ fn layout_root(
       )
     }
   }
-  reduce_crossings(routes, obstacles)
+  reduce_crossings(routes, obstacles, pool_boxes)
   for edge in routes {
     @di.replace_waypoints(edge.node, edge.points)
     plane.append(edge.node)
