@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, @di.Point?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bool) -> String raise @bpmn_moddle.Failure
 

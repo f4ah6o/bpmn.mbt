@@ -30,6 +30,13 @@ pub(all) enum Command {
     x~ : Double,
     y~ : Double,
   )
+  AppendAuto(
+    source~ : String,
+    id~ : String,
+    flow_id~ : String,
+    type_name~ : String,
+    name~ : String,
+  )
   ReplaceTask(id~ : String, type_name~ : String)
   UpdateWaypoints(address~ : DiAddress, points~ : Array[Point])
   Delete(String)
@@ -273,6 +280,7 @@ fn edit_candidate(
     | Reconnect(..)
     | ReconnectDataSource(..)
     | Append(..)
+    | AppendAuto(..)
     | UpdateWaypoints(..) => true
     _ => false
   }
@@ -318,8 +326,18 @@ fn edit_candidate(
         flow_id,
         type_name,
         name,
-        x,
-        y,
+        Some({ x, y, }),
+      )
+    AppendAuto(source~, id~, flow_id~, type_name~, name~) =>
+      @modeling.append_task(
+        candidate,
+        plane(candidate),
+        required(candidate, source),
+        id,
+        flow_id,
+        type_name,
+        name,
+        None,
       )
     ReplaceTask(id~, type_name~) =>
       @extensions.replace_task(candidate, required(candidate, id), type_name)

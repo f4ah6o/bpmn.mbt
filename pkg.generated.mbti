@@ -85,6 +85,7 @@ pub struct Change {
 pub(all) enum Command {
   Create(parent~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
   Append(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String, x~ : Double, y~ : Double)
+  AppendAuto(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String)
   ReplaceTask(id~ : String, type_name~ : String)
   UpdateWaypoints(address~ : @di.DiAddress, points~ : Array[Point])
   Delete(String)

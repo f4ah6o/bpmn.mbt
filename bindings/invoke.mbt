@@ -128,6 +128,14 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         x=number(args, "x"),
         y=number(args, "y"),
       )
+    "appendAuto" =>
+      AppendAuto(
+        id~,
+        source=string(args, "source"),
+        flow_id=string(args, "flowId"),
+        type_name=optional(args, "elementType").unwrap_or("Task"),
+        name=string(args, "name"),
+      )
     "replaceTask" => ReplaceTask(id~, type_name=string(args, "elementType"))
     "updateWaypoints" =>
       UpdateWaypoints(

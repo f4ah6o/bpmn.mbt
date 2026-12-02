@@ -309,3 +309,30 @@ test "consumer can cut and paste an XML selection with DI" {
   assert_true(editor.undo())
   assert_eq(@bpmn.stringify(editor.document()), before)
 }
+
+///|
+test "consumer auto-places a task in the native editor and undoes its flow" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/></process></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  let append : @bpmn.Command = @bpmn.AppendAuto(
+    source="A",
+    id="B",
+    flow_id="F",
+    type_name="Task",
+    name="Automatic successor",
+  )
+  ignore(editor.apply(append))
+  let drawing = @bpmn.draw(editor.document())
+  let origin = drawing.shapes.iter().find_first(s => s.id == "A").unwrap().bounds
+  let next = drawing.shapes.iter().find_first(s => s.id == "B").unwrap().bounds
+  assert_true(next.x > origin.x + origin.width)
+  assert_eq(drawing.edges[0].source_id, Some("A"))
+  assert_eq(drawing.edges[0].target_id, Some("B"))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.undo())
+}
