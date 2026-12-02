@@ -267,6 +267,30 @@ test "consumer selects inclusive branches and fires a boundary timer" {
 }
 
 ///|
+test "consumer applies atomic batches in one history step" {
+  let source =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/><task id="B"/></process></definitions>
+  let (doc, _) = @bpmn.parse(source)
+  let editor = @bpmn.Editor::new(doc)
+  let before = @bpmn.stringify(editor.document())
+  ignore(editor.apply_batch([SetName("A", "First"), Delete("B")]))
+  let after = @bpmn.stringify(editor.document())
+  assert_true(before != after)
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), before)
+  assert_false(editor.can_undo())
+  let failed = Ok(
+    editor.apply_batch([SetName("A", "Discard"), Delete("missing")]),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(failed is Err(_))
+  assert_eq(@bpmn.stringify(editor.document()), before)
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), after)
+}
+
+///|
 test "consumer auto-places a task in the native editor and undoes its flow" {
   let (doc, _) = @bpmn.parse(
     (

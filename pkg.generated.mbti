@@ -159,6 +159,8 @@ pub struct Editor {
   // private fields
 }
 pub fn Editor::apply(Self, Command, diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::apply_batch(Self, Array[Command], diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::apply_batch_on_diagram(Self, Array[Command], String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::apply_on_diagram(Self, Command, String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool

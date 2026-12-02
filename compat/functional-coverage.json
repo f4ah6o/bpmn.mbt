@@ -20,6 +20,10 @@
     {
       "id": "simulation-inventory",
       "title": "Simulation preflight and event definitions"
+    },
+    {
+      "id": "modeler-workflows",
+      "title": "Modeler selection and editing workflows"
     }
   ],
   "capabilities": [
@@ -623,7 +627,7 @@
       "id": "bulk-modeling",
       "section": "modeling",
       "name": "Bulk alignment, distribution and clipboard workflows",
-      "status": "unverified",
+      "status": "unsupported",
       "upstream": {
         "behavior": "diagram-js supplies group alignment, distribution and copy/paste facilities.",
         "references": [
@@ -639,8 +643,11 @@
           "../internal/modeling/modeling.mbt"
         ]
       },
-      "evidence": "The audit ran the single-element command oracle. Equivalent group interaction and interchange scenarios were not exercised.",
-      "issues": []
+      "evidence": "The detailed Modeler audit below records the upstream group-operation paths and the corresponding local gaps.",
+      "issues": [
+        "../issues/open/20261202-modeler-align-distribute.md",
+        "../issues/open/20261202-modeler-clipboard.md"
+      ]
     },
     {
       "id": "lint-presets",
@@ -1623,6 +1630,307 @@
       },
       "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs).",
       "issues": []
+    },
+    {
+      "id": "modeler-multi-selection",
+      "section": "modeler-workflows",
+      "name": "Multi-selection and lasso",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "Selection accepts multiple elements and additive selection. Lasso includes shapes and connections enclosed by the box.",
+        "references": [
+          {
+            "label": "Selection.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/selection/Selection.js"
+          },
+          {
+            "label": "LassoTool.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/lasso-tool/LassoTool.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "The workbench maintains one semantic ID and one optional DI key. Selecting another shape replaces the selection.",
+        "paths": [
+          "../site/src/main.tsx"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Select two task shapes with a modifier and draw a rectangle over both in the intake diagram.",
+      "issues": [
+        "../issues/open/20261202-modeler-multi-selection.md"
+      ]
+    },
+    {
+      "id": "modeler-bulk-edit",
+      "section": "modeler-workflows",
+      "name": "Atomic bulk move and delete",
+      "status": "partially implemented",
+      "upstream": {
+        "behavior": "Bulk move and delete execute compound modeling commands with unified history and rule checks.",
+        "references": [
+          {
+            "label": "Modeling.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/modeling/Modeling.js"
+          },
+          {
+            "label": "BpmnRules.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/rules/BpmnRules.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "MoonBit, JS and Wasm GC commit an ordered batch of existing moves, deletes, or other commands as one history entry. The workbench selection still issues single-target edits.",
+        "paths": [
+          "../editor.mbt",
+          "../site/src/main.tsx"
+        ]
+      },
+      "evidence": "[Cross-backend batches and late rollback](batch-edit.test.mjs) and [MoonBit consumer](public_api/consumer_test.mbt).",
+      "issues": [
+        "../issues/open/20261202-modeler-bulk-edit.md"
+      ]
+    },
+    {
+      "id": "modeler-clipboard",
+      "section": "modeler-workflows",
+      "name": "Copy, cut and paste",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "Copy serializes a selection tree, and paste reconstructs it in the destination. BPMN behaviors copy semantic properties and apply BPMN placement rules.",
+        "references": [
+          {
+            "label": "CopyPaste.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/copy-paste/CopyPaste.js"
+          },
+          {
+            "label": "BpmnCopyPaste.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/copy-paste/BpmnCopyPaste.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "The command API and workbench have no BPMN clipboard operation.",
+        "paths": [
+          "../editor.mbt",
+          "../site/src/main.tsx"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Select a task pair and their sequence flow. Copy and paste into a process, then cut them and check undo.",
+      "issues": [
+        "../issues/open/20261202-modeler-clipboard.md"
+      ]
+    },
+    {
+      "id": "modeler-align-distribute",
+      "section": "modeler-workflows",
+      "name": "Alignment and distribution",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "Alignment and distribution position selected shapes using layout coordinates and model commands.",
+        "references": [
+          {
+            "label": "AlignElements.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/align-elements/AlignElements.js"
+          },
+          {
+            "label": "DistributeElements.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/distribute-elements/DistributeElements.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "Absolute move exists for a single target. There is no selection-wide alignment or gap distribution.",
+        "paths": [
+          "../editor.mbt",
+          "../internal/modeling/modeling.mbt"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Align three tasks by their left edges and distribute them with equal gaps.",
+      "issues": [
+        "../issues/open/20261202-modeler-align-distribute.md"
+      ]
+    },
+    {
+      "id": "modeler-reparent",
+      "section": "modeler-workflows",
+      "name": "Reparenting across lanes and containers",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "A move can supply a new target. BPMN rules validate the target and modeling behaviors update child ownership and connections.",
+        "references": [
+          {
+            "label": "Modeling.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/modeling/Modeling.js"
+          },
+          {
+            "label": "BpmnRules.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/rules/BpmnRules.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "Move validates containment against the current container. Append can inherit the source lane, but existing shapes cannot change containment.",
+        "paths": [
+          "../editor.mbt",
+          "../internal/modeling/modeling.mbt"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Move a task across lane boundaries or into an expanded subprocess and inspect serialized ownership and references.",
+      "issues": [
+        "../issues/open/20261202-modeler-reparent.md"
+      ]
+    },
+    {
+      "id": "modeler-container-resize",
+      "section": "modeler-workflows",
+      "name": "Container auto-resize",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "BPMN auto-resize expands a parent to fit added or moved child shapes.",
+        "references": [
+          {
+            "label": "BpmnAutoResize.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/auto-resize/BpmnAutoResize.js"
+          },
+          {
+            "label": "BpmnAutoResizeProvider.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/auto-resize/BpmnAutoResizeProvider.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "Explicit resize checks current children. Edits outside the existing container are rejected.",
+        "paths": [
+          "../internal/modeling/modeling.mbt"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Move a task near the right boundary of an expanded container and keep its minimum margins.",
+      "issues": [
+        "../issues/open/20261202-modeler-container-resize.md"
+      ]
+    },
+    {
+      "id": "modeler-space-tool",
+      "section": "modeler-workflows",
+      "name": "Space Tool",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "Space Tool determines moving and resizing shapes from a cut line, and adjusts them in one action.",
+        "references": [
+          {
+            "label": "SpaceTool.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/space-tool/SpaceTool.js"
+          },
+          {
+            "label": "BpmnSpaceTool.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/space-tool/BpmnSpaceTool.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "There is no cut-line action for moving and resizing a region as a unit.",
+        "paths": [
+          "../editor.mbt",
+          "../site/src/main.tsx"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Create horizontal space across an expanded lane with a task on each side and a spanning connection.",
+      "issues": [
+        "../issues/open/20261202-modeler-space-tool.md"
+      ]
+    },
+    {
+      "id": "modeler-auto-place",
+      "section": "modeler-workflows",
+      "name": "Auto-placement",
+      "status": "partially implemented",
+      "upstream": {
+        "behavior": "AutoPlace chooses a candidate position and appends the new element through modeling.",
+        "references": [
+          {
+            "label": "AutoPlace.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/auto-place/AutoPlace.js"
+          },
+          {
+            "label": "BpmnAutoPlace.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/auto-place/BpmnAutoPlace.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "The workbench suggests a fixed position relative to the source and Append takes explicit coordinates. It cannot search for a free position that respects nearby shapes and lanes.",
+        "paths": [
+          "../editor.mbt",
+          "../internal/layout/layout.mbt"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Append two successors to a task without supplying positions and check collision avoidance and lane bounds.",
+      "issues": [
+        "../issues/open/20261202-modeler-auto-place.md"
+      ]
+    },
+    {
+      "id": "modeler-snapping",
+      "section": "modeler-workflows",
+      "name": "Snapping and grid",
+      "status": "unsupported",
+      "upstream": {
+        "behavior": "Diagram-js snaps drag coordinates to guides and grid spacing. BPMN behavior adjusts grid snapping for modeling actions.",
+        "references": [
+          {
+            "label": "Snapping.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/snapping/Snapping.js"
+          },
+          {
+            "label": "GridSnapping.js",
+            "url": "https://github.com/bpmn-io/diagram-js/blob/a6c16f8629f1c21a6d4e446fd52251ee080b2848/lib/features/grid-snapping/GridSnapping.js"
+          },
+          {
+            "label": "BpmnGridSnapping.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/grid-snapping/BpmnGridSnapping.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "Keyboard nudging uses explicit steps. Dragging has no grid toggle or geometry guides.",
+        "paths": [
+          "../site/src/main.tsx"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Drag a task near another task edge and near a grid point with snapping enabled and disabled.",
+      "issues": [
+        "../issues/open/20261202-modeler-snapping.md"
+      ]
+    },
+    {
+      "id": "modeler-context-replace",
+      "section": "modeler-workflows",
+      "name": "Context Pad and Replace Menu",
+      "status": "partially implemented",
+      "upstream": {
+        "behavior": "Context Pad offers contextual actions. Replace Menu provides BPMN-specific groups and checks rules before replacement.",
+        "references": [
+          {
+            "label": "ContextPadProvider.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/context-pad/ContextPadProvider.js"
+          },
+          {
+            "label": "ReplaceMenuProvider.js",
+            "url": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/features/popup-menu/ReplaceMenuProvider.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "The inspector offers append, delete and supported concrete task replacements. There is no canvas Context Pad or general event and gateway replacement menu.",
+        "paths": [
+          "../site/src/main.tsx",
+          "../editor.mbt"
+        ]
+      },
+      "evidence": "Pinned module and local entry point inspection. Reproduction: Inspect task, gateway and event actions with mouse and keyboard, then replace a supported kind and undo.",
+      "issues": [
+        "../issues/open/20261202-modeler-context-replace.md"
+      ]
     }
   ],
   "conclusion": "The three implementation PRs and their checks are [Viewer wrapping and local snapshots](https://github.com/f4ah6o/bpmn.mbt/pull/3), [DI identity](https://github.com/f4ah6o/bpmn.mbt/pull/4) and [data association routing](https://github.com/f4ah6o/bpmn.mbt/pull/5)."
