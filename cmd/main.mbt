@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn normalize FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
+    "Usage: bpmn normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -32,6 +32,8 @@ fn read(path : String) -> @bpmn.Document raise {
 ///|
 fn run(args : Array[String]) -> Int32 raise {
   match args {
+    ["normalize", "--interoperable", path] =>
+      println(@bpmn.stringify_interoperable(read(path)))
     ["normalize", path] => println(@bpmn.stringify(read(path)))
     ["inspect", path] => println(read(path).snapshot().stringify())
     ["lint", path, .. tail] if tail.length() <= 1 => {

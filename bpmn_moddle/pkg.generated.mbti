@@ -24,6 +24,8 @@ pub fn remove_reference(Document, Reference) -> Unit
 
 pub fn stringify(Document) -> String raise Failure
 
+pub fn stringify_interoperable(Document) -> String raise Failure
+
 pub fn typed_value(String, String) -> @json.Json
 
 pub fn valid_id(String) -> Bool

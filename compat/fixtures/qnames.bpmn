@@ -1,0 +1,14 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:tns="urn:qnames" targetNamespace="urn:qnames"
+  xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC">
+  <process id="P">
+    <laneSet id="Lanes"><lane id="Lane"><flowNodeRef>tns:A</flowNodeRef><flowNodeRef>tns:B</flowNodeRef></lane></laneSet>
+    <task id="A"><outgoing>tns:F</outgoing></task>
+    <task id="B"><incoming>tns:F</incoming></task>
+    <sequenceFlow id="F" sourceRef="tns:A" targetRef="tns:B"/>
+  </process>
+  <d:BPMNDiagram id="D"><d:BPMNPlane id="Plane" bpmnElement="tns:P">
+    <d:BPMNShape id="Shape" bpmnElement="tns:A"><dc:Bounds x="0" y="0" width="100" height="80"/></d:BPMNShape>
+  </d:BPMNPlane></d:BPMNDiagram>
+</definitions>

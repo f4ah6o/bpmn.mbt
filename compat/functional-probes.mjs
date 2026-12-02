@@ -24,26 +24,6 @@ function commands() {
   }
 }
 
-async function qnames() {
-  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
-    xmlns:tns="urn:test" targetNamespace="urn:test">
-    <process id="P"><task id="A"/><task id="B"/><sequenceFlow id="F" sourceRef="tns:A" targetRef="B"/></process>
-    </definitions>`;
-  const source = (doc) => doc.model.references.find((r) => r.property === 'sourceRef');
-  const local = bpmn.parse(xml);
-  assert.equal(local.model.elements[source(local).target].id, 'A');
-  const moddle = new BpmnModdle();
-  const reserialized = bpmn.stringify(local);
-  assert.match(reserialized, /sourceRef="tns:A"/);
-  const parsed = await moddle.fromXML(reserialized);
-  assert(parsed.warnings.some((w) => w.message.includes('unresolved reference <tns:A>')));
-  assert.equal(parsed.elementsById.F.sourceRef, undefined);
-  const converted = await moddle.toXML(parsed.rootElement);
-  assert.equal(source(bpmn.parse(converted.xml)), undefined);
-  const unqualified = await moddle.fromXML(reserialized.replace('sourceRef="tns:A"', 'sourceRef="A"'));
-  assert.equal(unqualified.elementsById.F.sourceRef.id, 'A');
-}
-
 function properties() {
   const editor = bpmn.createEditor({ xml: fixture('intake.bpmn') });
   try {
@@ -155,7 +135,7 @@ async function reviewRouting() {
   }
 }
 
-const probes = { commands, qnames, properties, templates, simulation, reviewLabels, reviewRouting };
+const probes = { commands, properties, templates, simulation, reviewLabels, reviewRouting };
 const { positionals } = parseArgs({ allowPositionals: true });
 for (const name of positionals.length ? positionals : Object.keys(probes)) {
   assert(Object.hasOwn(probes, name), 'Unknown probe: ' + name);

@@ -168,6 +168,8 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       result(doc, doc.diagnostics)
     }
     "stringify" => json(@bpmn.stringify(document(args)))
+    "stringifyInteroperable" =>
+      json(@bpmn.stringify_interoperable(document(args)))
     "lint" => {
       let overrides = match @schema.get(args, "rules") {
         Object(fields) => fields

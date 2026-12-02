@@ -31,6 +31,8 @@ pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @
 
 pub fn stringify(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
 
+pub fn stringify_interoperable(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
+
 pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]

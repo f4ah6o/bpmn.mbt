@@ -97,6 +97,7 @@ export interface Simulator {
 export interface BpmnApi {
   parse(xml: string, extensions?: Json[]): Document;
   stringify(doc: XmlDocument): string;
+  stringifyInteroperable(doc: XmlDocument): string;
   lint(doc: XmlDocument, options?: LintOptions): Diagnostic[];
   layout(doc: XmlDocument, options?: LayoutOptions): Document;
   renderSvg(doc: XmlDocument, diagramId?: string): string;
