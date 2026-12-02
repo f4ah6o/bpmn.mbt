@@ -4,8 +4,9 @@ import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
   ArrangeMode,
   Bounds, Command, Diagnostic, DetailedDiff, DiAddress, Document, Drawing, EditorState,
-  Element, Json, Point, SimulationState, Simulator,
+  Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
+import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 
@@ -39,6 +40,9 @@ const value = (element: Element | undefined, name: string, uri = '') =>
 const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
 const displayName = (element?: Element) => value(element, 'name') || element?.id || typeName(element);
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+// Boundary events dock to their host, and containers can carry children.
+const snappable = (shape: Shape) =>
+  !['boundary', 'pool', 'lane', 'group'].includes(shape.kind) && !shape.expanded;
 
 function fileName(name: string) {
   return name.replace(/\.bpmn$|\.xml$/i, '');
@@ -58,7 +62,11 @@ function readFile(file: File): Promise<string> {
 }
 
 type SelectionItem = { id: string; key: string };
-type DiagramPointer = { id: string; diKey?: string; point: Point; original: Point; targets: SVGGElement[]; x: number; y: number; moved: boolean };
+type DiagramPointer = {
+  id: string; diKey?: string; pointerId: number; point: Point; original: Bounds;
+  targets: SVGGElement[]; guides?: GuideIndex; grid: boolean; moved: boolean;
+  preview?: SnapResult; overlay?: SVGGElement;
+};
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
@@ -75,6 +83,8 @@ function Diagram({
   const pan = useRef<PanPointer | null>(null);
   const lasso = useRef<{ start: Point; rect: SVGRectElement } | null>(null);
   const [areaMode, setAreaMode] = useState(false);
+  const [gridSnap, setGridSnap] = useState(false);
+  const [shapeSnap, setShapeSnap] = useState(false);
   const [view, setView] = useState(drawing.viewport);
   const viewport = drawing.viewport;
   const fitted = useRef(viewport);
@@ -113,6 +123,49 @@ function Diagram({
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   }
 
+  function renderGuides(moving: DiagramPointer, snapped: SnapResult) {
+    const svg = stage.current?.querySelector('svg');
+    if (!svg) return;
+    if (snapped.guideX === undefined && snapped.guideY === undefined) {
+      moving.overlay?.remove();
+      moving.overlay = undefined;
+      return;
+    }
+    if (!moving.overlay) {
+      moving.overlay = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      moving.overlay.setAttribute('class', 'drag-snap-guides');
+      moving.overlay.setAttribute('aria-hidden', 'true');
+      svg.append(moving.overlay);
+    }
+    function line(x1: number, y1: number, x2: number, y2: number) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      for (const [name, value] of Object.entries({ x1, y1, x2, y2 })) node.setAttribute(name, String(value));
+      return node;
+    }
+    const { x, y, width, height } = view;
+    moving.overlay.replaceChildren(
+      ...(snapped.guideX === undefined ? [] : [line(snapped.guideX, y, snapped.guideX, y + height)]),
+      ...(snapped.guideY === undefined ? [] : [line(x, snapped.guideY, x + width, snapped.guideY)]),
+    );
+  }
+
+  function dragPosition(moving: DiagramPointer, point: Point): SnapResult {
+    const raw = { x: point.x - moving.point.x, y: point.y - moving.point.y };
+    if (Math.hypot(raw.x, raw.y) <= 3) return { delta: { x: 0, y: 0 } };
+    const matrix = stage.current?.querySelector('svg')?.getScreenCTM();
+    const scale = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
+    return snapDrag(moving.original, raw, { grid: moving.grid, guides: moving.guides, tolerance: 6 / (scale || 1) });
+  }
+
+  function clearDrag(pointerId: number) {
+    const moving = drag.current;
+    if (!moving || moving.pointerId !== pointerId) return;
+    drag.current = null;
+    moving.overlay?.remove();
+    for (const target of moving.targets) target.removeAttribute('transform');
+    return moving;
+  }
+
   function selectionBounds(start: Point, end: Point) {
     return {
       x: Math.min(start.x, end.x), y: Math.min(start.y, end.y),
@@ -128,7 +181,11 @@ function Diagram({
         <output aria-label="Zoom level">{Math.round(viewport.width / view.width * 100)}%</output>
         <button onClick={() => zoom(0.8)} aria-label="Zoom in">+</button>
         <button onClick={() => setView(viewport)}>Fit</button>
-        {editable && <button aria-pressed={areaMode} onClick={() => setAreaMode(!areaMode)}>Select area</button>}
+        {editable && <>
+          <button aria-pressed={areaMode} onClick={() => setAreaMode(!areaMode)}>Select area</button>
+          <button aria-pressed={gridSnap} onClick={() => setGridSnap(!gridSnap)}>Snap to grid</button>
+          <button aria-pressed={shapeSnap} onClick={() => setShapeSnap(!shapeSnap)}>Snap to shapes</button>
+        </>}
       </div>
     </div>
     <div class="stage" ref={stage} data-testid="diagram" tabIndex={0} role="region" aria-label="Diagram viewport"
@@ -141,7 +198,7 @@ function Diagram({
         setView({ ...view, x: view.x + delta[0] * shift, y: view.y + delta[1] * shift });
       }}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || !event.isPrimary) return;
         const group = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         const id = group?.dataset.element ?? '';
         const diKey = group?.dataset.diKey;
@@ -165,7 +222,17 @@ function Diagram({
           const targets = staysSelected
             ? Array.from(stage.current?.querySelectorAll<SVGGElement>('.selected[data-element]:not([data-kind="edge"])') ?? [])
             : [group];
-          drag.current = { id, diKey, targets, point, original: shape.bounds, x: 0, y: 0, moved: false };
+          const targetKeys = new Set(targets.map(target => target.dataset.diKey));
+          const canSnap = (gridSnap || shapeSnap) && snappable(shape) && !drawing.shapes.some((other, index) =>
+            targetKeys.has(shapeKeys[index]) && !snappable(other),
+          );
+          const guides = shapeSnap && canSnap ? guideIndex(drawing.shapes.flatMap((other, index) =>
+            !targetKeys.has(shapeKeys[index]) && snappable(other) ? [other.bounds] : [],
+          )) : undefined;
+          drag.current = {
+            id, diKey, targets, point, pointerId: event.pointerId, original: shape.bounds,
+            moved: false, grid: gridSnap && canSnap, guides,
+          };
         } else if (!id || event.altKey) {
           const point = coordinates(event);
           pan.current = { x: point.x, y: point.y, view, moved: false };
@@ -173,18 +240,21 @@ function Diagram({
         }
       }}
       onPointerMove={(event) => {
+        if (!event.isPrimary) return;
         const point = coordinates(event);
         if (lasso.current) {
           const { start, rect } = lasso.current;
           for (const [name, value] of Object.entries(selectionBounds(start, point))) rect.setAttribute(name, String(value));
         } else if (drag.current) {
           const moving = drag.current;
-          moving.x = point.x - moving.point.x;
-          moving.y = point.y - moving.point.y;
-          moving.moved ||= Math.hypot(moving.x, moving.y) > 3;
+          if (moving.pointerId !== event.pointerId) return;
+          moving.moved ||= Math.hypot(point.x - moving.point.x, point.y - moving.point.y) > 3;
           if (moving.moved) {
             if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
-            for (const target of moving.targets) target.setAttribute('transform', `translate(${moving.x} ${moving.y})`);
+            const snapped = dragPosition(moving, point);
+            moving.preview = snapped;
+            for (const target of moving.targets) target.setAttribute('transform', `translate(${snapped.delta.x} ${snapped.delta.y})`);
+            renderGuides(moving, snapped);
           }
         } else if (pan.current) {
           const moving = pan.current;
@@ -194,6 +264,7 @@ function Diagram({
         }
       }}
       onPointerUp={(event) => {
+        if (!event.isPrimary) return;
         if (lasso.current) {
           const { start, rect } = lasso.current;
           lasso.current = null;
@@ -209,24 +280,29 @@ function Diagram({
           onSelectArea([...shapes, ...edges]);
           return;
         }
-        const moving = drag.current;
-        drag.current = null;
+        const moving = clearDrag(event.pointerId);
         if (moving) {
-          for (const target of moving.targets) target.removeAttribute('transform');
-          if (moving.moved) onMove(moving.id, {
-            x: Math.round(moving.original.x + moving.x),
-            y: Math.round(moving.original.y + moving.y),
-          }, moving.diKey);
+          const { preview, original } = moving;
+          if (!preview || (!preview.delta.x && !preview.delta.y)) return;
+          const x = original.x + preview.delta.x;
+          const y = original.y + preview.delta.y;
+          // Free drags keep their existing integer commit; guides may land at fractions.
+          const next = {
+            x: moving.grid || preview.guideX !== undefined ? x : Math.round(x),
+            y: moving.grid || preview.guideY !== undefined ? y : Math.round(y),
+          };
+          if (next.x !== original.x || next.y !== original.y) onMove(moving.id, next, moving.diKey);
         } else if (pan.current && !pan.current.moved) onSelect('');
         pan.current = null;
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(event) => {
+        if (!event.isPrimary) return;
         lasso.current?.rect.remove();
         lasso.current = null;
-        for (const target of drag.current?.targets ?? []) target.removeAttribute('transform');
-        drag.current = null;
+        clearDrag(event.pointerId);
         pan.current = null;
       }}
+      onLostPointerCapture={(event) => clearDrag(event.pointerId)}
       onDblClick={(event) => {
         const item = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         if (editable && item?.dataset.element) onEdit(item.dataset.element, item.dataset.diKey);

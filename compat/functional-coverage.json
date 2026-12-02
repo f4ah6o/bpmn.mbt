@@ -1876,7 +1876,7 @@
       "id": "modeler-snapping",
       "section": "modeler-workflows",
       "name": "Snapping and grid",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "Diagram-js snaps drag coordinates to guides and grid spacing. BPMN behavior adjusts grid snapping for modeling actions.",
         "references": [
@@ -1895,14 +1895,15 @@
         ]
       },
       "local": {
-        "behavior": "Keyboard nudging uses explicit steps. Dragging has no grid toggle or geometry guides.",
+        "behavior": "Opt-in drag snapping to a 20-unit grid and nearby shape edges or centers on the active diagram. A selection moves by one offset and one undo. Keyboard and numeric positions are unchanged. Boundary event and container movement, resize, and creation do not snap.",
         "paths": [
-          "../site/src/main.tsx"
+          "../site/src/main.tsx",
+          "../site/src/drag-snapping.ts"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Drag a task near another task edge and near a grid point with snapping enabled and disabled.",
+      "evidence": "[Exact geometry and precedence](drag-snapping.test.mjs), [Workbench drag, zoom, lane bounds, undo, and inspector regression](drag-snapping.spec.mjs).",
       "issues": [
-        "../issues/open/20261202-modeler-snapping.md"
+        "../issues/done/20261202-modeler-snapping.md"
       ]
     },
     {
