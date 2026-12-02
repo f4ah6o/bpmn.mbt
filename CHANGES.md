@@ -4,6 +4,8 @@
 
 ### Added
 
+- Move a task and expand its subprocess to the right or bottom in one undoable Modeler edit. Plain moves and lane sizes are unchanged.
+
 - Opt into grid and edge/center guides when dragging shapes in the Modeler. Snapping preserves group offsets and does not change numeric positioning.
 
 - Align selected Modeler shapes to the left or top and distribute them with equal horizontal or vertical gaps. Each arrangement is one undoable edit.

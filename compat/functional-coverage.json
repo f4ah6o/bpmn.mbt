@@ -1787,7 +1787,7 @@
       "id": "modeler-container-resize",
       "section": "modeler-workflows",
       "name": "Container auto-resize",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "BPMN auto-resize expands a parent to fit added or moved child shapes.",
         "references": [
@@ -1802,12 +1802,12 @@
         ]
       },
       "local": {
-        "behavior": "Explicit resize checks current children. Edits outside the existing container are rejected.",
+        "behavior": "Explicitly move a task and grow its addressed expanded subprocess right/down with a 24-unit margin in one undoable edit. Existing lane and overlap checks prevent invalid growth. Drag, creation, recursive growth, and lane chains are out of scope.",
         "paths": [
-          "../internal/modeling/modeling.mbt"
+          "../internal/modeling/container_resize.mbt"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Move a task near the right boundary of an expanded container and keep its minimum margins.",
+      "evidence": "[JS/Wasm GC growth, routing and rollback](container-resize.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt), and [Workbench operation](container-resize.spec.mjs).",
       "issues": [
         "../issues/open/20261202-modeler-container-resize.md"
       ]

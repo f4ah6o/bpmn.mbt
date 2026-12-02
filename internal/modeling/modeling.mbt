@@ -1409,6 +1409,7 @@ fn move_shape(
   width : Double?,
   height : Double?,
   addressed~ : Bool,
+  preserve_static_children~ : Bool = false,
 ) -> Unit raise Failure {
   let id = self_id(entry)
   guard bounds_node(shape).bind(read_bounds) is Some(old) else {
@@ -1528,7 +1529,11 @@ fn move_shape(
             id=self_id(child),
           )
         }
-        moved[child_shape.index] = translated
+        // A grow-in-place edit must not reroute authored child connections
+        // merely because the unchanged child was used to validate placement.
+        if !preserve_static_children || dx != 0.0 || dy != 0.0 {
+          moved[child_shape.index] = translated
+        }
       }
     }
   }
