@@ -1,0 +1,593 @@
+///|
+let zeebe_uri = "http://camunda.org/schema/zeebe/1.0"
+
+///|
+let camunda_uri = "http://camunda.org/schema/1.0/bpmn"
+
+///|
+#derive(ToJson)
+pub struct PropertyField {
+  key : String
+  value : String
+  kind : String
+}
+
+///|
+fn get_text(value : Json, key : String) -> String {
+  @schema.string(@schema.get(value, key))
+}
+
+///|
+fn vendor_prefix(doc : Document, preferred : String, uri : String) -> String {
+  let mut candidate = preferred
+  let mut suffix = 2
+  while doc.entries.any(fn(e) {
+          e.scope
+          .get(candidate)
+          .map(fn(bound) { bound != uri })
+          .unwrap_or(false)
+        }) {
+    candidate = preferred + suffix.to_string()
+    suffix += 1
+  }
+  candidate
+}
+
+///|
+fn extension_node(doc : Document, tag : String) -> @tree.Element {
+  @tree.Element::new(tag, zeebe_uri, vendor_prefix(doc, "zeebe", zeebe_uri))
+}
+
+///|
+fn extension_container(entry : @model.Entry) -> @tree.Element {
+  if own_child(entry.node, @model.bpmn, "extensionElements") is Some(existing) {
+    return existing
+  }
+  let node = model_node("extensionElements")
+  let index = entry.node.content
+    .search_by(fn(item) {
+      match item {
+        @tree.Child(child) if child.uri == @model.bpmn =>
+          child.name_part != "documentation"
+        @tree.Child(_) => true
+        _ => false
+      }
+    })
+    .unwrap_or(entry.node.content.length())
+  entry.node.content.insert(index, @tree.Child(node))
+  node
+}
+
+///|
+fn extension_group(
+  doc : Document,
+  container : @tree.Element,
+  name : String,
+) -> @tree.Element {
+  if own_child(container, zeebe_uri, name) is Some(existing) {
+    return existing
+  }
+  let group = extension_node(doc, name)
+  container.append(group)
+  group
+}
+
+///|
+fn common_properties(
+  doc : Document,
+  entry : @model.Entry,
+) -> Array[(String, String, String, String)] {
+  let allowed = [
+    "name", "isExecutable", "isForCompensation", "isInterrupting", "cancelActivity",
+    "triggeredByEvent", "implementation", "scriptFormat", "associationDirection",
+    "asyncBefore", "asyncAfter", "exclusive", "assignee", "candidateUsers", "candidateGroups",
+    "dueDate", "priority", "class", "delegateExpression", "expression", "topic",
+    "type",
+  ]
+  let fields = []
+  for property in doc.registry.properties(entry.kind) {
+    if !property.attribute ||
+      property.reference ||
+      !allowed.contains(property.name) {
+      continue
+    }
+    let uri = if property.uri == camunda_uri {
+      camunda_uri
+    } else if property.uri == @model.bpmn {
+      ""
+    } else {
+      continue
+    }
+    let key = if uri == "" { property.name } else { "camunda:" + property.name }
+    fields.push((key, property.name, uri, property.kind))
+  }
+  fields
+}
+
+///|
+pub fn properties(
+  doc : Document,
+  element_id : String,
+) -> Array[PropertyField] raise Failure {
+  let entry = required(doc, element_id)
+  let result = common_properties(doc, entry).map(fn(field) {
+    let (key, name, uri, kind) = field
+    let value = entry.node
+      .get(name, uri~)
+      .unwrap_or(
+        doc
+        .attribute(entry, name)
+        .map(fn(j) {
+          match j {
+            String(value) => value
+            _ => j.stringify()
+          }
+        })
+        .unwrap_or(""),
+      )
+    { key, kind, value, }
+  })
+  if kind(entry, "ServiceTask") ||
+    kind(entry, "SendTask") ||
+    kind(entry, "BusinessRuleTask") ||
+    kind(entry, "ScriptTask") {
+    let task = own_child(entry.node, @model.bpmn, "extensionElements").bind(fn(
+      n,
+    ) {
+      own_child(n, zeebe_uri, "taskDefinition")
+    })
+    for name in ["type", "retries"] {
+      result.push({
+        key: "zeebe:taskDefinition:" + name,
+        kind: "String",
+        value: task.bind(fn(n) { n.get(name) }).unwrap_or(""),
+      })
+    }
+  }
+  result
+}
+
+///|
+fn set_property(
+  doc : Document,
+  entry : @model.Entry,
+  key : String,
+  value : String,
+) -> Unit raise Failure {
+  for field in common_properties(doc, entry) {
+    let (candidate, name, uri, kind) = field
+    if candidate != key {
+      continue
+    }
+    if kind == "Boolean" && !["true", "false", ""].contains(value) {
+      raise fail(
+        "invalid-property",
+        "Boolean properties accept true or false",
+        id=id(entry),
+      )
+    }
+    if value == "" && kind != "String" {
+      entry.node.unset(name, uri~)
+    } else {
+      entry.node.set(
+        name,
+        value,
+        uri~,
+        prefix=if uri == "" { "" } else { vendor_prefix(doc, "camunda", uri) },
+      )
+    }
+    return
+  }
+  if ["zeebe:taskDefinition:type", "zeebe:taskDefinition:retries"].contains(key) &&
+    properties(doc, id(entry)).any(fn(field) { field.key == key }) {
+    let group = extension_group(
+      doc,
+      extension_container(entry),
+      "taskDefinition",
+    )
+    group.set(if key.has_suffix(":type") { "type" } else { "retries" }, value)
+    return
+  }
+  raise fail(
+    "unsupported-property",
+    "Property cannot be edited: " + key,
+    id=id(entry),
+  )
+}
+
+///|
+priv struct Binding {
+  group : String
+  tag : String
+  key_attr : String
+  key : String
+  attr : String
+  value : String
+}
+
+///|
+fn parse_binding(property : Json) -> Binding? {
+  let binding = @schema.get(property, "binding")
+  let value_json = @schema.get(property, "value")
+  let value = match value_json {
+    String(value) => value
+    True | False | Number(_) => value_json.stringify()
+    Null => ""
+    _ => return None
+  }
+  let binding_type = get_text(binding, "type")
+  let name = get_text(binding, "name")
+  let property = get_text(binding, "property")
+  let binding_attr = if property == "" { name } else { property }
+  let (group, tag, key_attr, key, attr) = match binding_type {
+    "property" => ("", "", "", "", name)
+    "zeebe:taskDefinition:type" => ("taskDefinition", "", "", "", "type")
+    "zeebe:taskDefinition" => ("taskDefinition", "", "", "", binding_attr)
+    "zeebe:calledElement" => ("calledElement", "", "", "", binding_attr)
+    "zeebe:subscription" => ("subscription", "", "", "", binding_attr)
+    "zeebe:formDefinition" => ("formDefinition", "", "", "", binding_attr)
+    "zeebe:assignmentDefinition" =>
+      ("assignmentDefinition", "", "", "", binding_attr)
+    "zeebe:priorityDefinition" =>
+      ("priorityDefinition", "", "", "", binding_attr)
+    "zeebe:jobPriorityDefinition" =>
+      ("jobPriorityDefinition", "", "", "", binding_attr)
+    "zeebe:calledDecision" => ("calledDecision", "", "", "", binding_attr)
+    "zeebe:script" => ("script", "", "", "", binding_attr)
+    "zeebe:taskHeader" =>
+      ("taskHeaders", "header", "key", get_text(binding, "key"), "value")
+    "zeebe:property" => ("properties", "property", "name", name, "value")
+    "zeebe:input" =>
+      ("ioMapping", "input", "target", get_text(binding, "target"), "source")
+    "zeebe:output" =>
+      ("ioMapping", "output", "source", get_text(binding, "source"), "target")
+    _ => return None
+  }
+  if attr == "" || (tag != "" && key == "") {
+    return None
+  }
+  Some({ group, tag, key_attr, key, attr, value, })
+}
+
+///|
+fn template_id(template : Json) -> String {
+  get_text(template, "id")
+}
+
+///|
+pub fn validate_template(template : Json) -> Array[Diagnostic] {
+  let issues = []
+  let add = fn(message) {
+    issues.push(@model.diagnostic("invalid-template", message))
+  }
+  if template_id(template).trim().is_empty() {
+    add("Template requires an ID")
+  }
+  if get_text(template, "name").trim().is_empty() {
+    add("Template requires a name")
+  }
+  if !(@schema.get(template, "appliesTo") is Array(types) &&
+    !types.is_empty() &&
+    types.all(fn(v) { @schema.string(v).has_prefix("bpmn:") })) {
+    add("Template requires BPMN types in appliesTo")
+  }
+  if @schema.get(template, "version") is Number(version, ..) {
+    if version < 0 || version != version.floor() {
+      add("Template version must be a non-negative integer")
+    }
+  } else if !(@schema.get(template, "version") is Null) {
+    add("Template version must be an integer")
+  }
+  let element_type = @schema.get(template, "elementType")
+  if !(element_type is Null) &&
+    !get_text(element_type, "value").has_prefix("bpmn:") {
+    add("Template elementType requires a BPMN type")
+  }
+  let seen : Map[String, Bool] = Map([])
+  if @schema.get(template, "properties") is Array(fields) {
+    for index, property in fields {
+      let field_type = get_text(property, "type")
+      let field_value = @schema.get(property, "value")
+      if !["String", "Text", "Hidden", "Dropdown", "Boolean", "Number"].contains(
+          field_type,
+        ) {
+        add("Unsupported template field type at property " + index.to_string())
+      }
+      if !(@schema.get(property, "generatedValue") is Null) ||
+        !(@schema.get(property, "condition") is Null) {
+        add(
+          "Generated and conditional fields require unsupported template behavior at property " +
+          index.to_string(),
+        )
+      }
+      if field_type == "Boolean" &&
+        !(field_value is True || field_value is False || field_value is Null) {
+        add("Expected a boolean at property " + index.to_string())
+      }
+      if field_type == "Number" &&
+        !(field_value is Number(_) ||
+        field_value is Null ||
+        get_text(property, "value").has_prefix("=")) {
+        add(
+          "Expected a number or FEEL expression at property " +
+          index.to_string(),
+        )
+      }
+      if field_type == "Dropdown" {
+        let choices = @schema.array(@schema.get(property, "choices"))
+        if choices.is_empty() ||
+          (
+            !(field_value is Null) &&
+            !choices.any(fn(choice) {
+              @schema.get(choice, "value") == field_value
+            })
+          ) {
+          add("Invalid dropdown value at property " + index.to_string())
+        }
+      }
+      if parse_binding(property) is Some(binding) {
+        let key = [binding.group, binding.tag, binding.key, binding.attr].join(
+          ":",
+        )
+        if seen.contains(key) {
+          add("Duplicate binding at property " + index.to_string())
+        }
+        seen[key] = true
+        if binding.group == "" {
+          if !@model.valid_id(binding.attr) ||
+            [
+              "id", "sourceRef", "targetRef", "attachedToRef", "default", "processRef",
+            ].contains(binding.attr) {
+            add("Unsupported BPMN property binding " + binding.attr)
+          }
+        } else {
+          let supported = match binding.group {
+            "taskDefinition" => ["type", "retries"]
+            "calledElement" =>
+              [
+                "processId", "propagateAllChildVariables", "propagateAllParentVariables",
+                "bindingType", "versionTag",
+              ]
+            "subscription" => ["correlationKey"]
+            "formDefinition" =>
+              [
+                "formId", "formKey", "externalReference", "bindingType", "versionTag",
+              ]
+            "script" => ["expression", "resultVariable"]
+            "calledDecision" =>
+              ["decisionId", "resultVariable", "bindingType", "versionTag"]
+            "assignmentDefinition" =>
+              ["assignee", "candidateUsers", "candidateGroups"]
+            "priorityDefinition" | "jobPriorityDefinition" => ["priority"]
+            _ => ["value", "source", "target"]
+          }
+          if !supported.contains(binding.attr) {
+            add("Unsupported Zeebe property binding " + binding.attr)
+          }
+        }
+        let constraints = @schema.get(property, "constraints")
+        if @schema.get(constraints, "notEmpty") is True &&
+          binding.value.trim().is_empty() {
+          add("Required value missing at property " + index.to_string())
+        }
+      } else {
+        add("Unsupported or malformed binding at property " + index.to_string())
+      }
+    }
+  } else {
+    add("Template requires a properties array")
+  }
+  issues
+}
+
+///|
+fn edit_binding(
+  doc : Document,
+  entry : @model.Entry,
+  binding : Binding,
+  remove : Bool,
+) -> Unit raise Failure {
+  if binding.group == "" {
+    let fields = doc.registry.properties(entry.kind)
+    if !fields.any(fn(p) {
+        p.attribute &&
+        !p.reference &&
+        p.uri == @model.bpmn &&
+        p.name == binding.attr
+      }) {
+      raise fail(
+        "invalid-template-property",
+        "BPMN type does not declare property " + binding.attr,
+        id=id(entry),
+      )
+    }
+    if remove {
+      entry.node.unset(binding.attr)
+    } else {
+      entry.node.set(binding.attr, binding.value)
+    }
+    return
+  }
+  let container = if remove {
+    guard own_child(entry.node, @model.bpmn, "extensionElements")
+      is Some(container) else {
+      return
+    }
+    container
+  } else {
+    extension_container(entry)
+  }
+  let group = if remove {
+    guard own_child(container, zeebe_uri, binding.group) is Some(group) else {
+      return
+    }
+    group
+  } else {
+    extension_group(doc, container, binding.group)
+  }
+  if binding.tag == "" {
+    if remove {
+      group.unset(binding.attr)
+    } else {
+      group.set(binding.attr, binding.value)
+    }
+  } else {
+    let matches = fn(e : @tree.Element) {
+      e.uri == zeebe_uri &&
+      e.name_part == binding.tag &&
+      e.get(binding.key_attr) == Some(binding.key)
+    }
+    if remove {
+      for child in group.children() {
+        if matches(child) {
+          child.unset(binding.attr)
+          if child.content.is_empty() && child.attributes.length() == 1 {
+            remove_children(group, fn(e) {
+              physical_equal(e.content, child.content)
+            })
+          }
+        }
+      }
+    } else {
+      let child = match group.children().iter().find_first(matches) {
+        Some(child) => child
+        None => {
+          let child = extension_node(doc, binding.tag)
+          child.set(binding.key_attr, binding.key)
+          group.append(child)
+          child
+        }
+      }
+      child.set(binding.attr, binding.value)
+    }
+  }
+  if remove && group.attributes.is_empty() && group.content.is_empty() {
+    remove_children(container, fn(e) {
+      physical_equal(e.content, group.content)
+    })
+  }
+}
+
+///|
+fn morph_task(
+  doc : Document,
+  entry : @model.Entry,
+  target_type : String,
+) -> @model.Entry raise Failure {
+  if target_type == "" || entry.kind == target_type {
+    return entry
+  }
+  guard is_a(doc, entry, "Task") &&
+    doc.registry.is_a(target_type, "bpmn:Task") &&
+    doc.registry.type_by_name(target_type) is Some(schema) &&
+    doc.parent(entry) is Some(parent) else {
+    raise fail(
+      "template-element-type",
+      "Template type changes are supported between concrete task types",
+      id=id(entry),
+    )
+  }
+  let qualified = match entry.node.qualified.split_once(":") {
+    Some((prefix, _)) => prefix.to_owned() + ":" + schema.tag
+    None => schema.tag
+  }
+  for index, item in parent.node.content {
+    if item is @tree.Child(child) &&
+      physical_equal(child.content, entry.node.content) {
+      parent.node.content[index] = @tree.Child({
+        ..child,
+        qualified,
+        name_part: schema.tag,
+      })
+      doc.reindex()
+      return required(doc, id(entry))
+    }
+  }
+  raise fail(
+    "template-element-type",
+    "Cannot replace the selected task type",
+    id=id(entry),
+  )
+}
+
+///|
+fn apply_template(
+  doc : Document,
+  entry : @model.Entry,
+  template : Json,
+  previous : Json?,
+) -> Unit raise Failure {
+  if validate_template(template).get(0) is Some(issue) {
+    raise @model.Failure::Failure(issue)
+  }
+  let applies = @schema.array(@schema.get(template, "appliesTo"))
+  if !applies.any(fn(t) { doc.is_a(entry, @schema.string(t)) }) {
+    raise fail(
+      "template-incompatible",
+      "Template does not apply to the selected BPMN type",
+      id=id(entry),
+    )
+  }
+  let current = entry.node.get("modelerTemplate", uri=zeebe_uri)
+  let current_version = entry.node.get("modelerTemplateVersion", uri=zeebe_uri)
+  let version = @schema.get(template, "version")
+  let version_text = if version is Null {
+    None
+  } else {
+    Some(version.stringify())
+  }
+  if current is Some(current_id) &&
+    (current_id != template_id(template) || current_version != version_text) &&
+    previous is None {
+    raise fail(
+      "previous-template-required",
+      "Provide the currently applied template to replace its owned properties",
+      id=id(entry),
+    )
+  }
+  if previous is Some(old) {
+    if validate_template(old).get(0) is Some(issue) {
+      raise @model.Failure::Failure(issue)
+    }
+    let old_version = @schema.get(old, "version")
+    let old_version_text = if old_version is Null {
+      None
+    } else {
+      Some(old_version.stringify())
+    }
+    if current != Some(template_id(old)) || current_version != old_version_text {
+      raise fail(
+        "template-mismatch",
+        "Previous template ID or version differs from the applied template",
+        id=id(entry),
+      )
+    }
+    for property in @schema.array(@schema.get(old, "properties")) {
+      if parse_binding(property) is Some(binding) {
+        edit_binding(doc, entry, binding, true)
+      }
+    }
+  }
+  let entry = morph_task(
+    doc,
+    entry,
+    get_text(@schema.get(template, "elementType"), "value"),
+  )
+  for property in @schema.array(@schema.get(template, "properties")) {
+    if parse_binding(property) is Some(binding) {
+      edit_binding(doc, entry, binding, false)
+    }
+  }
+  let prefix = vendor_prefix(doc, "zeebe", zeebe_uri)
+  entry.node.set(
+    "modelerTemplate",
+    template_id(template),
+    uri=zeebe_uri,
+    prefix~,
+  )
+  if version_text is Some(value) {
+    entry.node.set("modelerTemplateVersion", value, uri=zeebe_uri, prefix~)
+  } else {
+    entry.node.unset("modelerTemplateVersion", uri=zeebe_uri)
+  }
+}

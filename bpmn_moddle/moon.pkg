@@ -1,0 +1,8 @@
+import {
+  "f4ah6o/bpmn/moddle",
+  "f4ah6o/bpmn/moddle_xml" @tree,
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+
+formatter(ignore: [ "schema_generated.mbt" ])

@@ -1,0 +1,28 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions" targetNamespace="urn:fixture">
+  <collaboration id="Collaboration">
+    <participant id="Operations" name="Operations" processRef="Process"/>
+    <participant id="Partner" name="Partner"/>
+    <messageFlow id="Send" sourceRef="Sub" targetRef="Partner"/>
+    <textAnnotation id="Note"><text>Review the intake</text></textAnnotation>
+    <association id="NoteLink" sourceRef="Note" targetRef="Operations"/>
+  </collaboration>
+  <process id="Process">
+    <laneSet id="Lanes">
+      <lane id="FirstLane" name="Intake"><flowNodeRef>Start</flowNodeRef><flowNodeRef>Sub</flowNodeRef><flowNodeRef>Boundary</flowNodeRef></lane>
+      <lane id="SecondLane" name="Response"><flowNodeRef>End</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="Start" name="Received"/>
+    <subProcess id="Sub" name="Check">
+      <startEvent id="SubStart" name="Begin"/>
+      <task id="SubWork" name="Inspect"/>
+      <endEvent id="SubEnd" name="Finish"/>
+      <sequenceFlow id="SubA" sourceRef="SubStart" targetRef="SubWork"/>
+      <sequenceFlow id="SubB" sourceRef="SubWork" targetRef="SubEnd"/>
+    </subProcess>
+    <boundaryEvent id="Boundary" name="Timeout" attachedToRef="Sub"><timerEventDefinition id="Timer"><timeDuration>PT15M</timeDuration></timerEventDefinition></boundaryEvent>
+    <endEvent id="End" name="Done"/>
+    <sequenceFlow id="A" sourceRef="Start" targetRef="Sub"/>
+    <sequenceFlow id="B" sourceRef="Sub" targetRef="End"/>
+    <sequenceFlow id="C" sourceRef="Boundary" targetRef="End"/>
+  </process>
+</definitions>

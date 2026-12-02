@@ -1,0 +1,150 @@
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+const fixture = (name) => new URL('./fixtures/' + name, import.meta.url).pathname;
+const svg = (page) => page.getByTestId('diagram').locator('svg');
+const item = (page, id) => svg(page).locator(`[data-element="${id}"]`);
+const open = async (page, name) => {
+  await page.getByLabel('Open BPMN').setInputFiles(fixture(name));
+  await expect(page.getByRole('heading', { name: name.split('.')[0], exact: true })).toBeVisible();
+};
+
+test('opens authored and unlaid files, preserves the open document on failed import, and exports', async ({ page }) => {
+  await page.goto('/');
+  await expect(svg(page)).toBeVisible();
+  await expect(item(page, 'Review')).toBeVisible();
+  await page.getByRole('button', { name: 'Viewer', exact: true }).click();
+  await open(page, 'collaboration.bpmn');
+  await expect(item(page, 'FirstLane')).toBeVisible();
+  await expect(item(page, 'Send')).toBeVisible();
+  await page.getByLabel('Open BPMN').setInputFiles(fixture('invalid.bpmn'));
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'collaboration', exact: true })).toBeVisible();
+  await expect(item(page, 'Operations')).toBeVisible();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(page.getByLabel('Zoom level')).toHaveText('125%');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  await expect(page.getByLabel('Zoom level')).toHaveText('100%');
+  const originalViewBox = await svg(page).getAttribute('viewBox');
+  const stage = await page.getByTestId('diagram').boundingBox();
+  await page.mouse.move(stage.x + 8, stage.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + 45, stage.y + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect(svg(page)).not.toHaveAttribute('viewBox', originalViewBox);
+  for (const [button, name, pattern] of [['BPMN ↓', 'collaboration.bpmn', /<collaboration/], ['SVG ↓', 'collaboration.svg', /<svg/]]) {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe(name);
+    expect(await readFile(await download.path(), 'utf8')).toMatch(pattern);
+  }
+});
+
+test('selects, renames by keyboard, drags, and reimports edited BPMN', async ({ page }) => {
+  await page.goto('/');
+  const list = page.getByRole('complementary', { name: 'Diagram elements' });
+  const select = list.getByRole('button', { name: /Review request/ });
+  await select.focus();
+  await page.keyboard.press('Enter');
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('F2');
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await expect(name).toBeFocused();
+  await name.fill('Verify form');
+  await name.press('Enter');
+  await expect(item(page, 'Review')).toContainText('Verify form');
+  const node = item(page, 'Review').locator('rect');
+  const x = Number(await node.getAttribute('x'));
+  const rect = await node.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width / 2 + 32, rect.y + rect.height / 2 + 70, { steps: 6 });
+  await page.mouse.up();
+  await expect(node).not.toHaveAttribute('x', String(x));
+  await page.keyboard.press('Control+z');
+  await expect(node).toHaveAttribute('x', String(x));
+  await page.keyboard.press('Control+Shift+z');
+  await expect(node).not.toHaveAttribute('x', String(x));
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'BPMN ↓' }).click();
+  const download = await pending;
+  await page.getByLabel('Open BPMN').setInputFiles({
+    name: 'edited.bpmn', mimeType: 'application/xml', buffer: await readFile(await download.path()),
+  });
+  await expect(page.getByRole('heading', { name: 'edited', exact: true })).toBeVisible();
+  await expect(item(page, 'Review')).toContainText('Verify form');
+});
+
+test('creates and connects elements and deletes dependent edges transactionally', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await page.getByRole('button', { name: 'Start event', exact: true }).click();
+  await page.getByRole('button', { name: 'Task', exact: true }).click();
+  await page.getByText('Connect elements', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'From', exact: true }).selectOption('StartEvent_1');
+  await page.getByRole('combobox', { name: 'To', exact: true }).selectOption('Task_1');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(1);
+  await page.getByRole('button', { name: /Task Task/ }).click();
+  await page.keyboard.press('Delete');
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(0);
+  await expect(item(page, 'Task_1')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(1);
+});
+
+test('shows findings and applies a template with exact undo', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'extensions.bpmn');
+  await page.getByRole('button', { name: /Lint \(/ }).click();
+  await expect(page.getByRole('button', { name: /Unresolved targetRef reference Unknown/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Perform work/ }).click();
+  await page.getByRole('button', { name: 'Properties', exact: true }).click();
+  const worker = page.getByLabel('zeebe:taskDefinition:type', { exact: true });
+  await expect(worker).toHaveValue('processing');
+  await page.getByLabel('Apply template').setInputFiles(fixture('vendor-template.json'));
+  await expect(worker).toHaveValue('new-worker');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(worker).toHaveValue('processing');
+});
+
+test('compares two files and shows semantic changes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await page.getByLabel('Before BPMN file').setInputFiles(fixture('intake.bpmn'));
+  const xml = await readFile(fixture('intake.bpmn'), 'utf8');
+  await page.getByLabel('After BPMN file').setInputFiles({
+    name: 'after.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml.replace('Review request', 'Verify request')),
+  });
+  await expect(page.getByRole('heading', { name: 'Semantic changes' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '"Verify request"' })).toBeVisible();
+});
+
+test('steps and resets exclusive execution in the UI', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await page.getByRole('button', { name: 'Start simulation' }).click();
+  await expect(item(page, 'Received')).toHaveClass(/has-token/);
+  await page.getByRole('button', { name: 'Step', exact: true }).click();
+  await page.getByRole('button', { name: 'Step', exact: true }).click();
+  await expect(item(page, 'Decision')).toHaveClass(/has-token/);
+  await page.getByLabel('Outgoing flow').selectOption('ToApprove');
+  await page.getByRole('button', { name: 'Step', exact: true }).click();
+  await expect(item(page, 'Approve')).toHaveClass(/has-token/);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(item(page, 'Received')).toHaveClass(/has-token/);
+});
+
+test('captures representative desktop and mobile diagrams with keyboard focus and no horizontal overflow', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await expect(svg(page)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('intake-desktop.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 375, height: 825 });
+  await open(page, 'collaboration.bpmn');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Modeler', exact: true })).toBeFocused();
+  const width = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
+  expect(width.content).toBeLessThanOrEqual(width.viewport);
+  await page.screenshot({ path: testInfo.outputPath('collaboration-mobile.png'), fullPage: true, animations: 'disabled' });
+});

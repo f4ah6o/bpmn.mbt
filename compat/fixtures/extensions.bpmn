@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- Preserve this document comment. -->
+<m:definitions xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:tns="urn:fixture" xmlns:z="http://camunda.org/schema/zeebe/1.0" xmlns:c="http://camunda.org/schema/1.0/bpmn" xmlns:custom="urn:fixture:custom" id="Definitions" targetNamespace="urn:fixture">
+  <m:process id="Process">
+    <m:startEvent id="Start" name="Started"><m:outgoing>ToWork</m:outgoing></m:startEvent>
+    <m:serviceTask id="Work" name="Perform work" c:asyncBefore="true" custom:flag="keep">
+      <m:extensionElements>
+        <z:taskDefinition type="processing" retries="4"/>
+        <z:properties><z:property name="source" value="fixture"/></z:properties>
+        <custom:blob mode="save">before<inner xmlns="urn:fixture:inner">middle<![CDATA[<&>]]></inner>after<?fixture keep?></custom:blob>
+        <custom:tracking target="Work"/>
+      </m:extensionElements>
+      <m:incoming>ToWork</m:incoming><m:outgoing>ToEnd</m:outgoing>
+    </m:serviceTask>
+    <m:endEvent id="End" name="Finished"><m:incoming>ToEnd</m:incoming></m:endEvent>
+    <m:sequenceFlow id="ToWork" sourceRef="Start" targetRef="Work"/>
+    <m:sequenceFlow id="ToEnd" sourceRef="Work" targetRef="End">
+      <m:conditionExpression xmlns:s="http://www.w3.org/2001/XMLSchema-instance" s:type="m:tFormalExpression">value &gt; 10</m:conditionExpression>
+    </m:sequenceFlow>
+    <m:sequenceFlow id="Missing" sourceRef="End" targetRef="Unknown"/>
+  </m:process>
+</m:definitions>

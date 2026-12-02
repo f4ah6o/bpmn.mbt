@@ -1,0 +1,291 @@
+///|
+let editors : Map[Int32, @bpmn.Editor] = Map([])
+
+///|
+let simulators : Map[Int32, @bpmn.Simulator] = Map([])
+
+///|
+let next_handle : Ref[Int32] = { val: 1, }
+
+///|
+fn[T : @json.ToJson] json(value : T) -> Json {
+  @json.ToJson::to_json(value)
+}
+
+///|
+fn string(args : Json, key : String) -> String {
+  @schema.string(@schema.get(args, key))
+}
+
+///|
+fn optional(args : Json, key : String) -> String? {
+  match @schema.get(args, key) {
+    String(value) => Some(value)
+    _ => None
+  }
+}
+
+///|
+fn optional_number(args : Json, key : String) -> Double? {
+  match @schema.get(args, key) {
+    Number(value, ..) => Some(value)
+    _ => None
+  }
+}
+
+///|
+fn number(args : Json, key : String) -> Double {
+  optional_number(args, key).unwrap_or(-1.0e100)
+}
+
+///|
+fn handle(args : Json) -> Int32 {
+  number(args, "handle").to_int()
+}
+
+///|
+fn issue(code : String, message : String) -> @model.Failure {
+  @model.Failure::Failure(@model.diagnostic(code, message))
+}
+
+///|
+fn require_editor(args : Json) -> @bpmn.Editor raise @model.Failure {
+  match editors.get(handle(args)) {
+    Some(editor) => editor
+    None => raise issue("unknown-editor", "Editor has been closed")
+  }
+}
+
+///|
+fn require_simulator(args : Json) -> @bpmn.Simulator raise @model.Failure {
+  match simulators.get(handle(args)) {
+    Some(simulator) => simulator
+    None => raise issue("unknown-simulator", "Simulator has been closed")
+  }
+}
+
+///|
+fn command(args : Json) -> @bpmn.Command raise @model.Failure {
+  let id = string(args, "id")
+  match string(args, "type") {
+    "create" =>
+      Create(
+        id~,
+        parent=string(args, "parent"),
+        type_name=string(args, "elementType"),
+        name=string(args, "name"),
+        x=number(args, "x"),
+        y=number(args, "y"),
+        attached_to=optional(args, "attachedTo"),
+      )
+    "delete" => Delete(id)
+    "move" => Move(id~, x=number(args, "x"), y=number(args, "y"))
+    "resize" =>
+      Resize(id~, width=number(args, "width"), height=number(args, "height"))
+    "connect" =>
+      Connect(
+        id~,
+        source=string(args, "source"),
+        target=string(args, "target"),
+        type_name=optional(args, "elementType").unwrap_or("SequenceFlow"),
+      )
+    "reconnect" =>
+      Reconnect(
+        id~,
+        source=string(args, "source"),
+        target=string(args, "target"),
+      )
+    "setName" => SetName(id, string(args, "name"))
+    "renameId" => RenameId(id, string(args, "newId"))
+    "setProperty" =>
+      SetProperty(
+        id~,
+        property=string(args, "property"),
+        value=string(args, "value"),
+      )
+    "applyTemplate" =>
+      ApplyTemplate(
+        id~,
+        template=@schema.get(args, "template"),
+        previous=match @schema.get(args, "previous") {
+          Null => None
+          value => Some(value)
+        },
+      )
+    _ => raise issue("invalid-command", "Unknown edit command")
+  }
+}
+
+///|
+fn parse_document(args : Json) -> @bpmn.Document raise @model.Failure {
+  @bpmn.parse(
+    string(args, "xml"),
+    extensions=@schema.array(@schema.get(args, "extensions")),
+  ).0
+}
+
+///|
+fn document(args : Json) -> @bpmn.Document raise @model.Failure {
+  if @schema.get(args, "handle") is Number(_) {
+    require_editor(args).document()
+  } else {
+    parse_document(args)
+  }
+}
+
+///|
+fn result(
+  doc : @bpmn.Document,
+  diagnostics : Array[@bpmn.Diagnostic],
+) -> Json raise @model.Failure {
+  Json::object({
+    "xml": json(@bpmn.stringify(doc)),
+    "diagnostics": json(diagnostics),
+    "model": doc.snapshot(),
+    "diagramIds": json(@bpmn.diagram_ids(doc)),
+  })
+}
+
+///|
+fn editor_state(
+  editor : @bpmn.Editor,
+  diagnostics? : Array[@bpmn.Diagnostic],
+) -> Json raise @model.Failure {
+  let doc = editor.document()
+  guard result(doc, diagnostics.unwrap_or(doc.diagnostics)) is Object(value) else {
+    abort("Invalid editor state")
+  }
+  value["canUndo"] = json(editor.can_undo())
+  value["canRedo"] = json(editor.can_redo())
+  Json::object(value)
+}
+
+///|
+fn dispatch(args : Json) -> Json raise @model.Failure {
+  match string(args, "op") {
+    "parse" => {
+      let doc = parse_document(args)
+      result(doc, doc.diagnostics)
+    }
+    "stringify" => json(@bpmn.stringify(document(args)))
+    "lint" => {
+      let overrides = match @schema.get(args, "rules") {
+        Object(fields) => fields
+        _ => Map([])
+      }
+      let rules = Map([])
+      for key, value in overrides {
+        rules[key] = @schema.string(value)
+      }
+      let preset = optional(args, "preset").unwrap_or("recommended")
+      if !["recommended", "correctness", "none"].contains(preset) {
+        raise issue("invalid-preset", "Unknown lint preset")
+      }
+      json(@bpmn.lint(document(args), config={ preset, rules, }))
+    }
+    "layout" => {
+      let (doc, diagnostics) = @bpmn.layout(document(args), options={
+        root_id: optional(args, "rootId"),
+        regenerate: @schema.get(args, "regenerate") is True,
+      })
+      result(doc, diagnostics)
+    }
+    "renderSvg" =>
+      json(
+        @bpmn.render_svg(
+          document(args),
+          diagram_id?=optional(args, "diagramId"),
+        ),
+      )
+    "draw" =>
+      json(@bpmn.draw(document(args), diagram_id?=optional(args, "diagramId")))
+    "diff" =>
+      json(
+        @bpmn.diff(
+          parse_document(@schema.get(args, "before")),
+          parse_document(@schema.get(args, "after")),
+        ),
+      )
+    "properties" => json(@bpmn.properties(document(args), string(args, "id")))
+    "validateTemplate" =>
+      json(@bpmn.validate_template(@schema.get(args, "template")))
+    "createEditor" => {
+      let editor = @bpmn.Editor::new(parse_document(args))
+      let id = next_handle.val
+      next_handle.val += 1
+      guard editor_state(editor) is Object(value) else {
+        abort("Invalid editor state")
+      }
+      value["handle"] = json(id)
+      editors[id] = editor
+      Json::object(value)
+    }
+    "editorState" => editor_state(require_editor(args))
+    "apply" => {
+      let editor = require_editor(args)
+      let diagnostics = editor.apply(
+        command(@schema.get(args, "command")),
+        diagram_id?=optional(args, "diagramId"),
+      )
+      editor_state(editor, diagnostics~)
+    }
+    "undo" => {
+      let editor = require_editor(args)
+      ignore(editor.undo())
+      editor_state(editor)
+    }
+    "redo" => {
+      let editor = require_editor(args)
+      ignore(editor.redo())
+      editor_state(editor)
+    }
+    "closeEditor" => {
+      editors.remove(handle(args))
+      Json::null()
+    }
+    "createSimulator" => {
+      let simulator = @bpmn.Simulator::new(
+        document(args),
+        string(args, "processId"),
+        start_id?=optional(args, "startId"),
+      )
+      let id = next_handle.val
+      next_handle.val += 1
+      simulators[id] = simulator
+      json(id)
+    }
+    "simulationState" => json(require_simulator(args).state())
+    "step" =>
+      json(
+        require_simulator(args).step(
+          serial?=optional_number(args, "serial").map(fn(v) { v.to_int() }),
+          choice?=optional(args, "choice"),
+          trigger=@schema.get(args, "trigger") is True,
+        ),
+      )
+    "reset" => json(require_simulator(args).reset())
+    "closeSimulator" => {
+      simulators.remove(handle(args))
+      Json::null()
+    }
+    _ => raise issue("unknown-operation", "Unknown BPMN operation")
+  }
+}
+
+///|
+#export_name("invoke")
+pub fn invoke(input : String) -> String {
+  let output = try {
+    let request = @json.parse(input) catch {
+      _ => raise issue("invalid-request", "Request must be JSON")
+    }
+    Json::object({ "ok": Json::boolean(true), "value": dispatch(request) })
+  } catch {
+    @model.Failure::Failure(diagnostic) =>
+      Json::object({
+        "ok": Json::boolean(false),
+        "diagnostic": json(diagnostic),
+      })
+  }
+  output.stringify()
+}

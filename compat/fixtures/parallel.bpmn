@@ -1,0 +1,22 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:parallel">
+  <process id="Process">
+    <startEvent id="Start" name="Start"/>
+    <parallelGateway id="Split"/>
+    <task id="A" name="A"/>
+    <subProcess id="Sub" name="B">
+      <startEvent id="SubStart" name="Start B"/>
+      <intermediateCatchEvent id="Catch" name="Wait"><timerEventDefinition><timeDuration>PT1M</timeDuration></timerEventDefinition></intermediateCatchEvent>
+      <endEvent id="SubEnd" name="Done B"/>
+      <sequenceFlow id="G1" sourceRef="SubStart" targetRef="Catch"/>
+      <sequenceFlow id="G2" sourceRef="Catch" targetRef="SubEnd"/>
+    </subProcess>
+    <parallelGateway id="Join"/>
+    <endEvent id="End" name="Finished"/>
+    <sequenceFlow id="F1" sourceRef="Start" targetRef="Split"/>
+    <sequenceFlow id="F2" sourceRef="Split" targetRef="A"/>
+    <sequenceFlow id="F3" sourceRef="Split" targetRef="Sub"/>
+    <sequenceFlow id="F4" sourceRef="A" targetRef="Join"/>
+    <sequenceFlow id="F5" sourceRef="Sub" targetRef="Join"/>
+    <sequenceFlow id="F6" sourceRef="Join" targetRef="End"/>
+  </process>
+</definitions>

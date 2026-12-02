@@ -1,0 +1,9 @@
+import {
+  "f4ah6o/bpmn/bpmn_moddle" @model,
+  "f4ah6o/bpmn/moddle" @schema,
+  "f4ah6o/bpmn/moddle_xml" @tree,
+  "Milky2018/xml",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbitlang/core/cmp",
+}

@@ -1,0 +1,15 @@
+import type { BpmnApi } from './api.mjs';
+export type * from './api.mjs';
+export { BpmnError } from './api.mjs';
+export const bpmn: BpmnApi;
+export const parse: BpmnApi['parse'];
+export const stringify: BpmnApi['stringify'];
+export const lint: BpmnApi['lint'];
+export const layout: BpmnApi['layout'];
+export const draw: BpmnApi['draw'];
+export const renderSvg: BpmnApi['renderSvg'];
+export const diff: BpmnApi['diff'];
+export const properties: BpmnApi['properties'];
+export const validateTemplate: BpmnApi['validateTemplate'];
+export const createEditor: BpmnApi['createEditor'];
+export const createSimulator: BpmnApi['createSimulator'];

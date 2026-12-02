@@ -1,0 +1,655 @@
+import { render } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { bpmn } from '../../dist/bindings/js.mjs';
+import type {
+  Bounds, Command, Diagnostic, Diff, Document, Drawing, EditorState,
+  Element, Json, Point, SimulationState, Simulator,
+} from '../../dist/bindings/api.mjs';
+import sample from '../../compat/fixtures/intake.bpmn?raw';
+import './styles.css';
+
+const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
+const EMPTY = `<bpmn:definitions xmlns:bpmn="${MODEL}" id="Definitions" targetNamespace="urn:bpmn-mbt:local"><bpmn:process id="Process_1" name="Untitled process"/></bpmn:definitions>`;
+const palette = [
+  ['StartEvent', 'Start event', '○'], ['EndEvent', 'End event', '◎'],
+  ['Task', 'Task', '▭'], ['UserTask', 'User task', '▣'], ['ServiceTask', 'Service task', '⚙'],
+  ['ExclusiveGateway', 'Exclusive gateway', '◇'], ['ParallelGateway', 'Parallel gateway', '✚'],
+  ['SubProcess', 'Subprocess', '⊞'], ['IntermediateCatchEvent', 'Catch event', '◉'],
+  ['BoundaryEvent', 'Boundary event', '◌'], ['TextAnnotation', 'Annotation', '└'],
+  ['Participant', 'Pool', '▤'], ['Lane', 'Lane', '▱'],
+] as const;
+const value = (element: Element | undefined, name: string, uri = '') =>
+  element?.attributes.find((attribute) => attribute.name === name && attribute.uri === uri)?.value ?? '';
+const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
+const displayName = (element?: Element) => value(element, 'name') || element?.id || typeName(element);
+const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function fileName(name: string) {
+  return name.replace(/\.bpmn$|\.xml$/i, '');
+}
+
+function download(name: string, contents: string, type: string) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function readFile(file: File): Promise<string> {
+  return file.text();
+}
+
+type DiagramPointer = { id: string; point: Point; original: Point; target: SVGGElement; x: number; y: number; moved: boolean };
+type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
+type Tab = 'properties' | 'lint' | 'simulation';
+type Mode = 'Modeler' | 'Viewer' | 'Compare';
+
+function Diagram({
+  drawing, svg, selected, lintIds, tokenIds, editable, onSelect, onEdit, onMove, diagramKey,
+}: {
+  drawing: Drawing; svg: string; selected: string; lintIds: Set<string>; tokenIds: Set<string>;
+  editable: boolean; onSelect: (id: string) => void; onEdit: (id: string) => void;
+  onMove: (id: string, point: Point) => void; diagramKey: string;
+}) {
+  const stage = useRef<HTMLDivElement>(null);
+  const drag = useRef<DiagramPointer | null>(null);
+  const pan = useRef<PanPointer | null>(null);
+  const [view, setView] = useState(drawing.viewport);
+  const viewport = drawing.viewport;
+  const fitted = useRef(viewport);
+
+  useEffect(() => { setView(viewport); }, [diagramKey]);
+  useEffect(() => {
+    const previous = fitted.current;
+    setView((current) => current === previous ? viewport : current);
+    fitted.current = viewport;
+  }, [viewport]);
+  useEffect(() => {
+    const element = stage.current?.querySelector('svg');
+    element?.setAttribute('viewBox', [view.x, view.y, view.width, view.height].join(' '));
+    for (const group of element?.querySelectorAll<SVGGElement>('[data-element]') ?? []) {
+      const id = group.dataset.element || '';
+      group.classList.toggle('selected', id === selected);
+      group.classList.toggle('has-finding', lintIds.has(id));
+      group.classList.toggle('has-token', tokenIds.has(id));
+    }
+  }, [svg, view, selected, lintIds, tokenIds]);
+
+  function zoom(scale: number) {
+    setView((before) => {
+      const width = Math.max(viewport.width / 8, Math.min(viewport.width * 4, before.width * scale));
+      const nextScale = width / before.width;
+      const height = before.height * nextScale;
+      return { x: before.x + (before.width - width) / 2, y: before.y + (before.height - height) / 2, width, height };
+    });
+  }
+
+  function coordinates(event: PointerEvent): Point {
+    const svg = stage.current?.querySelector('svg');
+    const matrix = svg?.getScreenCTM();
+    if (!matrix) return { x: event.clientX, y: event.clientY };
+    return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  }
+
+  return <>
+    <div class="stage-toolbar">
+      <span>Diagram canvas</span>
+      <div class="zoom-tools" aria-label="Canvas controls">
+        <button onClick={() => zoom(1.25)} aria-label="Zoom out">−</button>
+        <output aria-label="Zoom level">{Math.round(viewport.width / view.width * 100)}%</output>
+        <button onClick={() => zoom(0.8)} aria-label="Zoom in">+</button>
+        <button onClick={() => setView(viewport)}>Fit</button>
+      </div>
+    </div>
+    <div class="stage" ref={stage} data-testid="diagram" tabIndex={0} role="region" aria-label="Diagram viewport"
+      onKeyDown={(event) => {
+        if (!event.altKey && editable && selected) return;
+        const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+        if (!delta) return;
+        event.preventDefault();
+        const shift = view.width / 16;
+        setView({ ...view, x: view.x + delta[0] * shift, y: view.y + delta[1] * shift });
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const group = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
+        const id = group?.dataset.element ?? '';
+        const shape = drawing.shapes.find((shape) => shape.id === id);
+        if (id) onSelect(id);
+        if (group && shape && editable && !event.altKey) {
+          const point = coordinates(event);
+          drag.current = { id, target: group, point, original: shape.bounds, x: 0, y: 0, moved: false };
+        } else if (!id || event.altKey) {
+          const point = coordinates(event);
+          pan.current = { x: point.x, y: point.y, view, moved: false };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+      }}
+      onPointerMove={(event) => {
+        const point = coordinates(event);
+        if (drag.current) {
+          const moving = drag.current;
+          moving.x = point.x - moving.point.x;
+          moving.y = point.y - moving.point.y;
+          moving.moved ||= Math.hypot(moving.x, moving.y) > 3;
+          if (moving.moved) {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
+            moving.target.setAttribute('transform', `translate(${moving.x} ${moving.y})`);
+          }
+        } else if (pan.current) {
+          const moving = pan.current;
+          const next = { ...view, x: view.x + moving.x - point.x, y: view.y + moving.y - point.y };
+          moving.moved ||= Math.hypot(moving.view.x - next.x, moving.view.y - next.y) > 2;
+          setView(next);
+        }
+      }}
+      onPointerUp={() => {
+        const moving = drag.current;
+        drag.current = null;
+        if (moving) {
+          moving.target.removeAttribute('transform');
+          if (moving.moved) onMove(moving.id, {
+            x: Math.round(moving.original.x + moving.x),
+            y: Math.round(moving.original.y + moving.y),
+          });
+        } else if (pan.current && !pan.current.moved) onSelect('');
+        pan.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current?.target.removeAttribute('transform');
+        drag.current = null;
+        pan.current = null;
+      }}
+      onDblClick={(event) => {
+        const item = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
+        if (editable && item?.dataset.element) onEdit(item.dataset.element);
+      }}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  </>;
+}
+
+function Compare() {
+  const [files, setFiles] = useState<(Document | null)[]>([null, null]);
+  const [names, setNames] = useState(['', '']);
+  const [error, setError] = useState('');
+  const result: Diff | null = files[0] && files[1] ? bpmn.diff(files[0], files[1]) : null;
+  return <main class="comparison">
+    <h1>Compare diagrams</h1>
+    <div class="compare-files">
+      {['Before', 'After'].map((label, index) => <section class="panel compare-file" key={label}>
+        <label class="file-button">{label}
+          <input type="file" accept=".bpmn,.xml" aria-label={label + ' BPMN file'} onChange={async (event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!file) return;
+            try {
+              const parsed = bpmn.parse(await readFile(file));
+              setFiles((old) => old.map((item, i) => index === i ? parsed : item));
+              setNames((old) => old.map((item, i) => index === i ? file.name : item));
+              setError('');
+            } catch (error) { setError(errorText(error)); }
+          }} />
+        </label>
+        <span>{names[index] || 'Choose a BPMN file'}</span>
+      </section>)}
+    </div>
+    {error && <p role="alert" class="error">{error}</p>}
+    {result && <>
+      <div class="summary-row">
+        {Object.entries(result).map(([key, changes]) =>
+          <div key={key} class="panel summary-item"><strong>{changes.length}</strong><span>{key}</span></div>)}
+      </div>
+      {(result.added.length > 0 || result.removed.length > 0) && <section class="panel report">
+        <h2>Element changes</h2>
+        <ul>{result.added.map((id) => <li key={id}>Added {id}</li>)}{result.removed.map((id) => <li key={id}>Removed {id}</li>)}</ul>
+      </section>}
+      {(['semantic', 'geometry'] as const).map((name) => result[name].length > 0 && <section class="panel report" key={name}>
+        <h2>{name === 'semantic' ? 'Semantic changes' : 'Geometry changes'}</h2>
+        <div class="table-wrap"><table><thead><tr><th>Element</th><th>Property</th><th>Before</th><th>After</th></tr></thead>
+          <tbody>{result[name].map((change, index) => <tr key={index}>
+            <td>{change.id || 'Definitions'}{change.diagram_id && <small>{change.diagram_id}</small>}</td>
+            <td>{change.property}</td><td>{JSON.stringify(change.before)}</td><td>{JSON.stringify(change.after)}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>)}
+    </>}
+  </main>;
+}
+
+function App() {
+  const [editor, setEditor] = useState(() => bpmn.createEditor(bpmn.layout(bpmn.parse(sample))));
+  const [state, setState] = useState<EditorState>(() => editor.state());
+  const [filename, setFilename] = useState('Request intake');
+  const [mode, setMode] = useState<Mode>('Modeler');
+  const [tab, setTab] = useState<Tab>('properties');
+  const [diagramId, setDiagramId] = useState('');
+  const [generation, setGeneration] = useState(0);
+  const [selected, setSelected] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [editLabel, setEditLabel] = useState('');
+  const [labelDraft, setLabelDraft] = useState('');
+  const [source, setSource] = useState('');
+  const [target, setTarget] = useState('');
+  const [connectionType, setConnectionType] = useState<'SequenceFlow' | 'MessageFlow' | 'Association'>('SequenceFlow');
+  const [reconnect, setReconnect] = useState('');
+  const [showLint, setShowLint] = useState(false);
+  const [simulation, setSimulation] = useState<SimulationState | null>(null);
+  const [serial, setSerial] = useState('');
+  const [choice, setChoice] = useState('');
+  const simulator = useRef<Simulator | null>(null);
+  const templates = useRef(new Map<string, Json>());
+  const nameInput = useRef<HTMLInputElement>(null);
+  const importRequest = useRef(0);
+  const [simulationProcess, setSimulationProcess] = useState('');
+  const [simulationStart, setSimulationStart] = useState('');
+
+  const editable = mode === 'Modeler';
+  const preview = useMemo(() => state.diagramIds.length ? state : bpmn.layout(state), [state]);
+  const drawing = useMemo(() => editor.draw(diagramId || undefined), [editor, state, diagramId]);
+  const svg = useMemo(() => editor.renderSvg(diagramId || undefined), [editor, state, diagramId]);
+  const lint = useMemo(() => editor.lint(), [editor, state]);
+  const issues = [...state.diagnostics, ...drawing.diagnostics, ...lint];
+  const lintIds = new Set(showLint ? issues.flatMap((issue) => issue.element_id ? [issue.element_id] : []) : []);
+  const tokenIds = new Set(simulation?.tokens.map((token) => token.at));
+  const elements = state.model.elements;
+  const processes = elements.filter((e) => e.type_name === 'bpmn:Process' && e.id);
+  const simProcess = simulationProcess || processes[0]?.id || '';
+  const simStarts = elements.filter((e) => e.type_name === 'bpmn:StartEvent' && e.id && e.parent !== undefined && elements[e.parent]?.id === simProcess);
+  const byId = new Map(elements.flatMap((entry) => entry.id ? [[entry.id, entry] as const] : []));
+  const visible = [...drawing.shapes.map((shape) => shape.id), ...drawing.edges.map((edge) => edge.id)];
+  const entry = byId.get(selected);
+  const selectionShape = drawing.shapes.find((shape) => shape.id === selected);
+  const selectionEdge = drawing.edges.find((edge) => edge.id === selected);
+  const propertyFields = entry ? editor.properties(selected).filter((field) => field.key !== 'name') : [];
+  const previewElements = preview.model.elements;
+  const diagram = previewElements.find((element) => element.type_name === 'bpmndi:BPMNDiagram' && element.id === drawing.diagram_id);
+  const plane = diagram ? previewElements.find((element) => element.type_name === 'bpmndi:BPMNPlane' && previewElements[element.parent ?? -1] === diagram) : undefined;
+  const planeRoot = byId.get(value(plane, 'bpmnElement'));
+  const defaultParent = planeRoot?.type_name === 'bpmn:Process'
+    ? planeRoot.id
+    : processes.find((process) => elements.some((e) => e.type_name === 'bpmn:Participant' && value(e, 'processRef') === process.id))?.id;
+  const token = simulation?.tokens.find((item) => String(item.serial) === serial) ?? simulation?.tokens[0];
+  const outgoing = token ? elements.filter((e) => e.type_name === 'bpmn:SequenceFlow' && value(e, 'sourceRef') === token.at) : [];
+
+  useLayoutEffect(() => { if (editLabel) nameInput.current?.focus(); }, [editLabel]);
+
+  function stopSimulation() {
+    simulator.current?.dispose();
+    simulator.current = null;
+    setSimulation(null);
+    setSerial('');
+    setChoice('');
+  }
+
+  function select(id: string) {
+    setSelected(id);
+    if (editLabel !== id) setEditLabel('');
+  }
+
+  function edit(id: string) {
+    const item = byId.get(id);
+    if (!item) return;
+    select(id);
+    setLabelDraft(value(item, 'name') || (item.type_name === 'bpmn:TextAnnotation'
+      ? elements.find((e) => e.tag === 'text' && e.parent !== undefined && elements[e.parent] === item)?.text ?? ''
+      : ''));
+    setTab('properties');
+    setEditLabel(id);
+  }
+
+  function apply(command: Command, notice?: string) {
+    try {
+      const next = editor.apply(command, diagramId || undefined);
+      stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage(notice || 'Diagram updated');
+      if (command.type === 'delete') select('');
+      if (['create', 'connect', 'reconnect'].includes(command.type)) select(command.id);
+      if (command.type === 'renameId') select(command.newId);
+      return true;
+    } catch (error) {
+      setError(errorText(error));
+      return false;
+    }
+  }
+
+  function history(direction: 'undo' | 'redo') {
+    try {
+      const next = editor[direction]();
+      stopSimulation();
+      setState(next);
+      if (!next.model.elements.some((e) => e.id === selected)) select('');
+      const nextDiagrams = next.diagramIds.length ? next.diagramIds : bpmn.layout(next).diagramIds;
+      if (!nextDiagrams.includes(diagramId)) setDiagramId('');
+      setEditLabel('');
+      setError('');
+      setMessage(direction === 'undo' ? 'Edit undone' : 'Edit restored');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function open(xml: string, filename: string) {
+    const next = bpmn.createEditor(bpmn.parse(xml));
+    try {
+      next.draw();
+    } catch (error) {
+      next.dispose();
+      throw error;
+    }
+    editor.dispose();
+    stopSimulation();
+    setEditor(next);
+    setState(next.state());
+    setFilename(filename);
+    setDiagramId('');
+    setSimulationProcess('');
+    setSimulationStart('');
+    setGeneration((value) => value + 1);
+    select('');
+    setSource('');
+    setTarget('');
+    setReconnect('');
+    setError('');
+    setMessage('Diagram opened');
+  }
+
+  function freshId(base: string) {
+    let i = 1;
+    while (byId.has(base + '_' + i)) i++;
+    return base + '_' + i;
+  }
+
+  function add(type: string, label: string) {
+    const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
+    const parent = type === 'Participant'
+      ? planeRoot?.type_name === 'bpmn:Collaboration' && planeRoot.id
+      : useParent ? selected : type === 'BoundaryEvent' && entry?.parent !== undefined
+        ? elements[entry.parent]?.id : defaultParent || processes[0]?.id;
+    if (!parent) { setError('Select a compatible process, subprocess or collaboration.'); return; }
+    const host = type === 'BoundaryEvent' ? selectionShape : undefined;
+    const parentShape = useParent ? selectionShape : undefined;
+    const x = host ? host.bounds.x + host.bounds.width - 44 : parentShape ? parentShape.bounds.x + 30 : drawing.viewport.x + 70;
+    const y = host ? host.bounds.y + host.bounds.height - 18 : parentShape ? parentShape.bounds.y + 45 : drawing.viewport.y + drawing.viewport.height - 36;
+    apply({ type: 'create', id: freshId(type), parent, elementType: type, name: label,
+      x, y, attachedTo: host?.id }, label + ' added');
+  }
+
+  function keyboard(event: KeyboardEvent) {
+    if (event.defaultPrevented || !editable || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return;
+    const command = event.ctrlKey || event.metaKey;
+    if (command && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey ? state.canRedo : state.canUndo) history(event.shiftKey ? 'redo' : 'undo');
+    } else if (command && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      if (state.canRedo) history('redo');
+    } else if (selected && (event.key === 'Delete' || event.key === 'F2')) {
+      event.preventDefault();
+      if (event.key === 'Delete') apply({ type: 'delete', id: selected });
+      else edit(selected);
+    } else if (selectionShape && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      const distance = event.shiftKey ? 20 : 4;
+      event.preventDefault();
+      apply({ type: 'move', id: selected,
+        x: selectionShape.bounds.x + (event.key === 'ArrowLeft' ? -distance : event.key === 'ArrowRight' ? distance : 0),
+        y: selectionShape.bounds.y + (event.key === 'ArrowUp' ? -distance : event.key === 'ArrowDown' ? distance : 0),
+      });
+    }
+  }
+
+  async function templateFile(file: File, id: string) {
+    const template: Json = JSON.parse(await readFile(file));
+    const problems = bpmn.validateTemplate(template);
+    if (problems.length) throw new Error(problems.map((issue) => issue.message).join('. '));
+    const node = byId.get(id);
+    const uri = 'http://camunda.org/schema/zeebe/1.0';
+    const oldId = value(node, 'modelerTemplate', uri);
+    const oldVersion = value(node, 'modelerTemplateVersion', uri);
+    const key = oldId + ':' + oldVersion;
+    const previous = templates.current.get(key);
+    if (apply({ type: 'applyTemplate', id, template, previous }, 'Template applied')) {
+      if (template && typeof template === 'object' && !Array.isArray(template)) {
+        templates.current.set(String(template.id) + ':' + (template.version ?? ''), template);
+      }
+    }
+  }
+
+  function beginSimulation() {
+    try {
+      stopSimulation();
+      const next = bpmn.createSimulator(state, simProcess, simulationStart || simStarts[0]?.id);
+      simulator.current = next;
+      setSimulation(next.state());
+      setError('');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function step(trigger: boolean) {
+    try {
+      const next = simulator.current?.step({ serial: token?.serial, choice: choice || undefined, trigger });
+      if (next) {
+        setSimulation(next);
+        if (token && !next.tokens.some((t) => t.serial === token.serial)) {
+          setSerial('');
+          setChoice('');
+        }
+      }
+      setError('');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function diagnosticList(items: Diagnostic[]) {
+    return <ul class="diagnostics">{items.map((issue, index) => <li key={index}>
+      <button class={issue.severity} disabled={!issue.element_id} onClick={() => select(issue.element_id ?? '')}>
+        <span>{issue.message}</span><small>{issue.element_id || issue.code}</small>
+      </button>
+    </li>)}</ul>;
+  }
+
+  useLayoutEffect(() => {
+    window.addEventListener('keydown', keyboard);
+    return () => window.removeEventListener('keydown', keyboard);
+  });
+
+  return <div class="app">
+    <header class="topbar">
+      <div class="brand"><span aria-hidden="true">◇</span>BPMN Workbench</div>
+      <nav aria-label="Workspace">
+        {(['Modeler', 'Viewer', 'Compare'] as const).map((item) =>
+          <button key={item} aria-pressed={mode === item} onClick={() => setMode(item)}>{item}</button>)}
+      </nav>
+      <div class="file-actions">
+        <button onClick={() => { importRequest.current++; open(EMPTY, 'Untitled process'); setMode('Modeler'); }}>New</button>
+        <label class="file-button primary">Open BPMN<input type="file" accept=".bpmn,.xml" aria-label="Open BPMN" onChange={async (event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          const request = ++importRequest.current;
+          try {
+            const xml = await readFile(file);
+            if (request !== importRequest.current) return;
+            open(xml, fileName(file.name));
+            if (mode === 'Compare') setMode('Viewer');
+          } catch (error) {
+            if (request === importRequest.current) setError(errorText(error));
+          }
+        }} /></label>
+      </div>
+    </header>
+    {mode === 'Compare' ? <Compare /> : <>
+      <div class="document-bar">
+        <div class="document-title"><h1>{filename}</h1><span>{drawing.shapes.length} shapes · {drawing.edges.length} connections</span></div>
+        <div class="document-actions">
+          {preview.diagramIds.length > 1 && <label>Diagram <select aria-label="Diagram" value={diagramId || drawing.diagram_id}
+            onChange={(event) => { setDiagramId(event.currentTarget.value); select(''); }}>
+            {preview.diagramIds.map((id) => <option key={id} value={id}>{id}</option>)}
+          </select></label>}
+          {editable && <div class="button-group">
+            <button disabled={!state.canUndo} onClick={() => history('undo')}>Undo</button>
+            <button disabled={!state.canRedo} onClick={() => history('redo')}>Redo</button>
+          </div>}
+          <button onClick={() => download(filename + '.bpmn', state.xml, 'application/xml')}>BPMN ↓</button>
+          <button onClick={() => download(filename + '.svg', svg, 'image/svg+xml')}>SVG ↓</button>
+        </div>
+      </div>
+      {error && <div class="notice error" role="alert">{error}<button aria-label="Dismiss error" onClick={() => setError('')}>×</button></div>}
+      <main class="workspace">
+        <aside class="sidebar panel" aria-label="Diagram elements">
+          {editable && <section>
+            <h2>Add elements</h2>
+            <div class="palette">{palette.map(([type, label, glyph]) =>
+              <button key={type} onClick={() => add(type, label)}><span aria-hidden="true">{glyph}</span>{label}</button>)}
+            </div>
+          </section>}
+          <section>
+            <h2>Elements</h2>
+            {visible.length ? <ul class="element-list">{visible.map((id, index) => {
+              const element = byId.get(id);
+              return <li key={id + index}><button aria-pressed={selected === id} onClick={() => select(id)}
+                onDblClick={() => editable && edit(id)}><span>{displayName(element)}</span><small>{typeName(element)}</small></button></li>;
+            })}</ul> : <p class="muted">This diagram is empty.</p>}
+          </section>
+        </aside>
+        <section class="canvas panel" aria-label="BPMN drawing">
+          <Diagram drawing={drawing} svg={svg} selected={selected} lintIds={lintIds} tokenIds={tokenIds}
+            editable={editable} onSelect={select} onEdit={edit}
+            onMove={(id, point) => apply({ type: 'move', id, ...point })}
+            diagramKey={generation + ':' + diagramId} />
+          <div class="canvas-footer"><span>{selected ? displayName(entry) : 'Nothing selected'}</span>
+            <span role="status">{message || (editable ? 'Drag to move · F2 to rename' : 'Drag the background to pan')}</span></div>
+        </section>
+        <aside class="inspector panel" aria-label="Inspector">
+          <div class="tabs" aria-label="Inspector sections">
+            {(['properties', 'lint', 'simulation'] as const).map((item) =>
+              <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
+                {item === 'properties' ? 'Properties' : item === 'lint' ? 'Lint (' + issues.length + ')' : 'Simulate'}
+              </button>)}
+          </div>
+          {tab === 'properties' && <section class="inspect-content">
+            {entry ? <>
+              <div class="selection-title"><h2>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
+              {editable && <>
+                <form class="stack" key={'name-' + selected + state.xml} onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = new FormData(event.currentTarget).get('name')?.toString() || '';
+                  apply({ type: 'setName', id: selected, name });
+                }}>
+                  <label>Name<input ref={nameInput} name="name" value={editLabel === selected ? labelDraft : undefined}
+                    defaultValue={value(entry, 'name')} onInput={(event) => setLabelDraft(event.currentTarget.value)} /></label>
+                  <div class="button-group"><button type="submit">Save name</button>
+                    <button type="button" class="danger" onClick={() => apply({ type: 'delete', id: selected })}>Delete</button></div>
+                </form>
+                {selectionShape && <details key={'size-' + selected}>
+                  <summary>Size and position</summary>
+                  <form class="stack" key={'position-' + state.xml} onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    apply({ type: 'move', id: selected, x: Number(form.get('x')), y: Number(form.get('y')) });
+                  }}>
+                    <div class="field-pair">
+                      <label>X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x} required /></label>
+                      <label>Y<input type="number" name="y" step="any" defaultValue={selectionShape.bounds.y} required /></label>
+                    </div>
+                    <button>Move</button>
+                  </form>
+                  <form class="stack" key={state.xml} onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    apply({ type: 'resize', id: selected, width: Number(form.get('width')), height: Number(form.get('height')) });
+                  }}>
+                    <div class="field-pair">
+                      <label>Width<input type="number" name="width" min="16" step="any" defaultValue={selectionShape.bounds.width} required /></label>
+                      <label>Height<input type="number" name="height" min="16" step="any" defaultValue={selectionShape.bounds.height} required /></label>
+                    </div>
+                    <button>Resize</button>
+                  </form>
+                </details>}
+                {selectionEdge && <button onClick={() => {
+                  setReconnect(selected); setSource(value(entry, 'sourceRef')); setTarget(value(entry, 'targetRef'));
+                }}>Reconnect flow</button>}
+              </>}
+              {propertyFields.map((field) => <form key={selected + field.key + field.value} class="property-field" onSubmit={(event) => {
+                event.preventDefault();
+                const value = new FormData(event.currentTarget).get('property')?.toString() || '';
+                apply({ type: 'setProperty', id: selected, property: field.key, value });
+              }}>
+                <label>{field.key}
+                  {field.kind === 'Boolean' ? <select name="property" disabled={!editable} defaultValue={field.value}>
+                    <option value="">Default</option><option value="true">True</option><option value="false">False</option>
+                  </select> : <input name="property" readOnly={!editable} defaultValue={field.value} />}
+                </label>{editable && <button type="submit" aria-label={'Save ' + field.key}>Save</button>}
+              </form>)}
+              {editable && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
+                onChange={async (event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) try { await templateFile(file, selected); } catch (error) { setError(errorText(error)); }
+                }} /></label>}
+            </> : <p class="muted">Select an element to see its properties.</p>}
+            {editable && drawing.shapes.length >= 2 && <details open={reconnect ? true : undefined}>
+              <summary>{reconnect ? 'Reconnect ' + reconnect : 'Connect elements'}</summary>
+              <form class="stack" onSubmit={(event) => {
+                event.preventDefault();
+                const success = apply(reconnect
+                  ? { type: 'reconnect', id: reconnect, source, target }
+                  : { type: 'connect', id: freshId(connectionType), source, target, elementType: connectionType });
+                if (success) { setReconnect(''); setSource(''); setTarget(''); }
+              }}>
+                <label>From<select required value={source} onChange={(event) => setSource(event.currentTarget.value)}>
+                  <option value="">Choose an element</option>{drawing.shapes.map((shape) => <option key={shape.id} value={shape.id}>{displayName(byId.get(shape.id))}</option>)}
+                </select></label>
+                <label>To<select required value={target} onChange={(event) => setTarget(event.currentTarget.value)}>
+                  <option value="">Choose an element</option>{drawing.shapes.map((shape) => <option key={shape.id} value={shape.id}>{displayName(byId.get(shape.id))}</option>)}
+                </select></label>
+                {!reconnect && <label>Flow type<select value={connectionType}
+                  onChange={(event) => setConnectionType(event.currentTarget.value as typeof connectionType)}>
+                  <option value="SequenceFlow">Sequence flow</option><option value="MessageFlow">Message flow</option><option value="Association">Association</option>
+                </select></label>}
+                <button>{reconnect ? 'Reconnect' : 'Connect'}</button>
+              </form>
+            </details>}
+          </section>}
+          {tab === 'lint' && <section class="inspect-content">
+            <label class="checkbox"><input type="checkbox" checked={showLint} onChange={(e) => setShowLint(e.currentTarget.checked)} />Show findings on canvas</label>
+            {issues.length ? diagnosticList(issues) : <p class="muted">No findings.</p>}
+          </section>}
+          {tab === 'simulation' && <section class="inspect-content">
+            <div class="stack">
+              <label>Process<select value={simProcess} onChange={(e) => { setSimulationProcess(e.currentTarget.value); setSimulationStart(''); stopSimulation(); }}>
+                {processes.map((process) => <option key={process.id} value={process.id}>{displayName(process)}</option>)}
+              </select></label>
+              {simStarts.length > 1 && <label>Start event<select value={simulationStart}
+                onChange={(e) => { setSimulationStart(e.currentTarget.value); stopSimulation(); }}>
+                {simStarts.map((start) => <option key={start.id} value={start.id}>{displayName(start)}</option>)}
+              </select></label>}
+              {!simulation ? <button disabled={!simProcess} onClick={beginSimulation}>Start simulation</button> : <>
+                {simulation.tokens.length > 0 && <label>Token<select value={token?.serial} onChange={(e) => { setSerial(e.currentTarget.value); setChoice(''); }}>
+                  {simulation.tokens.map((token) => <option value={token.serial} key={token.serial}>{token.serial} · {displayName(byId.get(token.at))}</option>)}
+                </select></label>}
+                {token && byId.get(token.at)?.type_name === 'bpmn:ExclusiveGateway' && <label>Outgoing flow<select value={choice}
+                  onChange={(e) => setChoice(e.currentTarget.value)}>
+                  <option value="">Choose a flow</option>{outgoing.map((flow) => <option value={flow.id} key={flow.id}>{displayName(flow)}</option>)}
+                </select></label>}
+                <div class="button-group">
+                  <button disabled={!token} onClick={() => step(false)}>Step</button>
+                  <button disabled={!token} onClick={() => step(true)}>Trigger</button>
+                  <button onClick={() => { setSimulation(simulator.current?.reset() ?? null); setSerial(''); setChoice(''); }}>Reset</button>
+                </div>
+                {simulation.diagnostics.length > 0 && diagnosticList(simulation.diagnostics)}
+                <ol class="trace" aria-label="Token transitions">{simulation.transitions.map((transition, index) =>
+                  <li key={index}>{transition.action} <strong>{transition.to ?? transition.from}</strong></li>)}</ol>
+              </>}
+            </div>
+          </section>}
+        </aside>
+      </main>
+    </>}
+  </div>;
+}
+
+render(<App />, document.getElementById('app')!);

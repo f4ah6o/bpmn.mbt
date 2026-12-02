@@ -1,0 +1,56 @@
+export class BpmnError extends Error {
+  constructor(diagnostic) {
+    super(diagnostic.message);
+    this.name = 'BpmnError';
+    this.diagnostic = diagnostic;
+  }
+}
+
+export function createApi(invoke) {
+  function call(op, args = {}) {
+    const reply = JSON.parse(invoke(JSON.stringify({ ...args, op })));
+    if (!reply.ok) throw new BpmnError(reply.diagnostic);
+    return reply.value;
+  }
+
+  const document = ({ xml, extensions = [] }) => ({ xml, extensions });
+  const parse = (xml, extensions = []) => ({ ...call('parse', { xml, extensions }), extensions });
+  return {
+    parse,
+    stringify: (doc) => call('stringify', document(doc)),
+    lint: (doc, options) => call('lint', { ...document(doc), ...options }),
+    layout: (doc, options) => ({
+      ...call('layout', { ...document(doc), ...options }), extensions: doc.extensions ?? []
+    }),
+    renderSvg: (doc, diagramId) => call('renderSvg', { ...document(doc), diagramId }),
+    draw: (doc, diagramId) => call('draw', { ...document(doc), diagramId }),
+    diff: (before, after) => call('diff', { before: document(before), after: document(after) }),
+    properties: (doc, id) => call('properties', { ...document(doc), id }),
+    validateTemplate: (template) => call('validateTemplate', { template }),
+    createEditor(doc) {
+      const { handle } = call('createEditor', document(doc));
+      const op = (name, args) => call(name, { handle, ...args });
+      const state = (name, args) => ({ ...op(name, args), extensions: doc.extensions ?? [] });
+      return {
+        state: () => state('editorState'),
+        apply: (command, diagramId) => state('apply', { command, diagramId }),
+        undo: () => state('undo'),
+        redo: () => state('redo'),
+        draw: (diagramId) => op('draw', { diagramId }),
+        renderSvg: (diagramId) => op('renderSvg', { diagramId }),
+        lint: (options) => op('lint', options),
+        properties: (id) => op('properties', { id }),
+        dispose: () => op('closeEditor'),
+      };
+    },
+    createSimulator(doc, processId, startId) {
+      const handle = call('createSimulator', { ...document(doc), processId, startId });
+      return {
+        state: () => call('simulationState', { handle }),
+        step: (options) => call('step', { handle, ...options }),
+        reset: () => call('reset', { handle }),
+        dispose: () => call('closeSimulator', { handle }),
+      };
+    },
+  };
+}

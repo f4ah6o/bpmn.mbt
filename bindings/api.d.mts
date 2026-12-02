@@ -1,0 +1,101 @@
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export interface Diagnostic {
+  code: string;
+  severity: 'warning' | 'error';
+  message: string;
+  element_id?: string;
+  line?: number;
+  column?: number;
+}
+export class BpmnError extends Error {
+  readonly diagnostic: Diagnostic;
+  constructor(diagnostic: Diagnostic);
+}
+export interface Element {
+  id?: string;
+  type_name: string;
+  tag: string;
+  uri: string;
+  property: string;
+  parent?: number;
+  text: string;
+  attributes: { uri: string; name: string; value: string }[];
+}
+export interface XmlDocument { xml: string; extensions?: Json[] }
+export interface Document extends XmlDocument {
+  diagramIds: string[];
+  diagnostics: Diagnostic[];
+  model: {
+    elements: Element[];
+    references: { owner: number; property: string; text: string; target?: number }[];
+  };
+}
+export interface Point { x: number; y: number }
+export interface Bounds extends Point { width: number; height: number }
+export interface Shape {
+  id: string; kind: string; label: string; bounds: Bounds; label_bounds?: Bounds;
+  expanded: boolean; horizontal: boolean; marked: boolean; symbol: string; fill: string; stroke: string;
+}
+export interface Drawing {
+  diagram_id?: string;
+  viewport: Bounds;
+  diagnostics: Diagnostic[];
+  shapes: Shape[];
+  edges: { id: string; kind: string; label: string; points: Point[]; label_bounds?: Bounds; marker: string }[];
+}
+export interface LintOptions {
+  preset?: 'recommended' | 'correctness' | 'none';
+  rules?: Record<string, 'warn' | 'warning' | 'error' | 'off'>;
+}
+export interface LayoutOptions { rootId?: string; regenerate?: boolean }
+export interface Change { id: string; diagram_id?: string; property: string; before: Json; after: Json }
+export interface Diff { added: string[]; removed: string[]; semantic: Change[]; geometry: Change[] }
+export interface Property { key: string; kind: string; value: string }
+export type Command =
+  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
+  | { type: 'delete'; id: string }
+  | { type: 'move'; id: string; x: number; y: number }
+  | { type: 'resize'; id: string; width: number; height: number }
+  | { type: 'connect'; id: string; source: string; target: string; elementType?: 'SequenceFlow' | 'MessageFlow' | 'Association' }
+  | { type: 'reconnect'; id: string; source: string; target: string }
+  | { type: 'setName'; id: string; name: string }
+  | { type: 'renameId'; id: string; newId: string }
+  | { type: 'setProperty'; id: string; property: string; value: string }
+  | { type: 'applyTemplate'; id: string; template: Json; previous?: Json };
+export interface EditorState extends Document { canUndo: boolean; canRedo: boolean }
+export interface Editor {
+  state(): EditorState;
+  apply(command: Command, diagramId?: string): EditorState;
+  undo(): EditorState;
+  redo(): EditorState;
+  draw(diagramId?: string): Drawing;
+  renderSvg(diagramId?: string): string;
+  lint(options?: LintOptions): Diagnostic[];
+  properties(id: string): Property[];
+  dispose(): void;
+}
+export interface SimulationState {
+  tokens: { serial: number; at: string; arrived_by?: string; frame: number }[];
+  transitions: { token: number; from?: string; to?: string; via?: string; action: string }[];
+  diagnostics: Diagnostic[];
+}
+export interface Simulator {
+  state(): SimulationState;
+  step(options?: { serial?: number; choice?: string; trigger?: boolean }): SimulationState;
+  reset(): SimulationState;
+  dispose(): void;
+}
+export interface BpmnApi {
+  parse(xml: string, extensions?: Json[]): Document;
+  stringify(doc: XmlDocument): string;
+  lint(doc: XmlDocument, options?: LintOptions): Diagnostic[];
+  layout(doc: XmlDocument, options?: LayoutOptions): Document;
+  renderSvg(doc: XmlDocument, diagramId?: string): string;
+  draw(doc: XmlDocument, diagramId?: string): Drawing;
+  diff(before: XmlDocument, after: XmlDocument): Diff;
+  properties(doc: XmlDocument, id: string): Property[];
+  validateTemplate(template: Json): Diagnostic[];
+  createEditor(doc: XmlDocument): Editor;
+  createSimulator(doc: XmlDocument, processId: string, startId?: string): Simulator;
+}
+export function createApi(invoke: (input: string) => string): BpmnApi;
