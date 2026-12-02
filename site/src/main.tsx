@@ -284,6 +284,8 @@ function App() {
     ...drawing.shapes.map((shape, index) => ({ id: shape.id, key: details.shape_keys[index] })),
     ...drawing.edges.map((edge, index) => ({ id: edge.id, key: details.edge_keys[index] })),
   ];
+  const representationCounts = new Map<string, number>();
+  for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
   const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
   const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
@@ -581,7 +583,7 @@ function App() {
             {visible.length ? <ul class="element-list">{visible.map(({ id, key }, index) => {
               const element = byId.get(id);
               return <li key={id + index}><button aria-pressed={selectedDi ? selectedDi === key : selected === id} onClick={() => select(id, key)}
-                onDblClick={() => editable && edit(id, key)}><span>{displayName(element)}</span><small>{typeName(element)}{visible.filter((item) => item.id === id).length > 1 ? ' · ' + key : ''}</small></button></li>;
+                onDblClick={() => editable && edit(id, key)}><span>{displayName(element)}</span><small>{typeName(element)}{(representationCounts.get(id) ?? 0) > 1 ? ' · ' + key : ''}</small></button></li>;
             })}</ul> : <p class="muted">This diagram is empty.</p>}
           </section>
         </aside>
