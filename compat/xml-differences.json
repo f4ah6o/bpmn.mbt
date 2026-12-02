@@ -1,0 +1,308 @@
+{
+  "inventoryRows": 1194,
+  "differences": [
+    {
+      "package": "bpmn-auto-layout",
+      "path": "test/fixtures/scenario.multiple-task-gateways-columns.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: XML declaration must be at the start of the document. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-auto-layout/blob/50b69fe91732a64916fd09a90d24f749430d5858/test/fixtures/scenario.multiple-task-gateways-columns.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/draw/events.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: undeclared namespace prefix: bpmn. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/draw/events.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/draw/gateway-type-default.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: whitespace required between XML declaration pseudo-attributes. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/draw/gateway-type-default.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/error/categoryValue.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The fixture places categoryValue directly in definitions rather than inside a category. The local parser retains the element and its reference; the upstream parser reports unrecognized content and drops it.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/error/categoryValue.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/error/duplicate-ids.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The fixture uses a duplicate XML ID. The local model preserves authored elements and reports the duplicate; the upstream reader drops the later element.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/error/duplicate-ids.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/features/replace/data-elements.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "A dataStore root element is authored inside a process. The local parser retains its identity and reference; the upstream reader drops it and warns about the reference.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/features/replace/data-elements.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/import/default-attrs.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: whitespace required between XML declaration pseudo-attributes. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/import/default-attrs.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/import/labels/collaboration.bpmn",
+      "differences": [
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The authored label uses numeric CR and LF references. Local preserves the referenced characters through serialization. Pinned upstream rewrites the CR as a space on reparse.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/import/labels/collaboration.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/import/labels/embedded.bpmn",
+      "differences": [
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The authored label uses numeric CR and LF references. Local preserves the referenced characters through serialization. Pinned upstream rewrites the CR as a space on reparse.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/import/labels/embedded.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/import/labels/external-no-di.bpmn",
+      "differences": [
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The authored label uses numeric CR and LF references. Local preserves the referenced characters through serialization. Pinned upstream rewrites the CR as a space on reparse.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/import/labels/external-no-di.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/import/labels/external.bpmn",
+      "differences": [
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The authored label uses numeric CR and LF references. Local preserves the referenced characters through serialization. Pinned upstream rewrites the CR as a space on reparse.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/import/labels/external.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/multiple-nested-processes.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: undeclared namespace prefix: bpmn. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/multiple-nested-processes.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/fixtures/bpmn/sequence-flows.bpmn",
+      "differences": [
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The authored label uses numeric CR and LF references. Local preserves the referenced characters through serialization. Pinned upstream rewrites the CR as a space on reparse.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/fixtures/bpmn/sequence-flows.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/label-editing/LabelEditing.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The fixture uses a duplicate XML ID. The local model preserves authored elements and reports the duplicate; the upstream reader drops the later element.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/label-editing/LabelEditing.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/modeling/behavior/DataInputAssociationBehavior.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The XML uses an uppercase type-style element name instead of the case-sensitive BPMN schema name. The upstream reader accepts the alternate spelling; local semantic indexing recognizes the schema spelling.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/modeling/behavior/DataInputAssociationBehavior.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/modeling/behavior/SubProcessBehavior.copy-paste.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: unexpected character in tag: '$'. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/modeling/behavior/SubProcessBehavior.copy-paste.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/ordering/ordering-subprocesses.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: XML declaration must be at the start of the document. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/ordering/ordering-subprocesses.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/ordering/wrong-di-order.bpmn",
+      "differences": [
+        "original",
+        "localToUpstream",
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "Task names combine a literal line ending with a numeric LF reference. XML attribute normalization turns the literal line ending into a space and preserves the referenced LF. Upstream treats the literal line ending as another LF.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/ordering/wrong-di-order.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/popup-menu/ReplaceMenuProvider.defaultFlowsFromComplexGateways.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The XML uses an uppercase type-style element name instead of the case-sensitive BPMN schema name. The upstream reader accepts the alternate spelling; local semantic indexing recognizes the schema spelling.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/popup-menu/ReplaceMenuProvider.defaultFlowsFromComplexGateways.bpmn"
+    },
+    {
+      "package": "bpmn-js",
+      "path": "test/spec/features/rules/BpmnRules.attaching.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: undeclared namespace prefix: di. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/test/spec/features/rules/BpmnRules.attaching.bpmn"
+    },
+    {
+      "package": "bpmn-js-differ",
+      "path": "test/fixtures/different-collaboration/after.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The original XML puts surrounding whitespace inside reference elements. Local resolution succeeds; pinned moddle-xml looks up the untrimmed reference and drops it on rewrite. The opt-in export normalization is covered by R8-P2-01.",
+      "source": "https://github.com/bpmn-io/bpmn-js-differ/blob/70a1d81b04acef8d39179495816b91fff68c8970/test/fixtures/different-collaboration/after.bpmn"
+    },
+    {
+      "package": "bpmn-js-differ",
+      "path": "test/fixtures/different-collaboration/before.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "upstream limitation",
+      "evidence": "The original XML puts surrounding whitespace inside reference elements. Local resolution succeeds; pinned moddle-xml looks up the untrimmed reference and drops it on rewrite. The opt-in export normalization is covered by R8-P2-01.",
+      "source": "https://github.com/bpmn-io/bpmn-js-differ/blob/70a1d81b04acef8d39179495816b91fff68c8970/test/fixtures/different-collaboration/before.bpmn"
+    },
+    {
+      "package": "bpmn-moddle",
+      "path": "test/fixtures/bpmn/attrs.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: attribute name cannot start with '.'. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/test/fixtures/bpmn/attrs.bpmn"
+    },
+    {
+      "package": "bpmn-moddle",
+      "path": "test/fixtures/bpmn/error/categoryValue.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The fixture places categoryValue directly in definitions rather than inside a category. The local parser retains the element and its reference; the upstream parser reports unrecognized content and drops it.",
+      "source": "https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/test/fixtures/bpmn/error/categoryValue.bpmn"
+    },
+    {
+      "package": "bpmn-moddle",
+      "path": "test/fixtures/bpmn/error/duplicate-ids.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "The fixture uses a duplicate XML ID. The local model preserves authored elements and reports the duplicate; the upstream reader drops the later element.",
+      "source": "https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/test/fixtures/bpmn/error/duplicate-ids.bpmn"
+    },
+    {
+      "package": "bpmn-moddle",
+      "path": "test/fixtures/bpmn/error/invalid-attributes.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: unexpected character in tag: '$'. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/test/fixtures/bpmn/error/invalid-attributes.bpmn"
+    },
+    {
+      "package": "bpmn-moddle",
+      "path": "test/fixtures/bpmn/error/xmlns-redeclaration.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: duplicate attribute: xmlns. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/test/fixtures/bpmn/error/xmlns-redeclaration.bpmn"
+    },
+    {
+      "package": "bpmnlint",
+      "path": "test/rules/no-bpmndi/valid-no-lanes.bpmn",
+      "differences": [
+        "parse"
+      ],
+      "classification": "invalid input",
+      "evidence": "The pinned XML parser rejects malformed XML: undeclared namespace prefix: bpmn. The upstream BPMN reader accepts the fixture.",
+      "source": "https://github.com/bpmn-io/bpmnlint/blob/2d3f24b146d85f926cda884eb000c7520341e3ff/test/rules/no-bpmndi/valid-no-lanes.bpmn"
+    },
+    {
+      "package": "bpmnlint",
+      "path": "test/rules/no-overlapping-elements/ignore-missing-di.bpmn",
+      "differences": [
+        "original",
+        "upstreamToLocal"
+      ],
+      "classification": "invalid input",
+      "evidence": "A BPMNDiagram has two BPMNPlane children. BPMNDI.xsd allows one. Upstream overwrites the first plane and its DI on rewrite; local serialization retains both.",
+      "source": "https://github.com/bpmn-io/bpmnlint/blob/2d3f24b146d85f926cda884eb000c7520341e3ff/test/rules/no-overlapping-elements/ignore-missing-di.bpmn"
+    }
+  ]
+}

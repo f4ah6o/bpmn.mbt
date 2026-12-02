@@ -1623,6 +1623,30 @@
       },
       "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs).",
       "issues": []
+    },
+    {
+      "id": "xml-inventory-differences",
+      "section": "notation",
+      "name": "Pinned XML and semantic projection differences",
+      "status": "intentionally different",
+      "upstream": {
+        "behavior": "Pinned readers accept some malformed XML or alternate BPMN element spellings and normalize or discard some authored data on write.",
+        "references": [
+          {
+            "label": "Pinned moddle-xml reader",
+            "url": "https://github.com/bpmn-io/moddle-xml/blob/80de2ff167c120dc80327addb82e366a6511ef95/lib/read.js"
+          }
+        ]
+      },
+      "local": {
+        "behavior": "Reject malformed XML and preserve authored BPMN even where a permissive upstream reader would drop it. QName interoperability is available through an opt-in export.",
+        "paths": [
+          "../bpmn_moddle/model.mbt",
+          "../moddle_xml/document.mbt"
+        ]
+      },
+      "evidence": "[Per-fixture classification](xml-differences.json), [regressions](xml-interoperability.test.mjs), and [complete pinned inventory](results/upstream-inventory.jsonl).",
+      "issues": []
     }
   ],
   "conclusion": "The three implementation PRs and their checks are [Viewer wrapping and local snapshots](https://github.com/f4ah6o/bpmn.mbt/pull/3), [DI identity](https://github.com/f4ah6o/bpmn.mbt/pull/4) and [data association routing](https://github.com/f4ah6o/bpmn.mbt/pull/5)."

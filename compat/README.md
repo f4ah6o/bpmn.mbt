@@ -95,3 +95,12 @@ Verify runs the snapshots in the browser suite and repeats them separately
 with the line-break mutation enabled. This run checks that the mismatch
 produces all three PNGs under `test-results/viewer-recheck` in the
 `verification-results` artifact.
+
+### XML inventory differences
+
+The complete 1,194-row pinned inventory contains 12 parser acceptance differences and 17 semantic projection mismatches.
+[XML difference classifications](xml-differences.json) identify each affected fixture, comparison direction, and supporting observation.
+The analysis treats XML acceptance separately from BPMN schema validity and from preservation of authored data.
+Examples include invalid input accepted by the upstream reader and upstream loss of numeric carriage returns or whitespace-delimited references.
+The [XML attribute normalization rules](https://www.w3.org/TR/xml/#AVNormalize) and [BPMN 2.0.2 schemas](https://www.omg.org/spec/BPMN/machine-readable) inform the classifications.
+`npm run test:inventory` checks that all observed differences have a matching classification.

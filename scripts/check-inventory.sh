@@ -9,3 +9,4 @@ while read -r name url rev; do
 done < <(node -e "for(const r of require('./upstream/revisions.json')) console.log(r.package,r.url,r.sha)")
 node scripts/inventory.mjs "$directory" > "$directory/result"
 diff -u compat/results/upstream-inventory.jsonl "$directory/result"
+node scripts/check-xml-differences.mjs
