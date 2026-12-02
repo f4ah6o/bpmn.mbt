@@ -39,6 +39,26 @@ for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     } finally { editor.dispose(); }
   });
 
+  test('checks only the added area, preserving an existing boundary overlap · ' + name, () => {
+    const withTimer = xml.replace('x="213" y="180" width="75"', 'x="240" y="180" width="80"')
+      .replace('<bpmn:sequenceFlow id="AC"', '<bpmn:boundaryEvent id="Timer" attachedToRef="C"><bpmn:timerEventDefinition><bpmn:timeDuration>PT5M</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:boundaryEvent><bpmn:sequenceFlow id="AC"')
+      .replace('<bpmndi:BPMNEdge id="AC_di"', '<bpmndi:BPMNShape id="Timer_di" bpmnElement="Timer"><dc:Bounds x="302" y="183" width="36" height="36"/></bpmndi:BPMNShape><bpmndi:BPMNEdge id="AC_di"');
+    const editor = api.createEditor({ xml: withTimer });
+    try {
+      const checkpoint = editor.state();
+      const timer = bounds(editor, 'Timer');
+      // Only the bottom grows; the timer overlaps the unchanged right edge.
+      editor.moveTaskGrowingSubprocess(address, { x: 110, y: 250 });
+      assert.deepEqual(bounds(editor, 'S'), { x: 80, y: 80, width: 240, height: 236 });
+      assert.deepEqual(bounds(editor, 'Timer'), timer);
+      assert.equal(editor.undo().xml, checkpoint.xml);
+      const undone = editor.state();
+      // The added right band, unlike the bottom, would cover part of the timer.
+      assert.throws(() => editor.moveTaskGrowingSubprocess(address, { x: 260, y: 120 }), hasCode('invalid-container-growth'));
+      assert.deepEqual(editor.state(), undone);
+    } finally { editor.dispose(); }
+  });
+
   test('rejects left, sibling overlap, lane overflow, and invalid coordinates without losing redo · ' + name, () => {
     const editor = api.createEditor({ xml });
     try {

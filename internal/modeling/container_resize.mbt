@@ -76,6 +76,20 @@ pub fn move_task_growing_subprocess(
       )
     }
     let next = { ..frame, width, height, }
+    // Compare the added area, not the entire grown frame. An authored shape
+    // may already overlap the untouched frame (e.g. a child's boundary event).
+    let added_right : Bounds = {
+      x: frame.x + frame.width,
+      y: frame.y,
+      width: width - frame.width,
+      height,
+    }
+    let added_bottom : Bounds = {
+      x: frame.x,
+      y: frame.y + frame.height,
+      width: frame.width,
+      height: height - frame.height,
+    }
     let (_, enclosing) = arrangement_context(
       doc,
       shapes,
@@ -91,7 +105,8 @@ pub fn move_task_growing_subprocess(
       if enclosing.contains(other.index) && encloses(bounds, next) {
         continue
       }
-      if visual_overlap(next, bounds) && !encloses(frame, bounds) {
+      if (added_right.width > 0.0 && visual_overlap(added_right, bounds)) ||
+        (added_bottom.height > 0.0 && visual_overlap(added_bottom, bounds)) {
         raise growth_error(
           "Growing the subprocess would overlap another shape or leave its container",
           task_id,
