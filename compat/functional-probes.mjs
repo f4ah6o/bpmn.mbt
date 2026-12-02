@@ -102,7 +102,60 @@ function simulation() {
     d.code === 'simulation-unsupported' && d.element_id === 'Decision'));
 }
 
-const probes = { commands, qnames, properties, templates, simulation };
+function reviewLabels() {
+  const original = fixture('japanese-labels.bpmn');
+  const withText = (text) => ({ xml: original.replace(/<text>[\s\S]*?<\/text>/, '<text>' + text + '</text>') });
+  const lines = (doc) => [...bpmn.renderSvg(doc).matchAll(/<tspan x="48" y="([^"]+)">([^<]*)<\/tspan>/g)]
+    .map(([, y, text]) => ({ y: Number(y), text }));
+
+  const tall = withText(Array(18).fill('行').join('&#10;'));
+  const viewport = bpmn.draw(tall).viewport;
+  assert.equal(lines(tall).length, 18);
+  assert(lines(tall).at(-1).y > viewport.y + viewport.height);
+
+  const long = 'W'.repeat(80);
+  assert.deepEqual(lines(withText(long)).map((line) => line.text), [long]);
+  // At this width the current heuristic wraps the same number of full- and half-width kana.
+  const wrapped = (ch) => lines(withText(ch.repeat(10))).map((line) => line.text.length);
+  assert.deepEqual(wrapped('ｶ'), wrapped('カ'));
+}
+
+async function reviewRouting() {
+  const xml = fixture('data-associations.bpmn');
+  const moddle = await new BpmnModdle().fromXML(xml);
+  assert.deepEqual(moddle.elementsById.Read.sourceRef.map((entry) => entry.id), ['First', 'Second']);
+
+  const repeated = xml.replace('<d:BPMNShape id="First1"', '<d:BPMNShape id="FirstExtra" bpmnElement="First"><dc:Bounds x="280" y="100" width="36" height="50"/></d:BPMNShape><d:BPMNShape id="First1"');
+  const editor = bpmn.createEditor({ xml: repeated });
+  try {
+    const shapes = () => editor.draw('Diagram1').shapes.filter((shape) => shape.id === 'First');
+    assert.deepEqual(shapes().map((shape) => shape.bounds.x), [280, 40]);
+    editor.apply({ type: 'move', id: 'First', x: 300, y: 100 }, 'Diagram1');
+    assert.deepEqual(shapes().map((shape) => shape.bounds.x), [300, 40]);
+    const edited = editor.apply({ type: 'reconnect', id: 'Read', source: 'Third', target: 'Work' }, 'Diagram1');
+    const reparsed = await new BpmnModdle().fromXML(edited.xml);
+    assert.deepEqual(reparsed.elementsById.Read.sourceRef.map((entry) => entry.id), ['Third', 'Second']);
+    for (const diagram of ['Diagram1', 'Diagram2']) {
+      assert.equal(editor.draw(diagram).edges.find((edge) => edge.id === 'Read').source_id, 'Third');
+    }
+  } finally {
+    editor.dispose();
+  }
+
+  const conversation = bpmn.createEditor({ xml: fixture('notation.bpmn') });
+  try {
+    const drawing = () => conversation.draw('Diagram_C');
+    const original = drawing().edges.find((edge) => edge.id === 'Discussion');
+    assert.equal(original.kind, 'conversation-link');
+    conversation.apply({ type: 'move', id: 'participant', x: 440, y: 50 }, 'Diagram_C');
+    assert.equal(drawing().shapes.find((shape) => shape.id === 'participant').bounds.x, 440);
+    assert.deepEqual(drawing().edges.find((edge) => edge.id === 'Discussion').points, original.points);
+  } finally {
+    conversation.dispose();
+  }
+}
+
+const probes = { commands, qnames, properties, templates, simulation, reviewLabels, reviewRouting };
 const { positionals } = parseArgs({ allowPositionals: true });
 for (const name of positionals.length ? positionals : Object.keys(probes)) {
   assert(Object.hasOwn(probes, name), 'Unknown probe: ' + name);
