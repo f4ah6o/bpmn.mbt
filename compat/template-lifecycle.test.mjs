@@ -117,3 +117,50 @@ test('validates missing conditions and a cycle before editing any fields', () =>
     } finally { editor.dispose(); }
   }
 });
+
+for (const api of [bpmn, wasm]) {
+  test(`template morphs enforce standalone task compatibility · ${api === bpmn ? 'JS' : 'Wasm GC'}`, () => {
+    const doc = (task) => ({
+      xml: `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+        xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:v="urn:vendor">
+        <process id="P">${task}</process></definitions>`,
+    });
+    const template = {
+      id: 'morph-review', name: 'Convert task', version: 1, appliesTo: ['bpmn:Task'],
+      elementType: { value: 'bpmn:UserTask' }, properties: [],
+    };
+    for (const task of [
+      '<scriptTask id="T" scriptFormat="text/plain"/>',
+      '<scriptTask id="T"><script>example</script></scriptTask>',
+      '<task id="T" xsi:type="m:tScriptTask"/>',
+    ]) {
+      const editor = api.createEditor(doc(task));
+      try {
+        const one = editor.apply({ type: 'setName', id: 'T', name: 'Prior edit' });
+        const two = editor.apply({ type: 'setName', id: 'T', name: 'Redo candidate' });
+        assert.equal(editor.undo().xml, one.xml);
+        const checkpoint = editor.state();
+        for (const action of [
+          { type: 'applyTemplate', id: 'T', template },
+          { type: 'replaceTask', id: 'T', elementType: 'UserTask' },
+        ]) {
+          assert.throws(() => editor.apply(action), code('incompatible-task-data'));
+          assert.deepEqual(editor.state(), checkpoint);
+        }
+        assert.equal(editor.redo().xml, two.xml);
+        assert.equal(editor.undo().xml, one.xml);
+      } finally { editor.dispose(); }
+    }
+
+    const editor = api.createEditor(doc('<task id="T" name="Keep" v:authored="yes"><documentation>Preserve</documentation></task>'));
+    try {
+      const before = editor.state();
+      const after = editor.apply({ type: 'applyTemplate', id: 'T', template });
+      assert.match(after.xml, /<userTask\b[^>]* id="T" name="Keep" v:authored="yes"/);
+      assert.match(after.xml, /<documentation>Preserve<\/documentation>/);
+      assert.equal(editor.undo().xml, before.xml);
+      assert.equal(editor.redo().xml, after.xml);
+    } finally { editor.dispose(); }
+  });
+}

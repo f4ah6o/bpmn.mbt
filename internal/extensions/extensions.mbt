@@ -620,20 +620,12 @@ fn morph_task(
 }
 
 ///|
-pub fn replace_task(
+fn validate_task_replacement(
   doc : Document,
   entry : @model.Entry,
-  type_name : String,
+  target : String,
 ) -> Unit raise Failure {
-  let target = "bpmn:" + type_name
-  if !@model_ops.concrete_task(type_name) || !is_a(doc, entry, "Task") {
-    raise fail(
-      "unsupported-task-replacement",
-      "Replace requires two compatible concrete task types",
-      id=id(entry),
-    )
-  }
-  if entry.kind == target {
+  if target == "" || entry.kind == target {
     return
   }
   if entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
@@ -674,6 +666,26 @@ pub fn replace_task(
       )
     }
   }
+}
+
+///|
+pub fn replace_task(
+  doc : Document,
+  entry : @model.Entry,
+  type_name : String,
+) -> Unit raise Failure {
+  let target = "bpmn:" + type_name
+  if !@model_ops.concrete_task(type_name) || !is_a(doc, entry, "Task") {
+    raise fail(
+      "unsupported-task-replacement",
+      "Replace requires two compatible concrete task types",
+      id=id(entry),
+    )
+  }
+  if entry.kind == target {
+    return
+  }
+  validate_task_replacement(doc, entry, target)
   ignore(morph_task(doc, entry, target))
 }
 
@@ -752,6 +764,8 @@ pub fn apply_template_values(
       retained[i] = old.value
     }
   }
+  let target = get_text(@schema.get(template, "elementType"), "value")
+  validate_task_replacement(doc, entry, target)
   let next = assigned_fields(graph, retained, generated)
   for field in owned {
     if !next.any(new => {
@@ -760,11 +774,7 @@ pub fn apply_template_values(
       edit_binding(doc, entry, field.binding, true)
     }
   }
-  let entry = morph_task(
-    doc,
-    entry,
-    get_text(@schema.get(template, "elementType"), "value"),
-  )
+  let entry = morph_task(doc, entry, target)
   for field in next {
     edit_binding(doc, entry, field.binding, false)
   }
