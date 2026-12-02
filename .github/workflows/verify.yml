@@ -49,8 +49,36 @@ jobs:
           moon build bench/native --target native --release
           node scripts/scale-benchmark.mjs > test-results/scale.jsonl
           node scripts/browser-benchmark.mjs > test-results/browser-scale.jsonl
+      - if: '!inputs.update-viewer-snapshots'
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-bindings
+          path: dist/bindings
+          retention-days: 1
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: verification-results
+          path: test-results
+  macos-font-extents:
+    if: '!inputs.update-viewer-snapshots'
+    needs: verify
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-bindings
+          path: dist/bindings
+      - run: npx playwright install chromium
+      - run: npx playwright test compat/label-extents.spec.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-font-extents
           path: test-results

@@ -402,7 +402,7 @@ pub fn render_svg_detailed(
   doc : Document,
   diagram_key? : String,
 ) -> String raise Failure {
-  drawing_svg_detailed(draw_detailed(doc, diagram_key?))
+  @render.render_svg_detailed(doc, diagram_key?)
 }
 
 ///|
