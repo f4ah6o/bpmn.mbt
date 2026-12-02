@@ -347,6 +347,119 @@ fn lane_container(
 }
 
 ///|
+fn containing_representation(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  owners : Set[Int32],
+  child : Bounds,
+  child_id : String,
+) -> @model.Entry? raise Failure {
+  let mut result = None
+  let mut visible = false
+  for shape in shapes {
+    guard doc.resolve(shape, attr(shape, "bpmnElement")) is Some(owner) &&
+      owners.contains(owner.index) &&
+      bounds_node(shape).bind(read_bounds) is Some(bounds) else {
+      continue
+    }
+    visible = true
+    if encloses(bounds, child) {
+      if result is Some(_) {
+        raise fail(
+          "ambiguous-container",
+          "Multiple container representations enclose the original shape",
+          id=child_id,
+        )
+      }
+      result = Some(shape)
+    }
+  }
+  if visible && result is None {
+    raise fail(
+      "outside-container",
+      "The original shape is outside its container representations",
+      id=child_id,
+    )
+  }
+  result
+}
+
+///|
+fn validate_addressed_containment(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  entry : @model.Entry,
+  old : Bounds,
+  next : Bounds,
+) -> Unit raise Failure {
+  fn check(owners : Set[Int32]) -> Unit raise Failure {
+    if !owners.is_empty() &&
+      containing_representation(doc, shapes, owners, old, id(entry))
+      .bind(bounds_node)
+      .bind(read_bounds)
+      is Some(bounds) &&
+      !encloses(bounds, next) {
+      raise fail(
+        "outside-container",
+        "Shape must fit inside its original container representation",
+        id=id(entry),
+      )
+    }
+  }
+  let mut cursor = doc.parent(entry)
+  while cursor is Some(parent) {
+    if kind(parent, "Lane") || is_a(doc, parent, "SubProcess") {
+      check(Set([parent.index]))
+    }
+    if kind(parent, "Process") {
+      let pools = Set([])
+      for participant in doc.entries {
+        if kind(participant, "Participant") &&
+          doc
+          .resolve(participant, attr(participant, "processRef"))
+          .map(e => e.index) ==
+          Some(parent.index) {
+          pools.insert(participant.index)
+        }
+      }
+      check(pools)
+      break
+    }
+    cursor = doc.parent(parent)
+  }
+  let lanes = doc
+    .references()
+    .filter_map(r => {
+      if r.property == "flowNodeRef" &&
+        kind(r.owner, "Lane") &&
+        r.target is Some(node) &&
+        descendant(doc, entry, node) {
+        Some(r.owner)
+      } else {
+        None
+      }
+    })
+  let outer_lanes = Set([])
+  for lane in lanes {
+    if lanes.any(other => {
+        other.index != lane.index && descendant(doc, other, lane)
+      }) {
+      outer_lanes.insert(lane.index)
+    }
+  }
+  for lane in outer_lanes {
+    check(Set([lane]))
+  }
+  let inner_lanes = Set([])
+  for lane in lanes {
+    if !outer_lanes.contains(lane.index) {
+      inner_lanes.insert(lane.index)
+    }
+  }
+  check(inner_lanes)
+}
+
+///|
 fn dock(boundary : Bounds, host : Bounds, x : Double, y : Double) -> Bounds {
   let cx = x + boundary.width / 2.0
   let cy = y + boundary.height / 2.0
@@ -1052,6 +1165,8 @@ fn move_shape(
     height: height.unwrap_or(old.height),
   }
   validate_extent(next.x, next.y, next.width, next.height, id)
+  let plane_members = doc.children(plane)
+  let plane_shapes = plane_members.filter(e => e.kind == "bpmndi:BPMNShape")
   if kind(entry, "BoundaryEvent") {
     let host_id = node_ref(doc, entry, "attachedToRef")
     let host = if addressed {
@@ -1073,6 +1188,8 @@ fn move_shape(
       raise fail("invalid-attachment", "Boundary event host is missing", id~)
     }
     next = dock(next, host, next.x, next.y)
+  } else if addressed {
+    validate_addressed_containment(doc, plane_shapes, entry, old, next)
   } else if first_some(
       lane_container(doc, plane, entry),
       nearby_container(doc, plane, entry),
@@ -1083,7 +1200,6 @@ fn move_shape(
   }
   let moved : Map[Int32, Bounds] = Map([])
   moved[shape.index] = next
-  let plane_members = doc.children(plane)
   fn edit_representations(child : @model.Entry) -> Array[@model.Entry] {
     if addressed {
       plane_members.filter(e => {
@@ -1129,8 +1245,20 @@ fn move_shape(
         guard bounds_node(child_shape).bind(read_bounds) is Some(b) else {
           continue
         }
-        if addressed && !encloses(old, b) {
-          continue
+        if addressed {
+          if !encloses(old, b) {
+            continue
+          }
+          validate_addressed_containment(doc, plane_shapes, child, b, b)
+          ignore(
+            containing_representation(
+              doc,
+              plane_shapes,
+              Set([entry.index]),
+              b,
+              self_id(child),
+            ),
+          )
         }
         let translated = { ..b, x: b.x + dx, y: b.y + dy, }
         if !encloses(next, translated) {
