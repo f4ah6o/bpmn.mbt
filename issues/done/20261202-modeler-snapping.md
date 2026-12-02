@@ -1,9 +1,9 @@
 # Snapping and grid の Modeler 対応
 
-Status: open
-Model: unknown
+Status: done
+Model: gpt-6.2-sol
 Created: 2026-12-02
-Updated: 2026-12-02
+Updated: 2026-12-03
 Branch: feat/20261202-modeler-snapping
 
 ## 概要
@@ -24,15 +24,15 @@ Keyboard nudging uses explicit steps. Dragging has no grid toggle or geometry gu
 
 ## 対象外
 
-外部 JavaScript API との互換性。
+外部 JavaScript API との互換性。境界イベントのドッキングやコンテナ移動、リサイズ、配置時のスナップ。
 
 ## 提案する方針
 
-編集上の制約と履歴は MoonBit に置く。WorkBench は選択と入力を扱う。
+編集上の制約と履歴は既存の MoonBit コマンドに任せる。Workbench はドラッグ時だけ現在の図面の DI を参照し、20 図面単位のグリッドか、近傍の端・中心線に入力を補正する。ガイドの距離は表示上のピクセルで判定し、選択中の図形はガイド候補から外す。
 
 ## 受け入れ条件
 
-- [ ] グリッドの有効化と端点・中心線へのガイドを扱う。選択中の複数対象を同じ差分で移動でき、数値入力の精度を保つ。
+- [x] グリッドの有効化と端点・中心線へのガイドを扱う。選択中の複数対象を同じ差分で移動でき、数値入力の精度を保つ。
 
 ## テスト計画
 
@@ -49,3 +49,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ](../../compat/functional-coverage.md)
+
+- 2026-12-03: [座標計算](../../compat/drag-snapping.test.mjs)と[ブラウザー操作](../../compat/drag-snapping.spec.mjs)。拡大時のグリッド、端と中心、かすかな移動を伴わないクリック、数値入力、グループの一括取り消し、レーンの制約を検証する。
