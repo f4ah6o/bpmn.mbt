@@ -10,6 +10,7 @@ import Resolver from 'bpmnlint/lib/resolver/node-resolver';
 import { BpmnModdle } from 'bpmn-moddle';
 import { upstreamProjection, localProjection } from '../compat/projection.mjs';
 
+const measureLayout = process.argv.includes('--measure-layout');
 const revisions = JSON.parse(readFileSync('upstream/revisions.json'));
 for (const { url, sha, license, package: name } of revisions) {
   const root = join(process.argv[2], name.split('/').at(-1));
@@ -40,10 +41,14 @@ for (const { url, sha, license, package: name } of revisions) {
           if (name === 'bpmn-auto-layout' && path.startsWith('test/')) {
             const layout = async (generate) => {
               try {
+                const start = measureLayout ? performance.now() : 0;
                 const first = await generate();
+                const elapsed = measureLayout ? { runtimeMs: performance.now() - start } : {};
+                const drawing = bpmn.draw(first);
                 return {
-                  ...layoutMetrics(first, bpmn.draw(first)),
-                  deterministic: isDeepStrictEqual(bpmn.draw(first), bpmn.draw(await generate())),
+                  ...layoutMetrics(first, drawing),
+                  ...elapsed,
+                  deterministic: isDeepStrictEqual(drawing, bpmn.draw(await generate())),
                 };
               } catch (e) {
                 return { error: e.diagnostic?.code ?? e.name };

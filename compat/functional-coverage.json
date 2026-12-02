@@ -709,7 +709,7 @@
           "../internal/layout/crossings.mbt"
         ]
       },
-      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs).",
+      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. The inventory also records segment overlaps and contacts, lengths, bends and occupied bounds. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs).",
       "issues": [
         "../issues/done/20261202-reduce-layout-edge-crossings.md"
       ]
