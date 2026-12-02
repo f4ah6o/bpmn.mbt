@@ -54,6 +54,8 @@ export function createApi(invoke) {
         state: () => state('editorState'),
         apply: (command, diagramId) => state('apply', { command: withGeneratedValues(command), diagramId }),
         applyOnDiagram: (command, diagramKey) => state('apply', { command: withGeneratedValues(command), diagramKey }),
+        applyBatch: (commands, diagramId) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramId }),
+        applyBatchOnDiagram: (commands, diagramKey) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramKey }),
         undo: () => state('undo'),
         redo: () => state('redo'),
         draw: (diagramId) => op('draw', { diagramId }),

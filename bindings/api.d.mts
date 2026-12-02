@@ -95,6 +95,8 @@ export interface Editor {
   state(): EditorState;
   apply(command: Command, diagramId?: string): EditorState;
   applyOnDiagram(command: Command, diagramKey: string): EditorState;
+  applyBatch(commands: readonly Command[], diagramId?: string): EditorState;
+  applyBatchOnDiagram(commands: readonly Command[], diagramKey: string): EditorState;
   undo(): EditorState;
   redo(): EditorState;
   draw(diagramId?: string): Drawing;
