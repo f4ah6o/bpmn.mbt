@@ -8,30 +8,46 @@ const isGrid = (page) => page.getByRole('button', { name: 'Snap to grid', exact:
 const isGuides = (page) => page.getByRole('button', { name: 'Snap to shapes', exact: true });
 const undo = (page) => page.getByRole('button', { name: 'Undo', exact: true });
 
-async function open(page, fractional = false) {
+async function open(page, { fractional = false, boundary = false } = {}) {
   await page.goto('/');
   let xml = await readFile(new URL('./fixtures/arrange.bpmn', import.meta.url), 'utf8');
   xml = xml.replace('x="195" y="490"', 'x="245" y="490"');
   if (fractional) xml = xml.replace('x="80" y="60"', 'x="80.25" y="60"');
+  if (boundary) {
+    xml = xml
+      .replace('<bpmn:flowNodeRef>B</bpmn:flowNodeRef>', '<bpmn:flowNodeRef>B</bpmn:flowNodeRef><bpmn:flowNodeRef>Timer</bpmn:flowNodeRef>')
+      .replace('<bpmn:sequenceFlow', `<bpmn:boundaryEvent id="Timer" attachedToRef="B">
+        <bpmn:timerEventDefinition><bpmn:timeDuration>PT5M</bpmn:timeDuration></bpmn:timerEventDefinition>
+      </bpmn:boundaryEvent><bpmn:sequenceFlow`)
+      .replace('<bpmndi:BPMNEdge id="AB_di"', `<bpmndi:BPMNShape id="Timer_di" bpmnElement="Timer">
+        <dc:Bounds x="297" y="142" width="36" height="36"/>
+      </bpmndi:BPMNShape><bpmndi:BPMNEdge id="AB_di"`);
+  }
   await page.getByLabel('Open BPMN').setInputFiles({
     name: 'snap.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
   });
   await expect(page.getByRole('heading', { name: 'snap', exact: true })).toBeVisible();
 }
 
-async function drag(page, id, dx, dy) {
-  const target = shape(page, id);
+async function screenPoint(page, x, y) {
+  return svg(page).evaluate((el, { x, y }) => {
+    const point = new DOMPoint(x, y).matrixTransform(el.getScreenCTM());
+    return { x: point.x, y: point.y };
+  }, { x, y });
+}
+
+async function drag(page, id, dx, dy, selector = 'rect') {
+  const target = item(page, id).locator(selector).first();
   await expect(target).toBeVisible();
-  const position = await target.evaluate((rect, { dx, dy }) => {
-    const matrix = rect.ownerSVGElement.getScreenCTM();
-    const b = rect.getBBox();
-    const start = new DOMPoint(b.x + b.width / 2, b.y + b.height / 2).matrixTransform(matrix);
-    const end = new DOMPoint(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy).matrixTransform(matrix);
-    return { x: start.x, y: start.y, endX: end.x, endY: end.y };
-  }, { dx, dy });
-  await page.mouse.move(position.x, position.y);
+  const { x, y } = await target.evaluate(el => {
+    const b = el.getBBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  });
+  const start = await screenPoint(page, x, y);
+  const end = await screenPoint(page, x + dx, y + dy);
+  await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(position.endX, position.endY, { steps: 5 });
+  await page.mouse.move(end.x, end.y, { steps: 5 });
 }
 
 test('grid is opt-in at any zoom and leaves clicks and exact inspector input alone', async ({ page }) => {
@@ -74,7 +90,7 @@ test('grid is opt-in at any zoom and leaves clicks and exact inspector input alo
 });
 
 test('shape guides preserve fractional coordinates and disappear on release or cancellation', async ({ page }) => {
-  await open(page, true);
+  await open(page, { fractional: true });
   const b = shape(page, 'B');
   await isGuides(page).click();
   await expect(isGuides(page)).toHaveAttribute('aria-pressed', 'true');
@@ -141,5 +157,46 @@ test('snapping cannot move a shape out of its lane', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Shape must fit inside its original container representation');
   await expect(b).toHaveAttribute('x', '195');
   await expect(b).toHaveAttribute('y', '120');
+  await expect(undo(page)).toBeDisabled();
+});
+
+test('release outside before capture does not resume the drag on reentry', async ({ page }) => {
+  await open(page, { fractional: true });
+  await isGuides(page).click();
+  await expect(isGuides(page)).toHaveAttribute('aria-pressed', 'true');
+  const start = await screenPoint(page, 255, 160);
+  const end = await screenPoint(page, 143, 163);
+  const outside = await isGuides(page).boundingBox();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(outside.x + 3, outside.y + 3);
+  await page.mouse.up();
+  await page.mouse.move(end.x, end.y);
+  await expect(svg(page).locator('.drag-snap-guides')).toHaveCount(0);
+  await expect(item(page, 'B')).not.toHaveAttribute('transform', /translate/);
+  await expect(shape(page, 'B')).toHaveAttribute('x', '195');
+  await expect(undo(page)).toBeDisabled();
+
+  // Ordinary shape clicks still reach the shape, including double-click editing.
+  await item(page, 'B').dblclick();
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
+});
+
+test('an attached boundary event retains its unsnapped docking and undo', async ({ page }) => {
+  await open(page, { boundary: true });
+  await isGrid(page).click();
+  await expect(isGrid(page)).toHaveAttribute('aria-pressed', 'true');
+  await isGuides(page).click();
+  await expect(isGuides(page)).toHaveAttribute('aria-pressed', 'true');
+  const event = item(page, 'Timer').locator('ellipse').first();
+  const cy = Number(await event.getAttribute('cy'));
+  await drag(page, 'Timer', 0, 13, 'ellipse');
+  await expect(svg(page).locator('.drag-snap-guides')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(event).toHaveAttribute('cx', '315');
+  await expect.poll(async () => Number(await event.getAttribute('cy')) - cy).toBeGreaterThanOrEqual(12);
+  expect(Number(await event.getAttribute('cy')) - cy).toBeLessThanOrEqual(14);
+  await undo(page).click();
+  await expect(event).toHaveAttribute('cy', String(cy));
   await expect(undo(page)).toBeDisabled();
 });

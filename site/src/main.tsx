@@ -199,6 +199,7 @@ function Diagram({
       }}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
+        clearDrag(event.pointerId);
         const group = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         const id = group?.dataset.element ?? '';
         const diKey = group?.dataset.diKey;
@@ -248,6 +249,12 @@ function Diagram({
         } else if (drag.current) {
           const moving = drag.current;
           if (moving.pointerId !== event.pointerId) return;
+          // Capture starts only for a drag so ordinary clicks still target the
+          // shape. A release outside the stage before capture can be missed.
+          if ((event.buttons & 1) === 0) {
+            clearDrag(event.pointerId);
+            return;
+          }
           moving.moved ||= Math.hypot(point.x - moving.point.x, point.y - moving.point.y) > 3;
           if (moving.moved) {
             if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
