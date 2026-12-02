@@ -86,6 +86,13 @@ for (const { url, sha, license, package: name } of revisions) {
         }
       }
     }
+    if (name === 'bpmn-auto-layout' && path === 'test/fixtures/gateway.multiple.bpmn') {
+      const measured = result.layout?.local;
+      if (measured?.shapes !== 9 || measured?.edges !== 9 || measured?.crossings !== 0 ||
+          measured?.overlaps !== 0 || measured?.outside !== 0 || measured?.undocked !== 0 || !measured.deterministic) {
+        throw new Error('Unexpected regenerated gateway.multiple.bpmn layout: ' + JSON.stringify(measured));
+      }
+    }
     console.log(JSON.stringify(result));
   }
 }

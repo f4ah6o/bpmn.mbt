@@ -1,6 +1,6 @@
 # 複数ゲートウェイを含むレイアウトの交差を減らす
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ Branch: feat/20261202-reduce-layout-edge-crossings
 
 ## 受け入れ条件
 
-- [ ] gateway.multiple.bpmn の交差が 0 になり、図形とエッジの網羅、接続点と包含が維持される。
-- [ ] Native・JS・Wasm GC の決定性と既存のレイアウト品質を検証する。
+- [x] gateway.multiple.bpmn の交差が 0 になり、図形とエッジの網羅、接続点と包含が維持される。
+- [x] Native・JS・Wasm GC の決定性と既存のレイアウト品質を検証する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 固定 fixture は図形 9 件、エッジ 9 件、交差 0 件。インベントリの 21 行で交差が合計 59 件減り、図形・エッジ・包含・ドッキングの指標は一致。100・1,000・10,000 ノードの既存スケール測定を実行。 [回帰テスト](../../compat/layout-quality.test.mjs) · [インベントリ](../../compat/results/upstream-inventory.jsonl)

@@ -1,0 +1,270 @@
+///|
+priv struct GeneratedEdge {
+  node : @tree.Element
+  source : Bounds
+  target : Bounds
+  scope : Bounds?
+  mut points : Array[@di.Point]
+}
+
+///|
+fn orientation(a : @di.Point, b : @di.Point, c : @di.Point) -> Double {
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+///|
+fn proper_crossing(
+  a : @di.Point,
+  b : @di.Point,
+  c : @di.Point,
+  d : @di.Point,
+) -> Bool {
+  orientation(a, b, c) * orientation(a, b, d) < 0.0 &&
+  orientation(c, d, a) * orientation(c, d, b) < 0.0
+}
+
+///|
+fn crossings(
+  points : Array[@di.Point],
+  edges : Array[GeneratedEdge],
+  index : Int32,
+  limit : Int32,
+) -> Int32 {
+  let mut count = 0
+  for j, edge in edges {
+    if j == index {
+      continue
+    }
+    let other = edge.points
+    for a = 1; a < points.length(); a = a + 1 {
+      for b = 1; b < other.length(); b = b + 1 {
+        if proper_crossing(points[a - 1], points[a], other[b - 1], other[b]) {
+          count += 1
+          if count >= limit {
+            return count
+          }
+        }
+      }
+    }
+  }
+  count
+}
+
+///|
+fn compact_points(points : Array[@di.Point]) -> Array[@di.Point] {
+  let result = []
+  for point in points {
+    guard result.last() is Some(last) else {
+      result.push(point)
+      continue
+    }
+    if point == last {
+      continue
+    }
+    if result.get(result.length() - 2) is Some(previous) &&
+      (
+        (
+          point.x == last.x &&
+          last.x == previous.x &&
+          (point.y - last.y) * (last.y - previous.y) >= 0.0
+        ) ||
+        (
+          point.y == last.y &&
+          last.y == previous.y &&
+          (point.x - last.x) * (last.x - previous.x) >= 0.0
+        )
+      ) {
+      ignore(result.pop())
+    }
+    result.push(point)
+  }
+  result
+}
+
+///|
+fn route_length(points : Array[@di.Point]) -> Double {
+  let mut result = 0.0
+  for i = 1; i < points.length(); i = i + 1 {
+    result += (points[i].x - points[i - 1].x).abs() +
+      (points[i].y - points[i - 1].y).abs()
+  }
+  result
+}
+
+///|
+fn passes_interior(a : @di.Point, b : @di.Point, box : Bounds) -> Bool {
+  let right = box.x + box.width
+  let bottom = box.y + box.height
+  if a.x == b.x {
+    box.x < a.x && a.x < right && a.y.max(b.y) > box.y && a.y.min(b.y) < bottom
+  } else {
+    box.y < a.y && a.y < bottom && a.x.max(b.x) > box.x && a.x.min(b.x) < right
+  }
+}
+
+///|
+fn valid_corridor(
+  points : Array[@di.Point],
+  scope : Bounds?,
+  obstacles : Array[Bounds],
+) -> Bool {
+  if points.length() < 2 {
+    return false
+  }
+  if scope is Some(box) &&
+    points.any(p => {
+      p.x < box.x ||
+      p.y < box.y ||
+      p.x > box.x + box.width ||
+      p.y > box.y + box.height
+    }) {
+    return false
+  }
+  for i = 1; i < points.length(); i = i + 1 {
+    if obstacles.any(box => passes_interior(points[i - 1], points[i], box)) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn corridors(
+  a : Bounds,
+  b : Bounds,
+  obstacles : Array[Bounds],
+) -> Array[Array[@di.Point]] {
+  let ax = a.x + a.width / 2.0
+  let ay = a.y + a.height / 2.0
+  let bx = b.x + b.width / 2.0
+  let by = b.y + b.height / 2.0
+  let ar = a.x + a.width
+  let br = b.x + b.width
+  let ad = a.y + a.height
+  let bd = b.y + b.height
+  let result : Array[Array[@di.Point]] = []
+  let min_x = a.x.min(b.x)
+  let max_x = ar.max(br)
+  let min_y = a.y.min(b.y)
+  let max_y = ad.max(bd)
+  let xs = [(ar + b.x) / 2.0, (br + a.x) / 2.0, min_x - 22.0, max_x + 22.0]
+  let ys = [(ad + b.y) / 2.0, (bd + a.y) / 2.0, min_y - 22.0, max_y + 22.0]
+  // Include the outside corridors and a bounded number of nearby obstacles.
+  for box in obstacles {
+    if box.x < max_x + 40.0 &&
+      box.x + box.width > min_x - 40.0 &&
+      box.y < max_y + 40.0 &&
+      box.y + box.height > min_y - 40.0 {
+      xs.push(box.x - 16.0)
+      xs.push(box.x + box.width + 16.0)
+      ys.push(box.y - 16.0)
+      ys.push(box.y + box.height + 16.0)
+      if xs.length() >= 14 {
+        break
+      }
+    }
+  }
+  for x in xs {
+    let start = if x >= ax { ar } else { a.x }
+    let end = if x >= bx { br } else { b.x }
+    result.push([
+      { x: start, y: ay, },
+      { x, y: ay, },
+      { x, y: by, },
+      { x: end, y: by, },
+    ])
+  }
+  for y in ys {
+    let start = if y >= ay { ad } else { a.y }
+    let end = if y >= by { bd } else { b.y }
+    result.push([
+      { x: ax, y: start, },
+      { x: ax, y, },
+      { x: bx, y, },
+      { x: bx, y: end, },
+    ])
+  }
+  let sx = if ax < bx { ar } else { a.x }
+  let tx = if ax < bx { b.x } else { br }
+  let sy = if ay < by { ad } else { a.y }
+  let ty = if ay < by { b.y } else { bd }
+  result.push([{ x: sx, y: ay, }, { x: bx, y: ay, }, { x: bx, y: ty, }])
+  result.push([{ x: ax, y: sy, }, { x: ax, y: by, }, { x: tx, y: by, }])
+  for y in [min_y - 28.0, max_y + 28.0] {
+    let direction = if ax < bx { 1.0 } else { -1.0 }
+    let x1 = sx + direction * 18.0
+    let x2 = tx - direction * 18.0
+    result.push([
+      { x: sx, y: ay, },
+      { x: x1, y: ay, },
+      { x: x1, y, },
+      { x: x2, y, },
+      { x: x2, y: by, },
+      { x: tx, y: by, },
+    ])
+  }
+  result
+}
+
+///|
+fn covers_endpoint(box : Bounds, shape : Bounds) -> Bool {
+  box != shape &&
+  box.x <= shape.x &&
+  box.y <= shape.y &&
+  shape.x + shape.width <= box.x + box.width &&
+  shape.y + shape.height <= box.y + box.height
+}
+
+///|
+fn reduce_crossings(
+  edges : Array[GeneratedEdge],
+  obstacles : Array[Bounds],
+  pools : Array[Bounds],
+) -> Unit {
+  // Large diagrams use the linear initial router. A single bounded pass on
+  // smaller planes gives deterministic choices in their document order.
+  if edges.length() > 128 || obstacles.length() + pools.length() > 192 {
+    return
+  }
+  for index, edge in edges {
+    let count = crossings(edge.points, edges, index, 2147483647)
+    if count == 0 || edge.source == edge.target {
+      continue
+    }
+    let barriers = obstacles.filter(box => {
+      !(covers_endpoint(box, edge.source) && covers_endpoint(box, edge.target))
+    })
+    barriers.append(
+      pools.filter(box => {
+        !covers_endpoint(box, edge.source) && !covers_endpoint(box, edge.target)
+      }),
+    )
+    let mut best = edge.points
+    let mut best_count = count
+    let mut best_length = route_length(best)
+    for raw in corridors(edge.source, edge.target, barriers) {
+      let candidate = compact_points(raw)
+      if !valid_corridor(candidate, edge.scope, barriers) {
+        continue
+      }
+      let next_count = crossings(candidate, edges, index, best_count + 1)
+      if next_count >= count {
+        continue
+      }
+      let next_length = route_length(candidate)
+      if next_count < best_count ||
+        (
+          next_count == best_count &&
+          (
+            candidate.length() < best.length() ||
+            (candidate.length() == best.length() && next_length < best_length)
+          )
+        ) {
+        best = candidate
+        best_count = next_count
+        best_length = next_length
+      }
+    }
+    edge.points = best
+  }
+}
