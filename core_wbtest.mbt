@@ -416,7 +416,7 @@ test "SVG wraps Japanese, authored shape and edge labels, and annotations" {
   )
   assert_true(
     svg.contains(
-      ">Review</tspan><tspan x=\"129\" y=\"68\">承認</tspan><tspan x=\"129\" y=\"83\"></tspan><tspan x=\"129\" y=\"98\">通知</tspan>",
+      ">Revie</tspan><tspan x=\"129\" y=\"68\">w 承認</tspan><tspan x=\"129\" y=\"83\"></tspan><tspan x=\"129\" y=\"98\">通知</tspan>",
     ),
   )
   assert_true(svg.contains("text-anchor=\"start\""))

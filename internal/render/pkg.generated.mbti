@@ -16,6 +16,8 @@ pub fn drawing_svg(Drawing, shape_keys? : Array[String], edge_keys? : Array[Stri
 
 pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
 
+pub fn render_svg_detailed(@bpmn_moddle.Document, diagram_key? : String) -> String raise @bpmn_moddle.Failure
+
 // Errors
 
 // Types and methods
@@ -25,6 +27,7 @@ pub struct DetailedDrawing {
   diagram_keys : Array[String]
   shape_keys : Array[String]
   edge_keys : Array[String]
+  // private fields
 }
 
 #derive(@json.ToJson)

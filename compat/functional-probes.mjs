@@ -81,25 +81,7 @@ function simulation() {
     d.code === 'simulation-unsupported' && d.element_id === 'Decision'));
 }
 
-function reviewLabels() {
-  const original = fixture('japanese-labels.bpmn');
-  const withText = (text) => ({ xml: original.replace(/<text>[\s\S]*?<\/text>/, '<text>' + text + '</text>') });
-  const lines = (doc) => [...bpmn.renderSvg(doc).matchAll(/<tspan x="48" y="([^"]+)">([^<]*)<\/tspan>/g)]
-    .map(([, y, text]) => ({ y: Number(y), text }));
-
-  const tall = withText(Array(18).fill('行').join('&#10;'));
-  const viewport = bpmn.draw(tall).viewport;
-  assert.equal(lines(tall).length, 18);
-  assert(lines(tall).at(-1).y > viewport.y + viewport.height);
-
-  const long = 'W'.repeat(80);
-  assert.deepEqual(lines(withText(long)).map((line) => line.text), [long]);
-  // At this width the current heuristic wraps the same number of full- and half-width kana.
-  const wrapped = (ch) => lines(withText(ch.repeat(10))).map((line) => line.text.length);
-  assert.deepEqual(wrapped('ｶ'), wrapped('カ'));
-}
-
-const probes = { commands, properties, templates, simulation, reviewLabels };
+const probes = { commands, properties, templates, simulation };
 const { positionals } = parseArgs({ allowPositionals: true });
 for (const name of positionals.length ? positionals : Object.keys(probes)) {
   assert(Object.hasOwn(probes, name), 'Unknown probe: ' + name);

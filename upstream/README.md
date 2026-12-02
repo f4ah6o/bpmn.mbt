@@ -26,3 +26,12 @@ All [BPMN and template fixtures](../compat/fixtures/) were written for this proj
 The source pins for the nine JavaScript oracle and descriptor projects are recorded in [revisions.json](revisions.json). Each [inventory record](../compat/results/upstream-inventory.jsonl) identifies the source file at its commit, the repository's declared license, and the comparison or exclusion. The inventory includes every file ending in `.bpmn` or `.xml`, including fragments, snapshots, examples and negative tests. The inventory runner reads the original files from temporary source checkouts. The repository stores measurements and paths. The focused regression fixtures, benchmark generator, MoonBit editor, simulator and SVG renderer were written for this project. The project-specific license decision is pending.
 
 The development harness loads bpmn-js NavigatedViewer for render and simulator comparisons and bpmn-js Modeler for editing comparisons. Its bpmn.io attribution remains visible in the reference images. Pixel comparisons use pngjs and pixelmatch as development dependencies.
+
+## Unicode text layout
+
+The MoonBit renderer uses Unicode 17.0.0 East Asian Width and extended grapheme cluster data.
+The versioned [Unicode Character Database](https://www.unicode.org/Public/17.0.0/ucd/) is distributed under the [Unicode License V3](licenses/unicode.txt).
+The [generator](../scripts/unicode-layout-data.mjs) embeds the SHA-256 of each input and merges adjacent ranges with the same property.
+Place `EastAsianWidth.txt`, `auxiliary/GraphemeBreakProperty.txt`, `emoji/emoji-data.txt`, and `DerivedCoreProperties.txt` in a temporary directory using their base filenames.
+Run `node scripts/unicode-layout-data.mjs DIRECTORY` to regenerate the MoonBit tables.
+The grapheme rules follow [UAX #29, revision 47](https://www.unicode.org/reports/tr29/tr29-47.html).
