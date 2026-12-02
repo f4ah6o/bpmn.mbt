@@ -381,6 +381,24 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       }
       editor_state(editor, diagnostics~)
     }
+    "applyBatch" => {
+      let editor = require_editor(args)
+      guard @schema.get(args, "commands") is Array(commands) else {
+        raise issue(
+          "invalid-command-list", "Provide an array of editor commands",
+        )
+      }
+      let edits = []
+      for value in commands {
+        edits.push(command(value))
+      }
+      let diagnostics = if optional(args, "diagramKey") is Some(key) {
+        editor.apply_batch_on_diagram(edits, key)
+      } else {
+        editor.apply_batch(edits, diagram_id?=optional(args, "diagramId"))
+      }
+      editor_state(editor, diagnostics~)
+    }
     "undo" => {
       let editor = require_editor(args)
       ignore(editor.undo())

@@ -1664,7 +1664,7 @@
       "id": "modeler-bulk-edit",
       "section": "modeler-workflows",
       "name": "Atomic bulk move and delete",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "Bulk move and delete execute compound modeling commands with unified history and rule checks.",
         "references": [
@@ -1679,13 +1679,13 @@
         ]
       },
       "local": {
-        "behavior": "The editor commits one command per history entry. The workbench invokes single-target move and delete.",
+        "behavior": "MoonBit, JS and Wasm GC commit an ordered batch of existing moves, deletes, or other commands as one history entry. The workbench selection still issues single-target edits.",
         "paths": [
           "../editor.mbt",
           "../site/src/main.tsx"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Move two connected nodes, then delete them as a group. Check one history entry and late-target rollback.",
+      "evidence": "[Cross-backend batches and late rollback](batch-edit.test.mjs) and [MoonBit consumer](public_api/consumer_test.mbt).",
       "issues": [
         "../issues/open/20261202-modeler-bulk-edit.md"
       ]

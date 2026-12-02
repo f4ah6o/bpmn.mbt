@@ -125,7 +125,7 @@ pub fn Editor::apply(
   command : Command,
   diagram_id? : String,
 ) -> Array[Diagnostic] raise Failure {
-  self.apply_command(command, diagram_id, None)
+  self.apply_commands([command], diagram_id, None)
 }
 
 ///|
@@ -134,17 +134,69 @@ pub fn Editor::apply_on_diagram(
   command : Command,
   diagram_key : String,
 ) -> Array[Diagnostic] raise Failure {
-  self.apply_command(command, None, Some(diagram_key))
+  self.apply_commands([command], None, Some(diagram_key))
 }
 
 ///|
-fn Editor::apply_command(
+/// Apply ordered edits as a single history entry. A failed edit changes no state.
+pub fn Editor::apply_batch(
   self : Editor,
-  command : Command,
+  commands : Array[Command],
+  diagram_id? : String,
+) -> Array[Diagnostic] raise Failure {
+  self.apply_commands(commands, diagram_id, None)
+}
+
+///|
+/// Apply a batch using the same addressed diagram for all diagram-relative edits.
+pub fn Editor::apply_batch_on_diagram(
+  self : Editor,
+  commands : Array[Command],
+  diagram_key : String,
+) -> Array[Diagnostic] raise Failure {
+  self.apply_commands(commands, None, Some(diagram_key))
+}
+
+///|
+fn Editor::apply_commands(
+  self : Editor,
+  commands : Array[Command],
   diagram_id : String?,
   diagram_key : String?,
 ) -> Array[Diagnostic] raise Failure {
+  if commands.is_empty() {
+    return []
+  }
   let mut candidate = self.current.copy()
+  let diagnostics = []
+  for command in commands {
+    let (edited, warnings) = edit_candidate(
+      candidate, command, diagram_id, diagram_key,
+    )
+    candidate = edited
+    diagnostics.append(warnings)
+  }
+  ignore(stringify(candidate))
+  if self.history_limit > 0 {
+    if self.past.length() == self.history_limit {
+      ignore(self.past.remove(0))
+    }
+    self.past.push(self.current)
+  }
+  self.future.clear()
+  self.current = candidate
+  diagnostics.append(candidate.diagnostics)
+  diagnostics
+}
+
+///|
+fn edit_candidate(
+  document : Document,
+  command : Command,
+  diagram_id : String?,
+  diagram_key : String?,
+) -> (Document, Array[Diagnostic]) raise Failure {
+  let mut candidate = document
   let mut diagnostics = []
   let geometry = match command {
     Create(..)
@@ -294,15 +346,5 @@ fn Editor::apply_command(
       )
   }
   candidate.reindex()
-  ignore(stringify(candidate))
-  if self.history_limit > 0 {
-    if self.past.length() == self.history_limit {
-      ignore(self.past.remove(0))
-    }
-    self.past.push(self.current)
-  }
-  self.future.clear()
-  self.current = candidate
-  diagnostics.append(candidate.diagnostics)
-  diagnostics
+  (candidate, diagnostics)
 }
