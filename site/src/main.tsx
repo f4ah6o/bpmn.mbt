@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
-  Bounds, Command, Diagnostic, Diff, Document, Drawing, EditorState,
+  Bounds, Command, Diagnostic, DetailedDiff, Document, Drawing, EditorState,
   Element, Json, Point, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -177,7 +177,7 @@ function Compare() {
   const [error, setError] = useState('');
   const [view, setView] = useState('semantic');
   const [sources, setSources] = useState(['','']);
-  const result: Diff | null = useMemo(() => files[0] && files[1] ? bpmn.diff(files[0], files[1]) : null, [files]);
+  const result: DetailedDiff | null = useMemo(() => files[0] && files[1] ? bpmn.diffDetailed(files[0], files[1]) : null, [files]);
   return <main class="comparison">
     <h1>Compare diagrams</h1>
     <div class="compare-files">
@@ -217,9 +217,10 @@ function Compare() {
       </section>}
       {(['semantic', 'geometry'] as const).map((name) => view === name && result[name].length > 0 && <section class="panel report" key={name}>
         <h2>{name === 'semantic' ? 'Semantic changes' : 'Geometry changes'}</h2>
-        <div class="table-wrap"><table><thead><tr><th>Element</th><th>Property</th><th>Before</th><th>After</th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Element</th>{name === 'geometry' && <th>DI identity</th>}<th>Property</th><th>Before</th><th>After</th></tr></thead>
           <tbody>{result[name].map((change, index) => <tr key={index}>
             <td>{change.id || 'Definitions'}{change.diagram_id && <small>{change.diagram_id}</small>}</td>
+            {'di_key' in change && <td>{change.di_key}<small>{change.di_kind}</small></td>}
             <td>{change.property}</td><td>{JSON.stringify(change.before)}</td><td>{JSON.stringify(change.after)}</td>
           </tr>)}</tbody>
         </table></div>

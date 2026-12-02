@@ -116,6 +116,28 @@ pub struct Diff {
 
 ///|
 #derive(ToJson)
+pub struct GeometryChange {
+  id : String
+  diagram_id : String
+  property : String
+  before : Json
+  after : Json
+  di_kind : String
+  di_key : String
+  di_id : String?
+}
+
+///|
+#derive(ToJson)
+pub struct DetailedDiff {
+  added : Array[String]
+  removed : Array[String]
+  semantic : Array[Change]
+  geometry : Array[GeometryChange]
+}
+
+///|
+#derive(ToJson)
 pub struct PropertyField {
   key : String
   value : String
@@ -341,6 +363,29 @@ pub fn drawing_svg(drawing : Drawing) -> String {
 ///|
 pub fn diff(before : Document, after : Document) -> Diff {
   public_diff(@diff.diff(before, after))
+}
+
+///|
+/// Compare BPMN files and include the diagram-local identity of each changed DI entry.
+pub fn diff_detailed(before : Document, after : Document) -> DetailedDiff {
+  let result = @diff.diff_detailed(before, after)
+  {
+    added: result.added,
+    removed: result.removed,
+    semantic: result.semantic.map(public_change),
+    geometry: result.geometry.map(fn(change) {
+      {
+        id: change.id,
+        diagram_id: change.diagram_id,
+        property: change.property,
+        before: change.before,
+        after: change.after,
+        di_kind: change.di_kind,
+        di_key: change.di_key,
+        di_id: change.di_id,
+      }
+    }),
+  }
 }
 
 ///|

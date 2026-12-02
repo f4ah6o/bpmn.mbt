@@ -25,6 +25,7 @@ dist/bin/bpmn layout input.bpmn > with-di.bpmn
 dist/bin/bpmn layout with-di.bpmn --regenerate Process_1 > relaid.bpmn
 dist/bin/bpmn render with-di.bpmn > diagram.svg
 dist/bin/bpmn diff before.bpmn after.bpmn
+dist/bin/bpmn diff --di-identity before.bpmn after.bpmn
 dist/bin/bpmn diff --xml before.bpmn after.bpmn
 ```
 
@@ -44,6 +45,7 @@ const withDi = bpmn.layout(before);
 const editor = bpmn.createEditor(withDi);
 const after = editor.apply({ type: 'setName', id: 'Task_1', name: 'Review request' });
 const changes = bpmn.diff(before, after);
+const details = bpmn.diffDetailed(before, after);
 const svg = editor.renderSvg();
 editor.dispose();
 ```
@@ -53,6 +55,15 @@ The editor retains up to 50 undo and redo snapshots in total. Set the limit with
 Use `validate_simulation(doc, process_id, start_id?)` or `validateSimulation(doc, processId, startId?)` to get all preflight diagnostics for a process. The start API applies the same checks before creating the first token. The browser lists the affected elements and disables Start while diagnostics are present.
 
 The Compare view accepts two source files and offers semantic, geometry, and XML views. Geometry includes DI bounds, waypoints and style properties. For a lexical comparison, pass the original strings to `diff_xml(before, after)` or `diffXml(before, after)`. Each returned line starts with a space for context, a minus for removal, or a plus for insertion.
+
+Use MoonBit `diff_detailed`, JS or Wasm GC `diffDetailed`, or CLI
+`diff --di-identity` for geometry rows with `di_kind`, `di_key` and optional
+`di_id`. The workbench displays this identity in its Geometry view.
+The key is the authored DI ID when available. Otherwise it has the form
+`#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
+counting only anonymous peers of the same kind and reference in document
+order. Inserting or reordering anonymous peers can change their keys.
+The default diff API and CLI JSON retain their existing shape.
 
 Load the Wasm GC binding with `loadBpmn(bytes)` from `dist/bindings/wasm.mjs` in a host that supports Wasm GC and JS string builtins. It returns the same API. Both bindings ship TypeScript declarations. Failed binding calls throw `BpmnError` with a structured diagnostic.
 

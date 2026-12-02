@@ -25,6 +25,7 @@ export function createApi(invoke) {
     renderSvg: (doc, diagramId) => call('renderSvg', { ...document(doc), diagramId }),
     draw: (doc, diagramId) => call('draw', { ...document(doc), diagramId }),
     diff: (before, after) => call('diff', { before: document(before), after: document(after) }),
+    diffDetailed: (before, after) => call('diffDetailed', { before: document(before), after: document(after) }),
     properties: (doc, id) => call('properties', { ...document(doc), id }),
     validateTemplate: (template) => call('validateTemplate', { template }),
     diffXml: (before, after) => call('diffXml', { before, after }),

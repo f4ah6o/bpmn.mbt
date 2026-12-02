@@ -4,6 +4,8 @@
 
 ### Added
 
+- Detailed geometry diffs identify the specific DI representation in MoonBit, JS, Wasm GC, the CLI and the workbench.
+
 ### Changed
 
 ### Fixed

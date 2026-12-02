@@ -3,5 +3,5 @@ import { createApi } from './api.mjs';
 
 export { BpmnError } from './api.mjs';
 export const bpmn = createApi(invoke);
-export const { parse, stringify, lint, layout, draw, renderSvg, diff, diffXml, validateSimulation, properties,
+export const { parse, stringify, lint, layout, draw, renderSvg, diff, diffDetailed, diffXml, validateSimulation, properties,
   validateTemplate, createEditor, createSimulator } = bpmn;

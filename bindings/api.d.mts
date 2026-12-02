@@ -52,6 +52,13 @@ export interface LintOptions {
 export interface LayoutOptions { rootId?: string; regenerate?: boolean }
 export interface Change { id: string; diagram_id?: string; property: string; before: Json; after: Json }
 export interface Diff { added: string[]; removed: string[]; semantic: Change[]; geometry: Change[] }
+export interface GeometryChange extends Change {
+  diagram_id: string;
+  di_kind: string;
+  di_key: string;
+  di_id?: string;
+}
+export interface DetailedDiff extends Diff { geometry: GeometryChange[] }
 export interface Property { key: string; kind: string; value: string }
 export type Command =
   | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
@@ -95,6 +102,7 @@ export interface BpmnApi {
   renderSvg(doc: XmlDocument, diagramId?: string): string;
   draw(doc: XmlDocument, diagramId?: string): Drawing;
   diff(before: XmlDocument, after: XmlDocument): Diff;
+  diffDetailed(before: XmlDocument, after: XmlDocument): DetailedDiff;
   properties(doc: XmlDocument, id: string): Property[];
   validateTemplate(template: Json): Diagnostic[];
   diffXml(before: string, after: string): string[];

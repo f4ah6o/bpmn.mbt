@@ -9,6 +9,7 @@ export const layout: BpmnApi['layout'];
 export const draw: BpmnApi['draw'];
 export const renderSvg: BpmnApi['renderSvg'];
 export const diff: BpmnApi['diff'];
+export const diffDetailed: BpmnApi['diffDetailed'];
 export const properties: BpmnApi['properties'];
 export const validateTemplate: BpmnApi['validateTemplate'];
 export const createEditor: BpmnApi['createEditor'];

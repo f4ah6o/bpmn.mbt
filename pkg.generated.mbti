@@ -11,6 +11,8 @@ pub fn diagram_ids(@bpmn_moddle.Document) -> Array[String]
 
 pub fn diff(@bpmn_moddle.Document, @bpmn_moddle.Document) -> Diff
 
+pub fn diff_detailed(@bpmn_moddle.Document, @bpmn_moddle.Document) -> DetailedDiff
+
 pub fn diff_xml(String, String) -> Array[String]
 
 pub fn draw(@bpmn_moddle.Document, diagram_id? : String) -> Drawing raise @bpmn_moddle.Failure
@@ -67,6 +69,14 @@ pub(all) enum Command {
 }
 
 #derive(@json.ToJson)
+pub struct DetailedDiff {
+  added : Array[String]
+  removed : Array[String]
+  semantic : Array[Change]
+  geometry : Array[GeometryChange]
+}
+
+#derive(@json.ToJson)
 pub struct Diff {
   added : Array[String]
   removed : Array[String]
@@ -105,6 +115,18 @@ pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failur
 pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool
 pub fn Editor::undo(Self) -> Bool
+
+#derive(@json.ToJson)
+pub struct GeometryChange {
+  id : String
+  diagram_id : String
+  property : String
+  before : @json.Json
+  after : @json.Json
+  di_kind : String
+  di_key : String
+  di_id : String?
+}
 
 #derive(@json.ToJson)
 pub struct LabelStyle {
