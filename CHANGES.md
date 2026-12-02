@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- Waypoint edits accept endpoints on event, gateway, conversation and activity outlines. Points at empty corners of the bounding box receive a docking diagnostic.
+
 - Generated diagrams use a bounded routing pass to reduce proper edge crossings while preserving docking and containment.
 
 - SVG viewports include multiline and rotated label extents. Unicode 17.0 widths distinguish half-width kana and wrap long runs at grapheme boundaries.

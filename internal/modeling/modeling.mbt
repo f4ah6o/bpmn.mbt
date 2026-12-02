@@ -1786,20 +1786,45 @@ pub fn append_task(
 }
 
 ///|
-fn docked_point(p : Point, b : Bounds) -> Bool {
+fn docked_point(
+  doc : Document,
+  endpoint : @model.Entry,
+  p : Point,
+  b : Bounds,
+) -> Bool {
   let epsilon = 1.0e-7
-  let dx = p.x - b.x
-  let dy = p.y - b.y
-  dx >= -epsilon &&
-  dx <= b.width + epsilon &&
-  dy >= -epsilon &&
-  dy <= b.height + epsilon &&
-  (
-    dx.abs() <= epsilon ||
-    (dx - b.width).abs() <= epsilon ||
-    dy.abs() <= epsilon ||
-    (dy - b.height).abs() <= epsilon
-  )
+  let rx = b.width / 2.0
+  let ry = b.height / 2.0
+  let dx = (p.x - (b.x + rx)).abs()
+  let dy = (p.y - (b.y + ry)).abs()
+  if dx > rx + epsilon || dy > ry + epsilon {
+    return false
+  }
+  if rx > 0.0 && ry > 0.0 {
+    let x = dx / rx
+    let y = dy / ry
+    if is_a(doc, endpoint, "Event") {
+      return (x * x + y * y - 1.0).abs() <= epsilon
+    }
+    if is_a(doc, endpoint, "Gateway") {
+      return (x + y - 1.0).abs() <= epsilon
+    }
+    if is_a(doc, endpoint, "ConversationNode") {
+      return ((y - 1.0).abs() <= epsilon && x <= 0.5 + epsilon) ||
+        (x + y / 2.0 - 1.0).abs() <= epsilon
+    }
+    if is_a(doc, endpoint, "Activity") ||
+      is_a(doc, endpoint, "ChoreographyActivity") {
+      let corner_x = rx.min(8.0)
+      let corner_y = ry.min(8.0)
+      let ox = (dx - (rx - corner_x)) / corner_x
+      let oy = (dy - (ry - corner_y)) / corner_y
+      if ox > 0.0 && oy > 0.0 {
+        return (ox * ox + oy * oy - 1.0).abs() <= epsilon
+      }
+    }
+  }
+  (rx - dx).abs() <= epsilon || (ry - dy).abs() <= epsilon
 }
 
 ///|
@@ -1834,13 +1859,15 @@ pub fn update_waypoints(
     Some(geometry),
     {},
   )
-  guard a.bind(bounds_node).bind(read_bounds) is Some(source_bounds) &&
+  guard source is Some(source) &&
+    target is Some(target) &&
+    a.bind(bounds_node).bind(read_bounds) is Some(source_bounds) &&
     b.bind(bounds_node).bind(read_bounds) is Some(target_bounds) &&
-    docked_point(points[0], source_bounds) &&
-    docked_point(points[points.length() - 1], target_bounds) else {
+    docked_point(doc, source, points[0], source_bounds) &&
+    docked_point(doc, target, points[points.length() - 1], target_bounds) else {
     raise fail(
       "invalid-docking",
-      "The first and last waypoints must touch their selected shapes",
+      "The first and last waypoints must touch the selected shape outlines",
       id=id(edge),
     )
   }

@@ -607,7 +607,7 @@
         ]
       },
       "local": {
-        "behavior": "UpdateWaypoints addresses one BPMN DI edge and requires finite points docked to that representation’s endpoints.",
+        "behavior": "UpdateWaypoints addresses one BPMN DI edge and requires finite points docked to that representation’s endpoint outlines.",
         "paths": [
           "../editor.mbt",
           "../internal/modeling/modeling.mbt",
