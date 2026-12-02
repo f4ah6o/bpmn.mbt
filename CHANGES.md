@@ -4,6 +4,8 @@
 
 ### Added
 
+- Select multiple diagram elements with a modifier or selection rectangle. Move or delete the selection in one undo step.
+
 - Commit a batch of ordered edits as one atomic undo step with the MoonBit, JS and Wasm GC editor APIs.
 
 - Load an exact-version template catalog, update reopened BPMN, unlink template metadata, or remove template-owned fields. Typed conditions and host-generated UUIDs are committed with the edit.

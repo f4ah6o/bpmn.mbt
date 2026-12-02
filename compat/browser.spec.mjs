@@ -329,3 +329,93 @@ test('selects several outgoing flows at an inclusive gateway', async ({ page }) 
   await expect(tokens).toContainText('Record approval');
   await expect(tokens).toContainText('Request changes');
 });
+
+test('adds to the selection, moves it as one edit, and deletes a lasso selection', async ({ page }) => {
+  await page.goto('/');
+  const stage = page.getByTestId('diagram');
+  const review = item(page, 'Review');
+  const decision = item(page, 'Decision');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await elements.getByRole('button', { name: /^Accept request/ }).click({ modifiers: ['Shift'] });
+  await expect(review).toHaveClass(/selected/);
+  await expect(decision).toHaveClass(/selected/);
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+  const original = await review.locator('rect').first().getAttribute('x');
+  const polygon = await decision.locator('polygon').getAttribute('points');
+  await stage.press('ArrowRight');
+  await expect(review.locator('rect').first()).toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).not.toHaveAttribute('points', polygon);
+  const movedPolygon = await decision.locator('polygon').getAttribute('points');
+  const drag = await review.locator('rect').first().boundingBox();
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(drag.x + drag.width / 2 + 27, drag.y + drag.height / 2 + 12, { steps: 6 });
+  await page.mouse.up();
+  await expect(review.locator('rect').first()).not.toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).not.toHaveAttribute('points', movedPolygon);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(review.locator('rect').first()).toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).toHaveAttribute('points', movedPolygon);
+  await undo.click();
+  await expect(review.locator('rect').first()).toHaveAttribute('x', original);
+  await expect(decision.locator('polygon')).toHaveAttribute('points', polygon);
+
+  await page.getByRole('button', { name: 'Select area', exact: true }).click();
+  const a = await review.locator('rect').first().boundingBox();
+  const b = await decision.locator('polygon').boundingBox();
+  await page.mouse.move(Math.min(a.x, b.x) - 4, Math.min(a.y, b.y) - 4);
+  await page.mouse.down();
+  await page.mouse.move(Math.max(a.x + a.width, b.x + b.width) + 4,
+    Math.max(a.y + a.height, b.y + b.height) + 4, { steps: 5 });
+  await page.mouse.up();
+  await expect(review).toHaveClass(/selected/);
+  await expect(decision).toHaveClass(/selected/);
+  await page.getByRole('button', { name: 'Delete selected elements' }).click();
+  await expect(review).toHaveCount(0);
+  await expect(decision).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(review).toBeVisible();
+  await expect(decision).toBeVisible();
+});
+
+test('moves a task and selected boundary timer once in either selection order', async ({ page }) => {
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:b="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    targetNamespace="urn:boundary-selection">
+    <process id="P">
+      <task id="Host" name="Host task"/>
+      <boundaryEvent id="Boundary" name="Boundary timer" attachedToRef="Host">
+        <timerEventDefinition><timeDuration>PT5M</timeDuration></timerEventDefinition>
+      </boundaryEvent>
+    </process>
+    <b:BPMNDiagram id="D"><b:BPMNPlane id="DP" bpmnElement="P">
+      <b:BPMNShape id="HostDi" bpmnElement="Host"><dc:Bounds x="100" y="100" width="120" height="76"/></b:BPMNShape>
+      <b:BPMNShape id="BoundaryDi" bpmnElement="Boundary"><dc:Bounds x="202" y="120" width="36" height="36"/></b:BPMNShape>
+    </b:BPMNPlane></b:BPMNDiagram>
+  </definitions>`;
+  for (const order of [['Boundary timer', 'Host task'], ['Host task', 'Boundary timer']]) {
+    await page.goto('/');
+    await page.getByLabel('Open BPMN').setInputFiles({
+      name: 'boundary-selection.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
+    });
+    const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+    await elements.getByRole('button', { name: new RegExp('^' + order[0]) }).click();
+    await elements.getByRole('button', { name: new RegExp('^' + order[1]) }).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+    const stage = page.getByTestId('diagram');
+    const host = item(page, 'Host').locator('rect').first();
+    const boundary = item(page, 'Boundary').locator('ellipse').first();
+    const y = Number(await host.getAttribute('y'));
+    const cy = Number(await boundary.getAttribute('cy'));
+    await stage.press('ArrowDown');
+    await expect(host).toHaveAttribute('y', String(y + 4));
+    await expect(boundary).toHaveAttribute('cy', String(cy + 4));
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await undo.click();
+    await expect(host).toHaveAttribute('y', String(y));
+    await expect(boundary).toHaveAttribute('cy', String(cy));
+    await expect(undo).toBeDisabled();
+  }
+});
