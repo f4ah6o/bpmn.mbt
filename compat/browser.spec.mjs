@@ -67,7 +67,7 @@ test('selects, renames by keyboard, drags, and reimports edited BPMN', async ({ 
   await page.keyboard.press('Control+Shift+z');
   await expect(node).not.toHaveAttribute('x', String(x));
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'BPMN ↓' }).click();
+  await page.getByRole('button', { name: 'BPMN ↓', exact: true }).click();
   const download = await pending;
   await page.getByLabel('Open BPMN').setInputFiles({
     name: 'edited.bpmn', mimeType: 'application/xml', buffer: await readFile(await download.path()),
@@ -178,4 +178,21 @@ test('shows which DI shape changed in the Geometry view', async ({ page }) => {
   const row = page.getByRole('row').filter({ hasText: 'sendTask_di' });
   await expect(row).toContainText('bpmndi:BPMNShape');
   await expect(row.getByRole('cell', { name: '"red"', exact: true })).toBeVisible();
+});
+
+test('downloads an explicit interoperable BPMN export and retains the default export', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Open BPMN').setInputFiles(fixture('qnames.bpmn'));
+  for (const [label, filename, source, child] of [
+    ['Interoperable BPMN ↓', 'qnames.interoperable.bpmn', 'A', 'F'],
+    ['BPMN ↓', 'qnames.bpmn', 'tns:A', 'tns:F'],
+  ]) {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe(filename);
+    const xml = await readFile(await download.path(), 'utf8');
+    expect(xml).toContain('sourceRef="' + source + '"');
+    expect(xml).toContain('<outgoing>' + child + '</outgoing>');
+  }
 });

@@ -422,3 +422,52 @@ test('DI glyph variants remain distinguishable for instantiation, bands and coll
   assert.deepEqual(choreography.shapes.find(s=>s.id==='RepeatingChoreography').markers,['sequential']);
   assert.equal(bpmn.draw(doc,'Diagram_C').edges[0].kind,'conversation-link');
 });
+
+test('interoperable export preserves reference targets through pinned bpmn-moddle', async () => {
+  const input = fixture('qnames.bpmn');
+  const original = bpmn.parse(input);
+  const output = bpmn.stringifyInteroperable(original);
+  assert.equal(bpmn.stringify(original), original.xml);
+  assert.match(original.xml, /sourceRef="tns:A"/);
+  assert.deepEqual(localProjection(bpmn.parse(output)), localProjection(original));
+  for (const api of [bpmn, wasm]) {
+    assert.equal(api.stringifyInteroperable(original), output);
+    assert.equal(api.stringifyInteroperable({ xml: output }), output);
+  }
+  const moddle = new BpmnModdle();
+  for (const xml of [output, (await moddle.toXML((await moddle.fromXML(output)).rootElement)).xml]) {
+    const { elementsById: e, warnings } = await moddle.fromXML(xml);
+    assert.deepEqual(warnings, []);
+    assert.equal(e.F.sourceRef, e.A);
+    assert.equal(e.F.targetRef, e.B);
+    assert.deepEqual(e.A.outgoing, [e.F]);
+    assert.deepEqual(e.B.incoming, [e.F]);
+    assert.deepEqual(e.Lane.flowNodeRef, [e.A, e.B]);
+    assert.equal(e.Plane.bpmnElement, e.P);
+    assert.equal(e.Shape.bpmnElement, e.A);
+  }
+  const result = invokeCLI('normalize', '--interoperable', fixturePath('qnames.bpmn'));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, output + '\n');
+});
+
+test('interoperable export retains scopes, ambiguity, whitespace and XML fragments', () => {
+  const input = fixture('qnames.bpmn')
+    .replace('<process id="P">', '<process id="P" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:custom="urn:fixture:custom">')
+    .replace('<task id="A"><outgoing>tns:F</outgoing></task>', '<task id="A"><extensionElements><custom:tracking target="tns:A"/></extensionElements><outgoing> \n<![CDATA[tn]]><!--keep--><?hint keep?>s:F\t </outgoing></task>')
+    .replace('<incoming>tns:F</incoming>', '<incoming xmlns:tns="urn:external">tns:F</incoming>')
+    .replace('sourceRef="tns:A" targetRef="tns:B"/>', 'sourceRef="&#9;tns:A  " targetRef="tns:B" custom:target="tns:A"><conditionExpression xsi:type="formalExpression">tns:A</conditionExpression></sequenceFlow><task id="B"/><sequenceFlow id="Unresolved" sourceRef="tns:Missing"/>');
+  for (const api of [bpmn, wasm]) {
+    const doc = api.parse(input, [registered]);
+    const expected = doc.xml
+      .replace('sourceRef="&#x9;tns:A  "', 'sourceRef="&#x9;A  "')
+      .replace(/sourceRef="(&#9;)tns:A  "/, 'sourceRef="$1A  "')
+      .replace('<flowNodeRef>tns:A</flowNodeRef>', '<flowNodeRef>A</flowNodeRef>')
+      .replace('<![CDATA[tn]]><!--keep--><?hint keep?>s:F', '<![CDATA[]]><!--keep--><?hint keep?>F')
+      .replace('bpmnElement="tns:P"', 'bpmnElement="P"')
+      .replace('bpmnElement="tns:A"', 'bpmnElement="A"');
+    assert.notEqual(expected, doc.xml);
+    assert.equal(api.stringifyInteroperable(doc), expected);
+    assert.equal(api.stringify(doc), doc.xml);
+  }
+});

@@ -21,3 +21,15 @@ test "consumer can construct and inspect public types through one import" {
   assert_eq(simulator.state().tokens[0].at, "S")
   ignore(@bpmn.lint(doc, config={ preset: "recommended", rules: {}, }))
 }
+
+///|
+test "consumer can opt in to interoperable serialization" {
+  let (doc, _) = @bpmn.parse(
+    "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" xmlns:tns=\"urn:x\" targetNamespace=\"urn:x\"><process id=\"P\"><task id=\"A\"><outgoing>tns:F</outgoing></task><task id=\"B\"/><sequenceFlow id=\"F\" sourceRef=\"tns:A\" targetRef=\"B\"/></process></definitions>",
+  )
+  let before = @bpmn.stringify(doc)
+  let exported = @bpmn.stringify_interoperable(doc)
+  assert_true(exported.contains("sourceRef=\"A\""))
+  assert_true(exported.contains("<outgoing>F</outgoing>"))
+  assert_eq(@bpmn.stringify(doc), before)
+}

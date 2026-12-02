@@ -1,6 +1,6 @@
 # bpmn-moddle で解決できるローカル参照のエクスポートを追加する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ tns:A を sourceRef に持つフローはローカルでは A に解決される
 
 ## 受け入れ条件
 
-- [ ] 属性と参照子の双方で、bpmn-moddle による往復後も参照先が一致する。
-- [ ] 異なる名前空間、未解決参照、未知の拡張と既定の出力を維持する。
+- [x] 属性と参照子の双方で、bpmn-moddle による往復後も参照先が一致する。
+- [x] 異なる名前空間、未解決参照、未知の拡張と既定の出力を維持する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: MoonBit 、JS 、Wasm GC 、CLI 、ワークベンチに選択式の互換エクスポートを追加。固定版 bpmn-moddle の参照先と、名前空間・曖昧な参照・拡張要素の保全を自動テストで検証。 [バインディングと CLI](../../compat/differential.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [ブラウザー](../../compat/browser.spec.mjs)

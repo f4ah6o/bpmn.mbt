@@ -506,6 +506,13 @@ function App() {
             <button disabled={!state.canRedo} onClick={() => history('redo')}>Redo</button>
           </div>}
           <button onClick={() => download(filename + '.bpmn', state.xml, 'application/xml')}>BPMN ↓</button>
+          <button onClick={() => {
+            try {
+              download(filename + '.interoperable.bpmn', bpmn.stringifyInteroperable(state), 'application/xml');
+            } catch (error) {
+              setError(errorText(error));
+            }
+          }}>Interoperable BPMN ↓</button>
           <button onClick={() => download(filename + '.svg', svg, 'image/svg+xml')}>SVG ↓</button>
         </div>
       </div>

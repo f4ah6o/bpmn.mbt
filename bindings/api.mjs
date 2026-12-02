@@ -18,6 +18,7 @@ export function createApi(invoke) {
   return {
     parse,
     stringify: (doc) => call('stringify', document(doc)),
+    stringifyInteroperable: (doc) => call('stringifyInteroperable', document(doc)),
     lint: (doc, options) => call('lint', { ...document(doc), ...options }),
     layout: (doc, options) => ({
       ...call('layout', { ...document(doc), ...options }), extensions: doc.extensions ?? []

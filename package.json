@@ -10,6 +10,8 @@
     "typecheck": "tsc -p site",
     "test:browser": "playwright test",
     "generate": "node scripts/schema.mjs",
+    "generate:coverage": "node scripts/coverage.mjs",
+    "test:coverage": "node scripts/coverage.mjs --check",
     "build:cli": "moon build cmd --target native --release && mkdir -p dist/bin && cp _build/native/release/build/cmd/cmd.exe dist/bin/bpmn",
     "build": "npm run build:bindings && npm run build:cli && npm run typecheck && npm run build:site",
     "test:core": "moon test --target native && moon test --target js && moon test --target wasm-gc",

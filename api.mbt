@@ -5,6 +5,7 @@ pub using @model {
   type Failure,
   parse,
   stringify,
+  stringify_interoperable,
 }
 
 ///|
