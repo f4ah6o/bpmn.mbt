@@ -127,16 +127,37 @@ fn reset_route(
   target : String,
   message : Bool,
   context? : @model.Entry,
+  repair_refs~ : Bool = false,
 ) -> Unit raise Failure {
   fn endpoint_bounds(property : String, target : String) -> Bounds? {
-    if context is Some(owner) &&
-      edge.get(property) is Some(value) &&
-      doc.resolve(owner, value) is Some(shape) &&
+    fn matches(shape : @model.Entry) -> Bool {
+      doc.is_a(shape, "bpmndi:BPMNShape") &&
       shape.parent == Some(plane.index) &&
-      node_ref(doc, shape, "bpmnElement") == target {
-      return bounds_node(shape).bind(read_bounds)
+      node_ref(doc, shape, "bpmnElement") == target
     }
-    diagram_bounds(doc, plane, target)
+    let explicit = edge.get(property)
+    if context is Some(owner) &&
+      explicit is Some(value) &&
+      doc.resolve(owner, value) is Some(shape) &&
+      matches(shape) &&
+      bounds_node(shape).bind(read_bounds) is Some(bounds) {
+      return Some(bounds)
+    }
+    for shape in doc.children(plane) {
+      if matches(shape) && bounds_node(shape).bind(read_bounds) is Some(bounds) {
+        if repair_refs && explicit is Some(_) && context is Some(owner) {
+          if shape.id() is Some(id) &&
+            doc.resolve(owner, id) is Some(resolved) &&
+            resolved.index == shape.index {
+            edge.set(property, id)
+          } else {
+            edge.unset(property)
+          }
+        }
+        return Some(bounds)
+      }
+    }
+    None
   }
   guard endpoint_bounds("sourceElement", source) is Some(a) &&
     endpoint_bounds("targetElement", target) is Some(b) else {
@@ -650,18 +671,6 @@ pub fn connect(
   }
   for pair in di_entries {
     let (p, edge, context) = pair
-    for endpoint in [("sourceElement", source_id), ("targetElement", target_id)] {
-      let (property, target) = endpoint
-      if context is Some(owner) &&
-        edge.get(property) is Some(value) &&
-        doc.resolve(owner, value) is Some(old_shape) &&
-        node_ref(doc, old_shape, "bpmnElement") != target {
-        match diagram_element(doc, p, target).bind(fn(e) { e.id() }) {
-          Some(di_id) => edge.set(property, di_id)
-          None => edge.unset(property)
-        }
-      }
-    }
     reset_route(
       doc,
       p,
@@ -670,6 +679,7 @@ pub fn connect(
       target_id,
       type_name == "MessageFlow",
       context?,
+      repair_refs=true,
     )
   }
   if type_name == "SequenceFlow" {

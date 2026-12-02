@@ -2,16 +2,7 @@
 using @graph {type Connections, connections, event_defs, has_condition}
 
 ///|
-using @model_ops {
-  attr,
-  children_of,
-  has_child,
-  id,
-  is_a,
-  is_true,
-  kind,
-  node_ref,
-}
+using @model_ops {attr, children_of, id, is_a, is_true, kind, node_ref}
 
 ///|
 using @model {type Diagnostic, type Document}
@@ -180,8 +171,7 @@ pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
   ].contains(e.kind) ||
   is_true(doc, e, "triggeredByEvent") ||
   is_true(doc, e, "isForCompensation") ||
-  has_child(e, "multiInstanceLoopCharacteristics") ||
-  has_child(e, "standardLoopCharacteristics") ||
+  doc.children(e).any(fn(child) { is_a(doc, child, "LoopCharacteristics") }) ||
   (
     (kind(e, "StartEvent") || kind(e, "EndEvent")) &&
     !event_defs(doc, e).is_empty()

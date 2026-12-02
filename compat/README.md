@@ -51,7 +51,7 @@ Recorded on 2026-12-02 with Node v26.14.0 on Linux x64. Each cell is median / p9
 | Modeler oracle | bpmn-js and the local editor create, move, reconnect and delete the same element, then undo and redo. The test compares semantic diffs, references, shape bounds, edge identities and unchanged routes at each step. The attachment records both reroutes for the changed edge. |
 | CI and local artifacts | PRs and pushes to main run the three MoonBit backends, Node suites, browser comparisons, corpus gate and vlmkit. Manual dispatch adds the scale benchmarks. `npm run package:local` builds both distribution archives. |
 
-The local acceptance run passed 15 MoonBit tests on each of Native, JS and Wasm GC, 38 Node tests, and 12 Playwright tests. The packaged MoonBit consumer exercised the public API, and the installed npm tarball ran the same XML diff on JS and Wasm GC. The vlmkit commands exited successfully. The interaction probe reported seven warnings on the selected Modeler tab, empty history and download controls. The focus scan had no findings and the width sweep passed at 39 widths.
+The local acceptance run passed 17 MoonBit tests on each of Native, JS and Wasm GC, 38 Node tests, and 12 Playwright tests. The packaged MoonBit consumer exercised the public API, and the installed npm tarball ran the same XML diff on JS and Wasm GC. The vlmkit commands exited successfully. The interaction probe reported seven warnings on the selected Modeler tab, empty history and download controls. The focus scan had no findings and the width sweep passed at 39 widths.
 
 ### Upstream fixtures
 
