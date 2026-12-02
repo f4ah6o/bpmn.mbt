@@ -1,6 +1,6 @@
 # R3-P2-02 — ラベルの文字幅推定と Unicode の改行範囲を広げる
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ Unicode の幅・改行・書記素境界を基準に推定を改善する。Moo
 
 ## 受け入れ条件
 
-- [ ] 長い分割不能文字列に対する折り返し規則を定義し、半角カナ、合成文字、異体字セレクタ、ZWJ を含む回帰を追加する。
-- [ ] 複数のプラットフォームのフォントで描画を比較し、同じ入力の行分割は Native・JS・Wasm GC で一致する。
+- [x] 長い分割不能文字列に対する折り返し規則を定義し、半角カナ、合成文字、異体字セレクタ、ZWJ を含む回帰を追加する。
+- [x] 複数のプラットフォームのフォントで描画を比較し、同じ入力の行分割は Native・JS・Wasm GC で一致する。
 
 ## テスト計画
 
@@ -50,3 +50,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [UAX #11](https://www.unicode.org/reports/tr11/) · [UAX #14](https://www.unicode.org/reports/tr14/) · [UAX #29](https://www.unicode.org/reports/tr29/) · [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 行配置と範囲を共有し、Unicode 17.0 の幅と書記素境界を固定。Native・JS・Wasm GC、Ubuntu の実測、macOS の比較ワークフローを追加。 [回帰テスト](../../compat/label-layout.test.mjs) · [フォント実測](../../compat/label-extents.spec.mjs) · [Viewer ベースライン候補](https://github.com/f4ah6o/bpmn.mbt/actions/runs/46828934366)

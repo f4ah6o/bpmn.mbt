@@ -1,6 +1,6 @@
 # R3-P2-01 — 複数行ラベルの描画範囲を SVG ビューポートに含める
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ SVG の出力と描画範囲計算で同じ行配置を使い、字送り、行�
 
 ## 受け入れ条件
 
-- [ ] 長い図形・注記・接続ラベルが viewBox の内側に収まる。回転するラベルも対象にする。
-- [ ] 入力の BPMN DI はバイト単位で維持し、Native・JS・Wasm GC で同じ描画範囲を得る。
+- [x] 長い図形・注記・接続ラベルが viewBox の内側に収まる。回転するラベルも対象にする。
+- [x] 入力の BPMN DI はバイト単位で維持し、Native・JS・Wasm GC で同じ描画範囲を得る。
 
 ## テスト計画
 
@@ -50,3 +50,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [描画範囲の実装](../../internal/render/render.mbt#L173) · [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: 行配置と範囲を共有し、Unicode 17.0 の幅と書記素境界を固定。Native・JS・Wasm GC、Ubuntu の実測、macOS の比較ワークフローを追加。 [回帰テスト](../../compat/label-layout.test.mjs) · [フォント実測](../../compat/label-extents.spec.mjs) · [Viewer ベースライン候補](https://github.com/f4ah6o/bpmn.mbt/actions/runs/46828934366)

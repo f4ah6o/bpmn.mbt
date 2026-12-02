@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- SVG viewports include multiline and rotated label extents. Unicode 17.0 widths distinguish half-width kana and wrap long runs at grapheme boundaries.
+
 - Conversation links follow endpoint move, resize and reconnect operations in their collaboration. Automatic rerouting preserves authored waypoint extensions and DI labels. [Issue](issues/done/20261202-remaining-edge-family-routing.md)
 
 - Data associations reroute when their visual endpoints move or resize. Reconnect updates all diagram representations and preserves the association’s authored content.
