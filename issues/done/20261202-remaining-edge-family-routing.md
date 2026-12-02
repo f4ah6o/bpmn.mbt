@@ -1,6 +1,6 @@
 # R5-P2-02 — ConversationLink など描画済みエッジのルーティングを補う
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ BPMN 2.0.2 と記述子に沿って ConversationLink の有効な端点を定義
 
 ## 受け入れ条件
 
-- [ ] ConversationLink の対象図形に対する Move・Resize・Reconnect を検証し、対応する経路が正しい端点につながる。
-- [ ] 無関係な図面や DI ラベルを維持し、対象外の端点変更は原子的に拒否する。Native・JS・Wasm GC と BPMN の再読込で検証する。
+- [x] ConversationLink の対象図形に対する Move・Resize・Reconnect を検証し、対応する経路が正しい端点につながる。
+- [x] 無関係な図面や DI ラベルを維持し、対象外の端点変更は原子的に拒否する。Native・JS・Wasm GC と BPMN の再読込で検証する。
 
 ## テスト計画
 
@@ -50,3 +50,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [BPMN 2.0.2](https://www.omg.org/spec/BPMN/2.0.2/) · [端点解決の実装](../../internal/graph/graph.mbt#L34) · [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: BPMN 2.0.2 §9.5.6 に沿って端点を検証。経路、ウェイポイント拡張、DI ラベル、別図面の保持と失敗時の原子性を確認。 [両バインディング・上流再読込](../../compat/conversation-routing.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt)

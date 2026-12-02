@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- Conversation links follow endpoint move, resize and reconnect operations in their collaboration. Automatic rerouting preserves authored waypoint extensions and DI labels. [Issue](issues/done/20261202-remaining-edge-family-routing.md)
+
 - Data associations reroute when their visual endpoints move or resize. Reconnect updates all diagram representations and preserves the association’s authored content.
 
 - SVG labels wrap to the available width at the configured font size, including Japanese text, explicit line breaks and authored edge labels.
