@@ -385,3 +385,44 @@ test "reconnect routes through a matching shape on the edge plane and restores e
   assert_false(unavailable.can_undo())
   assert_eq(stringify(unavailable.document()), before)
 }
+
+///|
+test "SVG wraps Japanese, authored shape and edge labels, and annotations" {
+  let xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:labels">
+    #|  <process id="P">
+    #|    <task id="A" name="資料「確認」完了"/>
+    #|    <task id="B"/>
+    #|    <sequenceFlow id="F" sourceRef="A" targetRef="B" name="Review 承認&#10;&#10;通知"/>
+    #|    <textAnnotation id="N"><text>がきく、けこ</text></textAnnotation>
+    #|  </process>
+    #|  <d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+    #|    <d:BPMNShape bpmnElement="A"><dc:Bounds x="10" y="50" width="80" height="100"/><d:BPMNLabel labelStyle="Large"><dc:Bounds x="20" y="60" width="40" height="90"/></d:BPMNLabel></d:BPMNShape>
+    #|    <d:BPMNShape bpmnElement="B"><dc:Bounds x="200" y="50" width="80" height="100"/></d:BPMNShape>
+    #|    <d:BPMNShape bpmnElement="N"><dc:Bounds x="10" y="180" width="52" height="85"/></d:BPMNShape>
+    #|    <d:BPMNEdge bpmnElement="F"><di:waypoint x="90" y="100"/><di:waypoint x="200" y="100"/><d:BPMNLabel><dc:Bounds x="110" y="40" width="38" height="75"/></d:BPMNLabel></d:BPMNEdge>
+    #|  </d:BPMNPlane><d:BPMNLabelStyle id="Large"><dc:Font name="Example" size="20" isBold="true"/></d:BPMNLabelStyle></d:BPMNDiagram>
+    #|</definitions>
+  let svg = render_svg(parse(xml).0)
+  assert_true(
+    svg.contains(
+      "<text x=\"40\" y=\"81\" text-anchor=\"middle\" fill=\"#17283a\" font-family=\"Example\" font-size=\"20\" font-weight=\"bold\"",
+    ),
+  )
+  assert_true(
+    svg.contains(
+      ">資料</tspan><tspan x=\"40\" y=\"106\">「確</tspan><tspan x=\"40\" y=\"131\">認」</tspan>",
+    ),
+  )
+  assert_true(
+    svg.contains(
+      ">Review</tspan><tspan x=\"129\" y=\"68\">承認</tspan><tspan x=\"129\" y=\"83\"></tspan><tspan x=\"129\" y=\"98\">通知</tspan>",
+    ),
+  )
+  assert_true(svg.contains("text-anchor=\"start\""))
+  assert_true(
+    svg.contains(
+      ">がき</tspan><tspan x=\"18\" y=\"210\">く、け</tspan><tspan x=\"18\" y=\"225\">こ</tspan>",
+    ),
+  )
+}
