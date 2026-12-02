@@ -33,7 +33,7 @@ Commands read named files and write results to stdout. Diagnostic records go to 
 
 The MoonBit package `f4ah6o/bpmn` exports `parse`, `stringify`, `lint`, `layout`, `draw`, `render_svg`, and `diff`. `parse` returns a document and diagnostics or raises a located parse error. Use `Document::lookup`, generated `Document::bpmn_…` methods, `Document::attribute`, and `Document::references` to inspect it. Pass additional upstream-format descriptors through `extensions`. `Document::rename_id` updates known local references atomically.
 
-Create an `Editor` to apply typed commands and use `undo` and `redo`. `layout` returns a new document. Authored diagrams are preserved by default. Explicit regeneration takes a process or collaboration ID. `draw` uses temporary DI when a document has no diagram.
+Create an `Editor` to apply typed commands and use `undo` and `redo`. The editor owns its document, and `Editor::document` returns an independent copy. Both construction and retrieval can raise a document serialization failure. `layout` returns a new document. Authored diagrams are preserved by default. Explicit regeneration takes a process or collaboration ID. `draw` uses temporary DI when a document has no diagram.
 
 ```js
 import { bpmn } from './dist/bindings/js.mjs';

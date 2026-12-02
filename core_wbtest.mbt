@@ -231,3 +231,19 @@ test "known QName references compare as BPMN IDs" {
   second.rename_id("F1", "Incoming")
   assert_true(stringify(second).contains("r:Incoming"))
 }
+
+///|
+test "editor snapshots stay independent of user documents and returned copies" {
+  let original = parse(workflow).0
+  let before = stringify(original)
+  let editor = Editor::new(original)
+  original.rename_id("T", "ChangedOutside")
+  assert_eq(stringify(editor.document()), before)
+  let exposed = editor.document()
+  ignore(editor.apply(SetName("T", "Edited")))
+  exposed.rename_id("T", "ChangedSnapshot")
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), before)
+  assert_true(editor.redo())
+  assert_true(editor.document().lookup("T") is Some(_))
+}

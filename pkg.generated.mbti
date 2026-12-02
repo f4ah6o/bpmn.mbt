@@ -90,15 +90,13 @@ pub struct Edge {
 }
 
 pub struct Editor {
-  mut current : @bpmn_moddle.Document
-  past : Array[@bpmn_moddle.Document]
-  future : Array[@bpmn_moddle.Document]
+  // private fields
 }
 pub fn Editor::apply(Self, Command, diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
-pub fn Editor::document(Self) -> @bpmn_moddle.Document
-pub fn Editor::new(@bpmn_moddle.Document) -> Self
+pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
+pub fn Editor::new(@bpmn_moddle.Document) -> Self raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool
 pub fn Editor::undo(Self) -> Bool
 

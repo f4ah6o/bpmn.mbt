@@ -311,3 +311,19 @@ test('step/reset parallel split, join, subprocess and manual catch', () => {
   assert.equal(bpmn.stringify(doc), doc.xml);
   sim.dispose();
 });
+
+test('moving a lane moves the complete subtree of a lane-member subprocess', () => {
+  const doc = bpmn.layout(read('collaboration.bpmn'));
+  const editor = bpmn.createEditor(doc);
+  const bounds = () => new Map(editor.draw().shapes.map((shape) => [shape.id, shape.bounds]));
+  const before = bounds();
+  const lane = before.get('FirstLane');
+  editor.apply({ type: 'move', id: 'FirstLane', x: lane.x, y: lane.y + 10 });
+  const after = bounds();
+  for (const id of ['FirstLane', 'Sub', 'SubStart', 'SubWork', 'SubEnd', 'Boundary']) {
+    assert.equal(after.get(id).y, before.get(id).y + 10, id);
+  }
+  assert.deepEqual(after.get('SecondLane'), before.get('SecondLane'));
+  assert.equal(editor.undo().xml, doc.xml);
+  editor.dispose();
+});

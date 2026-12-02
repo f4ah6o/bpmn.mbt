@@ -22,19 +22,19 @@ pub(all) enum Command {
 
 ///|
 pub struct Editor {
-  mut current : Document
-  past : Array[Document]
-  future : Array[Document]
+  priv mut current : Document
+  priv past : Array[Document]
+  priv future : Array[Document]
 }
 
 ///|
-pub fn Editor::new(document : Document) -> Editor {
-  { current: document, past: [], future: [], }
+pub fn Editor::new(document : Document) -> Editor raise Failure {
+  { current: document.copy(), past: [], future: [], }
 }
 
 ///|
-pub fn Editor::document(self : Editor) -> Document {
-  self.current
+pub fn Editor::document(self : Editor) -> Document raise Failure {
+  self.current.copy()
 }
 
 ///|
@@ -258,7 +258,7 @@ fn nearby_container(
 ) -> Bounds? {
   let mut cursor = doc.parent(entry)
   while cursor is Some(parent) {
-    if is_a(doc, parent, "SubProcess") &&
+    if (kind(parent, "Lane") || is_a(doc, parent, "SubProcess")) &&
       diagram_bounds(doc, plane, id(parent)) is Some(bounds) {
       return Some(bounds)
     }
@@ -720,6 +720,22 @@ fn connect(
 }
 
 ///|
+fn inside_lane_member(
+  doc : Document,
+  child : @model.Entry,
+  members : Map[Int32, Bool],
+) -> Bool {
+  let mut cursor = Some(child)
+  while cursor is Some(entry) {
+    if members.contains(entry.index) {
+      return true
+    }
+    cursor = doc.parent(entry)
+  }
+  false
+}
+
+///|
 fn move_shapes(
   doc : Document,
   plane : @model.Entry,
@@ -771,8 +787,8 @@ fn move_shapes(
   let members : Map[Int32, Bool] = Map([])
   if kind(entry, "Lane") {
     for r in doc.references() {
-      if r.owner.index == entry.index &&
-        r.property == "flowNodeRef" &&
+      if r.property == "flowNodeRef" &&
+        descendant(doc, r.owner, entry) &&
         r.target is Some(lane_member) {
         members[lane_member.index] = true
       }
@@ -785,7 +801,7 @@ fn move_shapes(
     if (
         descendant(doc, child, entry) ||
         pool_process.map(fn(p) { descendant(doc, child, p) }).unwrap_or(false) ||
-        members.contains(child.index)
+        (!members.is_empty() && inside_lane_member(doc, child, members))
       ) &&
       diagram_bounds(doc, plane, self_id(child)) is Some(b) {
       let translated = { ..b, x: b.x + dx, y: b.y + dy, }
