@@ -1754,7 +1754,7 @@
       "id": "modeler-reparent",
       "section": "modeler-workflows",
       "name": "Reparenting across lanes and containers",
-      "status": "partially implemented",
+      "status": "unsupported",
       "upstream": {
         "behavior": "A move can supply a new target. BPMN rules validate the target and modeling behaviors update child ownership and connections.",
         "references": [
@@ -1784,7 +1784,7 @@
       "id": "modeler-container-resize",
       "section": "modeler-workflows",
       "name": "Container auto-resize",
-      "status": "partially implemented",
+      "status": "unsupported",
       "upstream": {
         "behavior": "BPMN auto-resize expands a parent to fit added or moved child shapes.",
         "references": [
@@ -1858,7 +1858,7 @@
         ]
       },
       "local": {
-        "behavior": "Append accepts explicit coordinates. Layout generates DI for a diagram, but the append operation does not search for nearby free space.",
+        "behavior": "The workbench suggests a fixed position relative to the source and Append takes explicit coordinates. It cannot search for a free position that respects nearby shapes and lanes.",
         "paths": [
           "../editor.mbt",
           "../internal/layout/layout.mbt"
@@ -1873,7 +1873,7 @@
       "id": "modeler-snapping",
       "section": "modeler-workflows",
       "name": "Snapping and grid",
-      "status": "partially implemented",
+      "status": "unsupported",
       "upstream": {
         "behavior": "Diagram-js snaps drag coordinates to guides and grid spacing. BPMN behavior adjusts grid snapping for modeling actions.",
         "references": [
