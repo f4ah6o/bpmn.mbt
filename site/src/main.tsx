@@ -268,6 +268,8 @@ function App() {
   const [simulation, setSimulation] = useState<SimulationState | null>(null);
   const [serial, setSerial] = useState('');
   const [choice, setChoice] = useState('');
+  const [inclusiveChoices, setInclusiveChoices] = useState<string[]>([]);
+  const [boundaryChoice, setBoundaryChoice] = useState('');
   const simulator = useRef<Simulator | null>(null);
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   const nameInput = useRef<HTMLInputElement>(null);
@@ -349,7 +351,12 @@ function App() {
     ? planeRoot.id
     : processes.find((process) => elements.some((e) => e.type_name === 'bpmn:Participant' && value(e, 'processRef') === process.id))?.id;
   const token = simulation?.tokens.find((item) => String(item.serial) === serial) ?? simulation?.tokens[0];
-  const outgoing = token ? elements.filter((e) => e.type_name === 'bpmn:SequenceFlow' && value(e, 'sourceRef') === token.at) : [];
+  const outgoing = token ? state.model.references.flatMap((reference) => {
+    const flow = elements[reference.owner];
+    return reference.property === 'sourceRef' && flow.type_name === 'bpmn:SequenceFlow' &&
+      reference.target !== undefined && elements[reference.target]?.id === token.at ? [flow] : [];
+  }) : [];
+  const boundaryTargets = simulation ? simulator.current?.boundaryTargets() ?? [] : [];
 
   useLayoutEffect(() => { if (editLabel) nameInput.current?.focus(); }, [editLabel]);
 
@@ -359,6 +366,8 @@ function App() {
     setSimulation(null);
     setSerial('');
     setChoice('');
+    setInclusiveChoices([]);
+    setBoundaryChoice('');
   }
 
   function select(id: string, diKey = '') {
@@ -530,14 +539,33 @@ function App() {
 
   function step(trigger: boolean) {
     try {
-      const next = simulator.current?.step({ serial: token?.serial, choice: choice || undefined, trigger });
+      const options = inclusiveChoices.length && byId.get(token?.at ?? '')?.type_name === 'bpmn:InclusiveGateway'
+        ? { serial: token?.serial, choices: inclusiveChoices }
+        : { serial: token?.serial, choice: choice || undefined, trigger };
+      const next = simulator.current?.step(options);
       if (next) {
         setSimulation(next);
         if (token && !next.tokens.some((t) => t.serial === token.serial)) {
           setSerial('');
           setChoice('');
+          setInclusiveChoices([]);
         }
+        setBoundaryChoice('');
       }
+      setError('');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function triggerBoundary() {
+    const target = boundaryTargets[Number(boundaryChoice)];
+    if (!target || !simulator.current) return;
+    try {
+      const host = target.token_serial !== undefined ? { tokenSerial: target.token_serial } : { frameId: target.frame_id! };
+      setSimulation(simulator.current.triggerBoundary(target.boundary_id, host));
+      setSerial('');
+      setChoice('');
+      setInclusiveChoices([]);
+      setBoundaryChoice('');
       setError('');
     } catch (error) { setError(errorText(error)); }
   }
@@ -874,17 +902,34 @@ function App() {
               </select></label>}
               {!simulation && preflight.length > 0 && diagnosticList(preflight)}
               {!simulation ? <button disabled={!simProcess || preflight.length > 0} onClick={beginSimulation}>Start simulation</button> : <>
-                {simulation.tokens.length > 0 && <label>Token<select value={token?.serial} onChange={(e) => { setSerial(e.currentTarget.value); setChoice(''); }}>
+                {simulation.tokens.length > 0 && <label>Token<select value={token?.serial} onChange={(e) => { setSerial(e.currentTarget.value); setChoice(''); setInclusiveChoices([]); }}>
                   {simulation.tokens.map((token) => <option value={token.serial} key={token.serial}>{token.serial} · {displayName(byId.get(token.at))}</option>)}
                 </select></label>}
                 {token && byId.get(token.at)?.type_name === 'bpmn:ExclusiveGateway' && <label>Outgoing flow<select value={choice}
                   onChange={(e) => setChoice(e.currentTarget.value)}>
                   <option value="">Choose a flow</option>{outgoing.map((flow) => <option value={flow.id} key={flow.id}>{displayName(flow)}</option>)}
                 </select></label>}
+                {token && byId.get(token.at)?.type_name === 'bpmn:InclusiveGateway' && outgoing.length > 1 &&
+                  <fieldset><legend>Outgoing flows</legend>{outgoing.map((flow) => flow.id && <label class="checkbox" key={flow.id}>
+                    <input type="checkbox" checked={inclusiveChoices.includes(flow.id)} onChange={(event) => {
+                      const id = flow.id!;
+                      setInclusiveChoices(event.currentTarget.checked ? [...inclusiveChoices, id] : inclusiveChoices.filter((value) => value !== id));
+                    }} />{displayName(flow)}
+                  </label>)}</fieldset>}
+                {boundaryTargets.length > 0 && <div class="stack">
+                  <label>Boundary timer<select value={boundaryChoice} onChange={(event) => setBoundaryChoice(event.currentTarget.value)}>
+                    <option value="">Choose an active timer</option>
+                    {boundaryTargets.map((target, index) => <option key={index} value={index}>
+                      {displayName(byId.get(target.boundary_id))} · {displayName(byId.get(target.host_id))} · {target.token_serial !== undefined
+                        ? 'Token ' + target.token_serial : 'Frame ' + target.frame_id}
+                    </option>)}
+                  </select></label>
+                  <button disabled={!boundaryChoice} onClick={triggerBoundary}>Trigger boundary timer</button>
+                </div>}
                 <div class="button-group">
                   <button disabled={!token} onClick={() => step(false)}>Step</button>
                   <button disabled={!token} onClick={() => step(true)}>Trigger</button>
-                  <button onClick={() => { setSimulation(simulator.current?.reset() ?? null); setSerial(''); setChoice(''); }}>Reset</button>
+                  <button onClick={() => { setSimulation(simulator.current?.reset() ?? null); setSerial(''); setChoice(''); setInclusiveChoices([]); setBoundaryChoice(''); }}>Reset</button>
                 </div>
                 {simulation.diagnostics.length > 0 && diagnosticList(simulation.diagnostics)}
                 <ol class="trace" aria-label="Token transitions">{simulation.transitions.map((transition, index) =>

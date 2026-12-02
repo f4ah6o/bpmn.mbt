@@ -1,6 +1,6 @@
 # 包含ゲートウェイの分岐と合流をシミュレートする
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ intake.bpmn の Decision を inclusiveGateway に置き換えると、開始前�
 
 ## 受け入れ条件
 
-- [ ] 一つだけ選択した場合と複数選択した場合について、固定版と通過経路が一致する。
-- [ ] 未選択の分岐のために合流が停止せず、Reset で開始前と同じ状態に戻る。
+- [x] 一つだけ選択した場合と複数選択した場合について、固定版と通過経路が一致する。
+- [x] 未選択の分岐のために合流が停止せず、Reset で開始前と同じ状態に戻る。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: トークン・フレームの選択、経路、並行実行、リセットを確認。固定版の token simulation と経路および残存ホストを比較。 [両バインディング](../../compat/advanced-simulation.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [上流比較](../../compat/upstream-browser.spec.mjs)

@@ -77,6 +77,7 @@ The editor supports `Append` for a task and its sequence flow in one undo step, 
 Load a template catalog in the workbench to resolve the exact applied ID and version after opening a BPMN file. Updates require the applied definition and an applicable newer version. Unlink keeps the values and removes template metadata. Remove template values uses the exact definition to clear its owned fields.
 
 Conditions compare typed values with `equals`. The native `ApplyTemplateValues` and `SetTemplateField` commands accept caller-provided UUID v4 strings indexed by property order. JS and Wasm GC request these from host crypto. Reapplication and compatible updates retain committed UUIDs for the same generated binding. Undo and redo restore the committed XML.
+Use `Simulator::step_inclusive` or `step({ choices })` to supply an outgoing subset at an inclusive split. Inclusive joins consume one arrival per participating incoming flow and wait only when a live scope in the same execution frame can reach a missing incoming flow without also reaching one that already has a token. Use `boundary_targets` or `boundaryTargets()` to find active host tokens and frames, then trigger a timer with `trigger_boundary` or `triggerBoundary`. The timer fires on request and follows the boundary route.
 
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,

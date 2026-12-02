@@ -1,6 +1,6 @@
 # 境界イベント付きアクティビティをシミュレートする
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ collaboration.bpmn の Boundary は simulate 開始前に simulation-unsupported
 
 ## 受け入れ条件
 
-- [ ] 割込み時はホストの実行を終了し、非割込み時はホストと境界経路が進行する。
-- [ ] 固定版シミュレータと経路およびトークンの存続を比較し、Reset を検証する。
+- [x] 割込み時はホストの実行を終了し、非割込み時はホストと境界経路が進行する。
+- [x] 固定版シミュレータと経路およびトークンの存続を比較し、Reset を検証する。
 
 ## テスト計画
 
@@ -53,3 +53,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: トークン・フレームの選択、経路、並行実行、リセットを確認。固定版の token simulation と経路および残存ホストを比較。 [両バインディング](../../compat/advanced-simulation.test.mjs) · [公開 MoonBit API](../../compat/public_api/consumer_test.mbt) · [上流比較](../../compat/upstream-browser.spec.mjs)

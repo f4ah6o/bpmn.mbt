@@ -155,7 +155,9 @@ test('captures representative desktop and mobile diagrams with keyboard focus an
 
 test('shows the unsupported boundary event before a token can start', async ({page}) => {
   await page.goto('/');
-  await open(page,'collaboration.bpmn');
+  const xml = (await readFile(fixture('collaboration.bpmn'), 'utf8'))
+    .replace('<timerEventDefinition id="Timer"><timeDuration>PT15M</timeDuration></timerEventDefinition>', '<signalEventDefinition/>');
+  await page.getByLabel('Open BPMN').setInputFiles({ name: 'unsupported-boundary.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
   await page.getByRole('button',{name:'Simulate',exact:true}).click();
   await expect(page.getByRole('button',{name:'Start simulation'})).toBeDisabled();
   await expect(page.locator('.diagnostics').getByRole('button',{name:/Unsupported execution semantics.*Boundary/})).toBeVisible();
@@ -292,4 +294,38 @@ test('loads an exact session template catalog and resolves a reopened version', 
   await page.getByRole('button', { name: 'Unlink template' }).click();
   await expect(page.getByText('Template unlinked', { exact: true })).toBeVisible();
   await expect(page.getByLabel('zeebe:taskDefinition:type', { exact: true })).toHaveValue('new-worker');
+});
+
+test('fires a timer against the selected subprocess frame and resets the simulation', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'collaboration.bpmn');
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await page.getByRole('button', { name: 'Start simulation' }).click();
+  await page.getByRole('button', { name: 'Step', exact: true }).click();
+  await page.getByRole('button', { name: 'Step', exact: true }).click();
+  const boundary = page.getByRole('combobox', { name: 'Boundary timer', exact: true });
+  await boundary.selectOption({ label: 'Timeout · Check · Frame 3' });
+  await page.getByRole('button', { name: 'Trigger boundary timer' }).click();
+  await expect(page.getByRole('list', { name: 'Token transitions' })).toContainText('trigger-boundary Boundary');
+  await expect(page.getByRole('combobox', { name: 'Token', exact: true })).toContainText('Done');
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(boundary).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Token', exact: true })).toContainText('Received');
+});
+
+test('selects several outgoing flows at an inclusive gateway', async ({ page }) => {
+  await page.goto('/');
+  const xml = (await readFile(fixture('intake.bpmn'), 'utf8')).replaceAll('exclusiveGateway', 'inclusiveGateway');
+  await page.getByLabel('Open BPMN').setInputFiles({ name: 'inclusive.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await page.getByRole('button', { name: 'Start simulation' }).click();
+  const step = page.getByRole('button', { name: 'Step', exact: true });
+  await step.click();
+  await step.click();
+  await page.getByRole('checkbox', { name: 'Yes', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'No', exact: true }).check();
+  await step.click();
+  const tokens = page.getByRole('combobox', { name: 'Token', exact: true });
+  await expect(tokens).toContainText('Record approval');
+  await expect(tokens).toContainText('Request changes');
 });

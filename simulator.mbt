@@ -174,8 +174,31 @@ pub fn Simulator::step(
   choice? : String,
   trigger~ : Bool = false,
 ) -> SimulationState raise Failure {
-  self.diagnostics.clear()
+  self.step_selected(serial, choice, None, trigger)
+}
+
+///|
+pub fn Simulator::step_inclusive(
+  self : Simulator,
+  choices : Array[String],
+  serial? : Int32,
+) -> SimulationState raise Failure {
+  self.step_selected(serial, None, Some(choices), false)
+}
+
+///|
+fn Simulator::step_selected(
+  self : Simulator,
+  serial : Int32?,
+  choice : String?,
+  choices : Array[String]?,
+  trigger : Bool,
+) -> SimulationState raise Failure {
   if self.tokens.is_empty() {
+    if serial is Some(_) || choices is Some(_) {
+      raise @model_ops.fail("unknown-token", "Unknown simulation token")
+    }
+    self.diagnostics.clear()
     return self.state()
   }
   guard self.tokens
@@ -187,6 +210,26 @@ pub fn Simulator::step(
   let doc = self.doc
   let node = required(doc, token.at)
   let outgoing = self.graph.outgoing.get(node.index).unwrap_or([])
+  let inclusive = kind(node, "InclusiveGateway")
+  let selected = if inclusive {
+    validate_inclusive_selection(
+      outgoing,
+      @model_ops.first_some(choices, choice.map(id => [id])),
+    )
+  } else {
+    if choices is Some(_) {
+      raise @model_ops.fail(
+        "invalid-choice", "An outgoing subset requires an inclusive gateway",
+      )
+    }
+    []
+  }
+  let ordinary = if inclusive {
+    None
+  } else {
+    Some(@simulation.choose_flows(doc, node, outgoing, choice))
+  }
+  self.diagnostics.clear()
   if unsupported(doc, node) {
     return blocked(
       self,
@@ -217,15 +260,6 @@ pub fn Simulator::step(
       node_ref(doc, outgoing[0], "targetRef") == "" {
       return blocked(
         self, node, "simulation-unsupported", "Subprocess requires one unconditional outgoing flow",
-      )
-    }
-    if children_of(doc, node, "BoundaryEvent").length() > 0 ||
-      doc.entries.any(fn(e) {
-        kind(e, "BoundaryEvent") &&
-        node_ref(doc, e, "attachedToRef") == id(node)
-      }) {
-      return blocked(
-        self, node, "simulation-unsupported", "Subprocess boundary events are unsupported",
       )
     }
     remove_tokens(self, [token.serial])
@@ -280,9 +314,17 @@ pub fn Simulator::step(
     return self.state()
   }
   let parallel = kind(node, "ParallelGateway")
-  let flows = match @simulation.choose_flows(doc, node, outgoing, choice) {
-    Waiting(code, message) => return blocked(self, node, code, message)
-    Advance(flows) => flows
+  let flows = if ordinary is Some(route) {
+    match route {
+      Waiting(code, message) => return blocked(self, node, code, message)
+      Advance(flows) => flows
+    }
+  } else if selected.is_empty() {
+    return blocked(
+      self, node, "simulation-choice", "Choose one or more outgoing flows",
+    )
+  } else {
+    selected
   }
   let mut consumed = [token.serial]
   if parallel {
@@ -309,6 +351,17 @@ pub fn Simulator::step(
         }
         consumed.push(candidate.serial)
       }
+    }
+  }
+  if inclusive {
+    let incoming = self.graph.incoming.get(node.index).unwrap_or([])
+    if incoming.length() > 1 {
+      guard inclusive_arrivals(self, token, node, incoming) is Some(arrivals) else {
+        return blocked(
+          self, node, "simulation-join", "Inclusive join is waiting for a reachable incoming flow",
+        )
+      }
+      consumed = arrivals
     }
   }
   remove_tokens(self, consumed)

@@ -52,6 +52,19 @@ pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
 // Errors
 
 // Types and methods
+pub(all) enum BoundaryHost {
+  TokenHost(Int32)
+  FrameHost(Int32)
+}
+
+#derive(@json.ToJson)
+pub struct BoundaryTarget {
+  boundary_id : String
+  host_id : String
+  token_serial : Int32?
+  frame_id : Int32?
+}
+
 #derive(Eq, @json.ToJson)
 pub(all) struct Bounds {
   x : Double
@@ -236,10 +249,13 @@ pub struct Simulator {
   mut next : Int32
   // private fields
 }
+pub fn Simulator::boundary_targets(Self) -> Array[BoundaryTarget]
 pub fn Simulator::new(@bpmn_moddle.Document, String, start_id? : String) -> Self raise @bpmn_moddle.Failure
 pub fn Simulator::reset(Self) -> SimulationState
 pub fn Simulator::state(Self) -> SimulationState
 pub fn Simulator::step(Self, serial? : Int32, choice? : String, trigger? : Bool) -> SimulationState raise @bpmn_moddle.Failure
+pub fn Simulator::step_inclusive(Self, Array[String], serial? : Int32) -> SimulationState raise @bpmn_moddle.Failure
+pub fn Simulator::trigger_boundary(Self, String, host? : BoundaryHost) -> SimulationState raise @bpmn_moddle.Failure
 
 #derive(@json.ToJson)
 pub struct Token {

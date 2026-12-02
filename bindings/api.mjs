@@ -71,6 +71,8 @@ export function createApi(invoke) {
       return {
         state: () => call('simulationState', { handle }),
         step: (options) => call('step', { handle, ...options }),
+        boundaryTargets: () => call('boundaryTargets', { handle }),
+        triggerBoundary: (boundaryId, host) => call('triggerBoundary', { handle, boundaryId, host }),
         reset: () => call('reset', { handle }),
         dispose: () => call('closeSimulator', { handle }),
       };
