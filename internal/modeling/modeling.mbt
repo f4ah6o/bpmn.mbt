@@ -959,14 +959,207 @@ fn reparent_association(
 }
 
 ///|
-fn reconnect_data_association(
+fn source_occurrence(
+  doc : Document,
+  edge : @model.Entry,
+  occurrence : Int32,
+) -> @model.Entry raise Failure {
+  let sources = @graph.reference_children(doc, edge, "sourceRef")
+  guard sources.get(occurrence) is Some(child) else {
+    raise fail(
+      "invalid-source-occurrence",
+      "Unknown sourceRef occurrence",
+      id=id(edge),
+    )
+  }
+  child
+}
+
+///|
+fn validate_output_port(
+  doc : Document,
+  edge : @model.Entry,
+  owner : @model.Entry,
+  port : @model.Entry,
+) -> Unit raise Failure {
+  if !association_ports(doc, owner, false).any(candidate => {
+      candidate.index == port.index
+    }) {
+    raise fail(
+      "invalid-data-port",
+      "The source must be an output port of the association owner",
+      id=id(edge),
+    )
+  }
+}
+
+///|
+fn update_source_reference(
+  doc : Document,
+  child : @model.Entry,
+  target : @model.Entry,
+) -> Unit {
+  let authored = child.node.text()
+  let token = authored.trim().to_owned()
+  let replacement = if token.split_once(":") is Some((prefix, _)) {
+    let qualified = prefix.to_owned() + ":" + id(target)
+    if doc.resolve(child, qualified).map(e => e.index) == Some(target.index) {
+      qualified
+    } else {
+      id(target)
+    }
+  } else {
+    id(target)
+  }
+  if token != replacement {
+    let chars = authored.to_array()
+    let left = chars.length() -
+      authored.trim_start().to_owned().to_array().length()
+    let right = authored.trim_end().to_owned().to_array().length().max(left)
+    child.node.set_text(
+      String::from_array(chars[:left]) +
+      replacement +
+      String::from_array(chars[right:]),
+    )
+  }
+}
+
+///|
+fn reroute_input_data(
+  doc : Document,
+  edge : @model.Entry,
+  occurrence : Int32,
+  source : @model.Entry,
+  previous_owner : @model.Entry,
+  owner : @model.Entry,
+) -> Bool raise Failure {
+  let sources = @graph.reference_children(doc, edge, "sourceRef")
+  let selected = sources.get(occurrence).map(e => e.index)
+  let reused = sources.any(child => {
+    Some(child.index) != selected &&
+    @graph.resolve_child_ref(doc, child).map(e => e.index) == Some(source.index)
+  })
+  let mut exists = false
+  for p in planes(doc) {
+    for geometry in doc.children(p) {
+      if geometry.kind != "bpmndi:BPMNEdge" ||
+        node_ref(doc, geometry, "bpmnElement") != id(edge) {
+        continue
+      }
+      exists = true
+      let mapped = @graph.input_source_occurrences(doc, edge, geometry)
+      let mapping_changes = mapped.contains(occurrence)
+      let old_source = mapped
+        .get(0)
+        .bind(index => sources.get(index))
+        .bind(child => @graph.resolve_child_ref(doc, child))
+      let source_changes = mapping_changes &&
+        old_source.map(e => e.index) != Some(source.index)
+      let affected = source_changes || owner.index != previous_owner.index
+      let explicit = @graph.explicit_endpoint(doc, geometry, "sourceElement")
+      if (affected && mapped.length() > 1) ||
+        (
+          reused &&
+          (
+            explicit.map(e => e.index) == Some(source.index) ||
+            (source_changes && explicit is Some(_))
+          )
+        ) {
+        raise fail(
+          "ambiguous-data-source",
+          "The DI edge cannot identify one sourceRef occurrence",
+          id=id(edge),
+        )
+      }
+      if affected {
+        let data = if mapping_changes { Some(source) } else { old_source }
+        let endpoints = route_shapes(
+          doc,
+          p,
+          geometry.node,
+          data.map(id).unwrap_or(""),
+          id(owner),
+          Some(geometry),
+          {},
+        )
+        reset_route(doc, geometry.node, endpoints, false, repair=geometry)
+        if source_changes &&
+          geometry.node.get("sourceElement") is None &&
+          (occurrence != 0 || explicit is Some(_)) {
+          guard endpoints.0 is Some(shape) &&
+            shape.id() is Some(key) &&
+            doc.resolve(geometry, key).map(e => e.index) == Some(shape.index) else {
+            raise fail(
+              "ambiguous-data-source",
+              "This source occurrence requires an identified DI shape",
+              id=id(edge),
+            )
+          }
+          geometry.node.set("sourceElement", key)
+        }
+      }
+    }
+  }
+  exists
+}
+
+///|
+pub fn set_data_source(
+  doc : Document,
+  edge : @model.Entry,
+  occurrence : Int32,
+  replacement : String,
+) -> Unit raise Failure {
+  guard @graph.data_association(edge) && doc.parent(edge) is Some(owner) else {
+    raise fail(
+      "invalid-connection",
+      "The selected element must be a data association",
+      id=id(edge),
+    )
+  }
+  let child = source_occurrence(doc, edge, occurrence)
+  let target = required(doc, replacement)
+  if kind(edge, "DataOutputAssociation") {
+    validate_output_port(doc, edge, owner, target)
+  } else {
+    guard is_a(doc, target, "ItemAwareElement") &&
+      flow_scope(doc, owner) is Some(scope) &&
+      flow_scope(doc, target) == Some(scope) else {
+      raise fail(
+        "invalid-containment",
+        "The source must be a data element in the association's scope",
+        id=id(edge),
+      )
+    }
+    ignore(reroute_input_data(doc, edge, occurrence, target, owner, owner))
+  }
+  update_source_reference(doc, child, target)
+}
+
+///|
+pub fn reconnect_data_association(
   doc : Document,
   plane : @model.Entry,
   edge : @model.Entry,
   source : @model.Entry,
   target : @model.Entry,
+  source_occurrence? : Int32,
 ) -> Unit raise Failure {
+  guard @graph.data_association(edge) else {
+    raise fail(
+      "invalid-connection",
+      "The selected element must be a data association",
+      id=id(edge),
+    )
+  }
   let input = kind(edge, "DataInputAssociation")
+  if !input && source_occurrence is Some(_) {
+    raise fail(
+      "invalid-source-occurrence",
+      "Reconnect an output association by its owner and data target",
+      id=id(edge),
+    )
+  }
   let (data, owner) = if input { (source, target) } else { (target, source) }
   let owner_type = if input { "ThrowEvent" } else { "CatchEvent" }
   guard doc.parent(edge) is Some(previous) &&
@@ -983,20 +1176,26 @@ fn reconnect_data_association(
       id=id(edge),
     )
   }
-  let data_property = if input { "sourceRef" } else { "targetRef" }
-  guard @graph.reference_child(doc, edge, data_property) is Some(data_ref) else {
+  let occurrence = source_occurrence.unwrap_or(0)
+  let refs = @graph.reference_children(
+    doc,
+    edge,
+    if input {
+      "sourceRef"
+    } else {
+      "targetRef"
+    },
+  )
+  guard refs.get(occurrence) is Some(data_ref) else {
     raise fail(
-      "invalid-connection",
-      "Data association is missing its data-side reference",
+      "invalid-source-occurrence",
+      "Unknown data reference occurrence",
       id=id(edge),
     )
   }
-  if !doc
-    .resolve(data_ref, data_ref.node.text().trim().to_owned())
-    .map(fn(entry) { entry.index == data.index })
-    .unwrap_or(false) {
-    data_ref.node.set_text(id(data))
-  }
+  let already_routed = input &&
+    reroute_input_data(doc, edge, occurrence, data, previous, owner)
+  update_source_reference(doc, data_ref, data)
   if owner.index != previous.index {
     let owner_property = if input { "targetRef" } else { "sourceRef" }
     guard @graph.reference_child(doc, edge, owner_property) is Some(port_ref) else {
@@ -1008,7 +1207,25 @@ fn reconnect_data_association(
     }
     reparent_association(doc, edge, previous, owner, port_ref, input)
   }
-  reroute_connection(doc, plane, id(edge), id(source), id(target), false, true)
+  if !already_routed {
+    let visual_source = if input && occurrence != 0 {
+      @graph.reference_child(doc, edge, "sourceRef")
+      .bind(child => @graph.resolve_child_ref(doc, child))
+      .map(id)
+      .unwrap_or("")
+    } else {
+      id(source)
+    }
+    reroute_connection(
+      doc,
+      plane,
+      id(edge),
+      visual_source,
+      id(target),
+      false,
+      true,
+    )
+  }
 }
 
 ///|
@@ -1334,7 +1551,7 @@ fn move_shape(
       (is_edge(edge) || @graph.data_association(edge)) else {
       continue
     }
-    let (source, target) = @graph.edge_endpoints(doc, edge)
+    let (source, target) = @graph.visual_edge_endpoints(doc, edge, geometry)
     let source = source.map(@model_ops.id).unwrap_or("")
     let target = target.map(@model_ops.id).unwrap_or("")
     if moved_ids.contains(source) || moved_ids.contains(target) {

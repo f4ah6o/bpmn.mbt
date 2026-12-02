@@ -430,7 +430,7 @@
       "id": "multi-reference-data-associations",
       "section": "modeling",
       "name": "Select a reference in a multi-reference data association",
-      "status": "partially implemented",
+      "status": "implemented",
       "upstream": {
         "behavior": "The pinned bpmn-moddle retains both input sources. bpmn-js selects the first source when drawing the input association.",
         "references": [
@@ -441,15 +441,16 @@
         ]
       },
       "local": {
-        "behavior": "[`reconnect_data_association`](../internal/modeling/modeling.mbt#L849) updates the first input source and reroutes the edge on both planes. Editing a specific later reference is unsupported.",
+        "behavior": "SetDataSource and indexed reconnect edit an explicit sourceRef occurrence. Each input edge uses its valid explicit DI source or falls back to the first source. Output sources must belong to the owner.",
         "paths": [
+          "../internal/graph/graph.mbt",
           "../internal/modeling/modeling.mbt",
-          "../internal/modeling/modeling.mbt#L849"
+          "../site/src/main.tsx"
         ]
       },
-      "evidence": "`node compat/functional-probes.mjs reviewRouting` confirms ordered round-trip preservation. Upstream editing with repeated DI is unverified.",
+      "evidence": "[Ordered edits and bpmn-moddle reparse](data-associations.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt) and [workbench reference selection](data-associations.spec.mjs).",
       "issues": [
-        "../issues/open/20261202-multi-reference-data-associations.md"
+        "../issues/done/20261202-multi-reference-data-associations.md"
       ]
     },
     {

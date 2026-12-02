@@ -77,6 +77,8 @@ export type Command =
   | ({ type: 'resizeDi'; width: number; height: number } & DiAddress)
   | { type: 'connect'; id: string; source: string; target: string; elementType?: 'SequenceFlow' | 'MessageFlow' | 'Association' }
   | { type: 'reconnect'; id: string; source: string; target: string }
+  | { type: 'setDataSource'; id: string; occurrence: number; source: string }
+  | { type: 'reconnectDataSource'; id: string; occurrence: number; source: string; target: string }
   | { type: 'setName'; id: string; name: string }
   | { type: 'renameId'; id: string; newId: string }
   | { type: 'setProperty'; id: string; property: string; value: string }

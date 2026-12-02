@@ -76,6 +76,19 @@ fn di_address(args : Json) -> @bpmn.DiAddress raise @model.Failure {
 }
 
 ///|
+fn source_occurrence(args : Json) -> Int32 raise @model.Failure {
+  guard optional_number(args, "occurrence") is Some(index) &&
+    index >= 0 &&
+    index <= 2147483647.0 &&
+    index.to_int().to_double() == index else {
+    raise issue(
+      "invalid-source-occurrence", "Provide a zero-based sourceRef occurrence",
+    )
+  }
+  index.to_int()
+}
+
+///|
 fn command(args : Json) -> @bpmn.Command raise @model.Failure {
   let id = string(args, "id")
   match string(args, "type") {
@@ -111,6 +124,19 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
     "reconnect" =>
       Reconnect(
         id~,
+        source=string(args, "source"),
+        target=string(args, "target"),
+      )
+    "setDataSource" =>
+      SetDataSource(
+        id~,
+        occurrence=source_occurrence(args),
+        source=string(args, "source"),
+      )
+    "reconnectDataSource" =>
+      ReconnectDataSource(
+        id~,
+        occurrence=source_occurrence(args),
         source=string(args, "source"),
         target=string(args, "target"),
       )

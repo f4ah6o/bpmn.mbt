@@ -1,6 +1,6 @@
 # R5-P2-01 — 複数の参照を含むデータ関連の編集対象を明示する
 
-Status: open
+Status: done
 Model: GPT-6
 Created: 2026-12-02
 Updated: 2026-12-02
@@ -32,8 +32,8 @@ Branch: fix/20261202-multi-reference-data-associations
 
 ## 受け入れ条件
 
-- [ ] 複数参照と複数 DI 表現を含む入力・出力の組み合わせで、更新対象を一意に特定できる場合だけ編集する。
-- [ ] 曖昧な編集要求は診断付きで拒否し、XML・DI・Undo/Redo 履歴を維持する。残りの参照と QName スコープは bpmn-moddle との再読込で確認する。
+- [x] 複数参照と複数 DI 表現を含む入力・出力の組み合わせで、更新対象を一意に特定できる場合だけ編集する。
+- [x] 曖昧な編集要求は診断付きで拒否し、XML・DI・Undo/Redo 履歴を維持する。残りの参照と QName スコープは bpmn-moddle との再読込で確認する。
 
 ## テスト計画
 
@@ -50,3 +50,5 @@ CHANGES.md impact: yes
 ## 注記
 
 [bpmn-js importer](https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/import/BpmnImporter.js#L311) · [bpmn-js DI registration](https://github.com/bpmn-io/bpmn-js/blob/b91243115488a9bf015e18d52661fff9605b09c2/lib/import/BpmnTreeWalker.js#L103) · [機能カバレッジ監査](../../compat/functional-coverage.md)
+
+- 2026-12-02: sourceRef の出現順を指定する編集を追加し、明示 DI 端点と先頭参照の規則を検証。異なる名前空間、出力ポート、曖昧な参照の拒否と Undo/Redo を確認。 [両バインディング・上流再読込](../../compat/data-associations.test.mjs) · [ブラウザー](../../compat/data-associations.spec.mjs)

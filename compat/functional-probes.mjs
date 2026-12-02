@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { BpmnModdle } from 'bpmn-moddle';
 import { bpmn } from '../dist/bindings/js.mjs';
 
 const fixture = (name) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8');
@@ -100,23 +99,7 @@ function reviewLabels() {
   assert.deepEqual(wrapped('ｶ'), wrapped('カ'));
 }
 
-async function reviewRouting() {
-  const xml = fixture('data-associations.bpmn');
-  const moddle = await new BpmnModdle().fromXML(xml);
-  assert.deepEqual(moddle.elementsById.Read.sourceRef.map((entry) => entry.id), ['First', 'Second']);
-
-  const editor = bpmn.createEditor({ xml });
-  try {
-    const edited = editor.apply({ type: 'reconnect', id: 'Read', source: 'Third', target: 'Work' }, 'Diagram1');
-    const reparsed = await new BpmnModdle().fromXML(edited.xml);
-    assert.deepEqual(reparsed.elementsById.Read.sourceRef.map((entry) => entry.id), ['Third', 'Second']);
-    for (const diagram of ['Diagram1', 'Diagram2']) {
-      assert.equal(editor.draw(diagram).edges.find((edge) => edge.id === 'Read').source_id, 'Third');
-    }
-  } finally {
-    editor.dispose();
-  }
-
+function reviewRouting() {
   const conversation = bpmn.createEditor({ xml: fixture('notation.bpmn') });
   try {
     const drawing = () => conversation.draw('Diagram_C');

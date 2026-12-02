@@ -229,3 +229,60 @@ test('changing only a data output target preserves the authored owner port refer
     editor.dispose();
   }
 });
+
+const orderedSources = qnames
+  .replace('<d:BPMNEdge id="Write1"', '<d:BPMNEdge id="ReadAlt1" bpmnElement="Read" sourceElement="Second1" targetElement="Work1"><di:waypoint x="420" y="125"/><di:waypoint x="280" y="130"/></d:BPMNEdge><d:BPMNEdge id="Write1"')
+  .replace(' sourceElement="First2" targetElement="Work2"', ' targetElement="Work2"')
+  .replace('<dataOutput id="WorkOutput"/>', '<dataOutput id="WorkOutput"/><dataOutput id="AlternateOutput"/>')
+  .replace('<sourceRef>WorkOutput</sourceRef>', '<sourceRef>local:WorkOutput</sourceRef><sourceRef>local:AlternateOutput</sourceRef>');
+
+function visualEdge(editor, diagram, diKey) {
+  const drawing = editor.drawDetailed(diagram);
+  return drawing.drawing.edges[drawing.edge_keys.indexOf(diKey)];
+}
+
+for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  test('ordered source edit affects only its mapped visual representation · ' + backend, async () => {
+    const editor = api.createEditor({ xml: orderedSources });
+    try {
+      const before = editor.state();
+      const first = visualEdge(editor, 'Diagram1', 'Read1');
+      const fallback = visualEdge(editor, 'Diagram2', 'Read2');
+      const second = visualEdge(editor, 'Diagram1', 'ReadAlt1');
+      const output = visualEdge(editor, 'Diagram1', 'Write1');
+      assert.equal(second.source_id, 'Second');
+      const edited = editor.apply({ type: 'setDataSource', id: 'Read', occurrence: 1, source: 'Third' });
+      assert.deepEqual(visualEdge(editor, 'Diagram1', 'Read1'), first);
+      assert.deepEqual(visualEdge(editor, 'Diagram2', 'Read2'), fallback);
+      const newRoute = visualEdge(editor, 'Diagram1', 'ReadAlt1');
+      assert.notDeepEqual(newRoute.points, second.points);
+      assert.equal(newRoute.source_id, 'Third');
+      assert.equal(ref(model(edited, 'ReadAlt1'), 'sourceElement'), 'Third1');
+      assert.match(edited.xml, /<sourceRef xmlns:child="urn:association-fixture">child:First<\/sourceRef><sourceRef>local:Third<\/sourceRef>/);
+      const { elementsById: e } = await new BpmnModdle().fromXML(api.stringifyInteroperable(edited));
+      assert.deepEqual(e.Read.sourceRef.map((source) => source.id), ['First', 'Third']);
+      assert.equal(e.ReadAlt1.sourceElement.id, 'Third1');
+      const portChange = editor.apply({ type: 'setDataSource', id: 'Write', occurrence: 1, source: 'WorkOutput' });
+      assert.deepEqual(visualEdge(editor, 'Diagram1', 'Write1'), output);
+      assert.equal(editor.undo().xml, edited.xml);
+      const state = editor.state();
+      for (const [id, occurrence, source, code] of [
+        ['Read', -1, 'First', 'invalid-source-occurrence'],
+        ['Read', 0.5, 'First', 'invalid-source-occurrence'],
+        ['Read', 2, 'First', 'invalid-source-occurrence'],
+        ['Read', 1, 'First', 'ambiguous-data-source'],
+        ['Write', 1, 'CatchOutput', 'invalid-data-port'],
+      ]) {
+        assert.throws(() => editor.apply({ type: 'setDataSource', id, occurrence, source }),
+          (error) => error.diagnostic?.code === code);
+        assert.deepEqual(editor.state(), state);
+      }
+      assert.equal(editor.redo().xml, portChange.xml);
+      assert.equal(editor.undo().xml, edited.xml);
+      assert.equal(editor.undo().xml, before.xml);
+      assert.equal(editor.redo().xml, edited.xml);
+    } finally {
+      editor.dispose();
+    }
+  });
+}

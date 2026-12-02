@@ -248,6 +248,7 @@ function App() {
   const [target, setTarget] = useState('');
   const [connectionType, setConnectionType] = useState<'SequenceFlow' | 'MessageFlow' | 'Association'>('SequenceFlow');
   const [reconnect, setReconnect] = useState('');
+  const [reconnectOccurrence, setReconnectOccurrence] = useState('');
   const [showLint, setShowLint] = useState(false);
   const [simulation, setSimulation] = useState<SimulationState | null>(null);
   const [serial, setSerial] = useState('');
@@ -282,6 +283,31 @@ function App() {
   const entry = byId.get(selected);
   const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
   const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
+  function associationSources(association?: Element) {
+    if (!association || !['bpmn:DataInputAssociation', 'bpmn:DataOutputAssociation'].includes(association.type_name)) return [];
+    const owner = elements.indexOf(association);
+    const references = state.model.references.filter((ref) => ref.owner === owner && ref.property === 'sourceRef');
+    let next = 0;
+    return elements.filter((element) => element.parent === owner && element.uri === MODEL && element.tag === 'sourceRef')
+      .map((element) => {
+        const text = element.text.trim();
+        const resolved = text ? references[next++]?.target : undefined;
+        return { text, id: resolved === undefined ? '' : elements[resolved]?.id ?? '' };
+      });
+  }
+  const selectedSources = associationSources(entry);
+  const reconnectEntry = byId.get(reconnect);
+  const reconnectSources = reconnectEntry?.type_name === 'bpmn:DataInputAssociation' ? associationSources(reconnectEntry) : [];
+  const requireSourceOccurrence = reconnectSources.length > 1;
+  const outputOwner = entry?.type_name === 'bpmn:DataOutputAssociation' && entry.parent !== undefined
+    ? elements[entry.parent] : undefined;
+  const outputPorts = outputOwner ? elements.filter((candidate) => {
+    if (candidate.type_name !== 'bpmn:DataOutput' || !candidate.id || candidate.parent === undefined) return false;
+    const parent = elements[candidate.parent];
+    return parent === outputOwner || (parent.type_name === 'bpmn:InputOutputSpecification' &&
+      parent.parent !== undefined && elements[parent.parent] === outputOwner);
+  }) : [];
+
   const propertyFields = entry ? editor.properties(selected).filter((field) => field.key !== 'name') : [];
   const previewElements = preview.model.elements;
   const diagramIndex = details.diagram_keys.indexOf(details.diagram_key || '');
@@ -333,7 +359,7 @@ function App() {
       setError('');
       setMessage(notice || 'Diagram updated');
       if (command.type === 'delete') select('');
-      if (command.type === 'create' || command.type === 'connect' || command.type === 'reconnect') select(command.id);
+      if (command.type === 'create' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
       if (command.type === 'renameId') select(command.newId);
       return true;
     } catch (error) {
@@ -386,6 +412,7 @@ function App() {
     setSource('');
     setTarget('');
     setReconnect('');
+    setReconnectOccurrence('');
     setError('');
     setMessage('Diagram opened');
   }
@@ -610,9 +637,29 @@ function App() {
                     <button>Resize</button>
                   </form>
                 </details>}
+                {selectedSources.length > 0 && <details key={selected + '-sources'}>
+                  <summary>Source references</summary>
+                  <ol>{selectedSources.map((item, index) => <li key={index}>{item.text || 'Empty reference'}</li>)}</ol>
+                  {outputPorts.length > 0 && <form class="stack" onSubmit={(event) => {
+                    event.preventDefault();
+                    const data = new FormData(event.currentTarget);
+                    apply({ type: 'setDataSource', id: selected, occurrence: Number(data.get('occurrence')), source: String(data.get('port')) });
+                  }}>
+                    <label>Source reference<select name="occurrence" required defaultValue={selectedSources.length === 1 ? '0' : ''}>
+                      <option value="">Choose a reference</option>
+                      {selectedSources.map((item, index) => <option key={index} value={index}>{index + 1}. {item.text}</option>)}
+                    </select></label>
+                    <label>Output port<select name="port" required defaultValue="">
+                      <option value="">Choose an output port</option>
+                      {outputPorts.map((port) => <option key={port.id} value={port.id}>{displayName(port)}</option>)}
+                    </select></label>
+                    <button>Update source reference</button>
+                  </form>}
+                </details>}
                 {selectionEdge && <button onClick={() => {
                   setReconnect(selected);
-                  setSource(selectionEdge.source_id ?? '');
+                  setReconnectOccurrence('');
+                  setSource(entry.type_name === 'bpmn:DataInputAssociation' && selectedSources.length > 1 ? '' : selectionEdge.source_id ?? '');
                   setTarget(selectionEdge.target_id ?? '');
                 }}>Reconnect flow</button>}
               </>}
@@ -638,12 +685,22 @@ function App() {
               <summary>{reconnect ? 'Reconnect ' + reconnect : 'Connect elements'}</summary>
               <form class="stack" onSubmit={(event) => {
                 event.preventDefault();
-                const success = apply(reconnect
-                  ? { type: 'reconnect', id: reconnect, source, target }
-                  : { type: 'connect', id: freshId(connectionType), source, target, elementType: connectionType });
-                if (success) { setReconnect(''); setSource(''); setTarget(''); }
+                if (requireSourceOccurrence && !reconnectOccurrence) return;
+                const success = apply(requireSourceOccurrence
+                  ? { type: 'reconnectDataSource', id: reconnect, occurrence: Number(reconnectOccurrence), source, target }
+                  : reconnect ? { type: 'reconnect', id: reconnect, source, target }
+                    : { type: 'connect', id: freshId(connectionType), source, target, elementType: connectionType });
+                if (success) { setReconnect(''); setReconnectOccurrence(''); setSource(''); setTarget(''); }
               }}>
-                <label>From<select required value={source} onChange={(event) => setSource(event.currentTarget.value)}>
+                {requireSourceOccurrence && <label>Source reference<select required value={reconnectOccurrence} onChange={(event) => {
+                  const occurrence = event.currentTarget.value;
+                  setReconnectOccurrence(occurrence);
+                  setSource(occurrence ? reconnectSources[Number(occurrence)]?.id ?? '' : '');
+                }}>
+                  <option value="">Choose a reference</option>
+                  {reconnectSources.map((item, index) => <option key={index} value={index}>{index + 1}. {item.text}</option>)}
+                </select></label>}
+                <label>From<select required disabled={requireSourceOccurrence && !reconnectOccurrence} value={source} onChange={(event) => setSource(event.currentTarget.value)}>
                   <option value="">Choose an element</option>{drawing.shapes.map((shape) => <option key={shape.id} value={shape.id}>{displayName(byId.get(shape.id))}</option>)}
                 </select></label>
                 <label>To<select required value={target} onChange={(event) => setTarget(event.currentTarget.value)}>

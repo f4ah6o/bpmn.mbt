@@ -69,6 +69,9 @@ Its shape and edge keys follow the order of the drawing arrays. `render_svg_deta
 Use `MoveDi` or `ResizeDi` with both keys to edit one representation.
 Anonymous keys beginning with `#` describe document order in the current drawing.
 Refresh them after structural edits. The workbench uses the representation selected on the canvas or in the element list.
+
+Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. The workbench prompts for an occurrence when an input association has several sources.
+
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
 counting only anonymous peers of the same kind and reference in document

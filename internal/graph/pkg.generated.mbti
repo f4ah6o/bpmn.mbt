@@ -16,11 +16,21 @@ pub fn edge_endpoints(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> (@bpmn_moddl
 
 pub fn event_defs(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Array[@bpmn_moddle.Entry]
 
+pub fn explicit_endpoint(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> @bpmn_moddle.Entry?
+
 pub fn has_condition(@bpmn_moddle.Entry) -> Bool
+
+pub fn input_source_occurrences(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry) -> Array[Int32]
 
 pub fn is_edge(@bpmn_moddle.Entry) -> Bool
 
 pub fn reference_child(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> @bpmn_moddle.Entry?
+
+pub fn reference_children(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Array[@bpmn_moddle.Entry]
+
+pub fn resolve_child_ref(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> @bpmn_moddle.Entry?
+
+pub fn visual_edge_endpoints(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry) -> (@bpmn_moddle.Entry?, @bpmn_moddle.Entry?)
 
 // Errors
 

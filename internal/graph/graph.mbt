@@ -17,17 +17,87 @@ pub fn data_association(entry : @model.Entry) -> Bool {
 }
 
 ///|
+pub fn reference_children(
+  doc : Document,
+  entry : @model.Entry,
+  name : String,
+) -> Array[@model.Entry] {
+  doc
+  .children(entry)
+  .filter(child => child.node.uri == @model.bpmn && child.node.name_part == name)
+}
+
+///|
 pub fn reference_child(
   doc : Document,
   entry : @model.Entry,
   name : String,
 ) -> @model.Entry? {
-  doc
-  .children(entry)
-  .iter()
-  .find_first(fn(child) {
-    child.node.uri == @model.bpmn && child.node.name_part == name
-  })
+  reference_children(doc, entry, name).get(0)
+}
+
+///|
+pub fn resolve_child_ref(doc : Document, child : @model.Entry) -> @model.Entry? {
+  doc.resolve(child, child.node.text().trim().to_owned())
+}
+
+///|
+/// Resolve a DI shape on the same plane and return its semantic element.
+pub fn explicit_endpoint(
+  doc : Document,
+  geometry : @model.Entry,
+  name : String,
+) -> @model.Entry? {
+  guard doc.resolve(geometry, attr(geometry, name)) is Some(shape) &&
+    shape.kind == "bpmndi:BPMNShape" &&
+    shape.parent == geometry.parent else {
+    return None
+  }
+  doc.resolve(shape, attr(shape, "bpmnElement"))
+}
+
+///|
+pub fn input_source_occurrences(
+  doc : Document,
+  edge : @model.Entry,
+  geometry : @model.Entry,
+) -> Array[Int32] {
+  let sources = reference_children(doc, edge, "sourceRef")
+  if explicit_endpoint(doc, geometry, "sourceElement") is Some(explicit) {
+    let matches = []
+    for index, child in sources {
+      if resolve_child_ref(doc, child).map(target => target.index) ==
+        Some(explicit.index) {
+        matches.push(index)
+      }
+    }
+    if !matches.is_empty() {
+      return matches
+    }
+  }
+  if sources.is_empty() {
+    []
+  } else {
+    [0]
+  }
+}
+
+///|
+pub fn visual_edge_endpoints(
+  doc : Document,
+  edge : @model.Entry,
+  geometry : @model.Entry,
+) -> (@model.Entry?, @model.Entry?) {
+  if kind(edge, "DataInputAssociation") {
+    let sources = reference_children(doc, edge, "sourceRef")
+    let source = input_source_occurrences(doc, edge, geometry)
+      .get(0)
+      .bind(index => sources.get(index))
+      .bind(child => resolve_child_ref(doc, child))
+    (source, doc.parent(edge))
+  } else {
+    edge_endpoints(doc, edge)
+  }
 }
 
 ///|
@@ -36,9 +106,7 @@ pub fn edge_endpoints(
   edge : @model.Entry,
 ) -> (@model.Entry?, @model.Entry?) {
   fn child_ref(name : String) -> @model.Entry? {
-    reference_child(doc, edge, name).bind(fn(child) {
-      doc.resolve(child, child.node.text().trim().to_owned())
-    })
+    reference_child(doc, edge, name).bind(child => resolve_child_ref(doc, child))
   }
   if kind(edge, "DataInputAssociation") {
     (child_ref("sourceRef"), doc.parent(edge))

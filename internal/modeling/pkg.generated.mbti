@@ -19,6 +19,10 @@ pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, 
 
 pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
+pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, source_occurrence? : Int32) -> Unit raise @bpmn_moddle.Failure
+
+pub fn set_data_source(@bpmn_moddle.Document, @bpmn_moddle.Entry, Int32, String) -> Unit raise @bpmn_moddle.Failure
+
 pub fn set_name(@bpmn_moddle.Entry, String) -> Unit
 
 // Errors
