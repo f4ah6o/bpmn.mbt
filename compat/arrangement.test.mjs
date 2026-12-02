@@ -88,6 +88,8 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       assert.throws(() => editor.arrangeSelection(['A_di', 'D_di'], 'Arrangement', 'alignLeft'), invalid(/same flow container and lane/));
       assert.throws(() => editor.arrangeSelection(['A_di', 'A_di'], 'Arrangement', 'alignTop'), invalid(/one representation/));
       assert.throws(() => editor.arrangeSelection(['A_di', 'B_di'], 'Arrangement', 'distributeHorizontal'), invalid(/at least three/));
+      assert.throws(() => editor.arrangeSelection(['A_di', 'AB_di'], 'Arrangement', 'alignLeft'),
+        e => e.diagnostic?.code === 'wrong-di-kind');
       assert.throws(() => editor.arrangeSelection(['A_di', 'Other_B'], 'Arrangement', 'alignLeft'));
       assert.deepEqual(editor.state(), checkpoint);
     } finally { editor.dispose(); }

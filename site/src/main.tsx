@@ -332,6 +332,10 @@ function App() {
   const preview = useMemo(() => state.model.elements.some((e) => e.type_name === 'bpmndi:BPMNDiagram') ? state : bpmn.layout(state), [state]);
   const details = useMemo(() => editor.drawDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const drawing = details.drawing;
+  const arrangeShapeKeys = useMemo(() => [...new Set(selection.flatMap(item => {
+    const index = item.key ? details.shape_keys.indexOf(item.key) : details.drawing.shapes.findIndex(s => s.id === item.id);
+    return index >= 0 ? [details.shape_keys[index]] : [];
+  }))], [details, selection]);
   const svg = useMemo(() => editor.renderSvgDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const lint = useMemo(() => editor.lint(), [editor, state]);
   const issues = [...state.diagnostics, ...drawing.diagnostics, ...lint];
@@ -516,8 +520,7 @@ function App() {
     const diagram = details.diagram_key;
     if (!diagram) return;
     try {
-      const keys = selection.map(item => item.key || details.shape_keys[drawing.shapes.findIndex(s => s.id === item.id)] || '');
-      const next = editor.arrangeSelection(keys, diagram, mode);
+      const next = editor.arrangeSelection(arrangeShapeKeys, diagram, mode);
       if (next.xml !== state.xml) stopSimulation();
       setState(next);
       setEditLabel('');
@@ -844,13 +847,13 @@ function App() {
               <button disabled={!selection.length} onClick={() => copySelection(true)}>Cut selection</button>
               <button disabled={!clipboard.xml} onClick={pasteSelection}>Paste selection</button>
             </div>}
-            {editable && selection.length >= 2 && <details>
+            {editable && arrangeShapeKeys.length >= 2 && <details>
               <summary>Arrange selection</summary>
               <div class="button-group">
                 <button onClick={() => arrangeSelection('alignLeft')}>Align left</button>
                 <button onClick={() => arrangeSelection('alignTop')}>Align top</button>
-                <button disabled={selection.length < 3} onClick={() => arrangeSelection('distributeHorizontal')}>Distribute horizontally</button>
-                <button disabled={selection.length < 3} onClick={() => arrangeSelection('distributeVertical')}>Distribute vertically</button>
+                <button disabled={arrangeShapeKeys.length < 3} onClick={() => arrangeSelection('distributeHorizontal')}>Distribute horizontally</button>
+                <button disabled={arrangeShapeKeys.length < 3} onClick={() => arrangeSelection('distributeVertical')}>Distribute vertically</button>
               </div>
             </details>}
             {entry ? <>
