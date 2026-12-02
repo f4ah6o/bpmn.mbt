@@ -1,4 +1,23 @@
 ///|
+using @di {
+  type Bounds,
+  diagram_node,
+  diagrams,
+  fresh_id,
+  make_shape,
+  write_route,
+}
+
+///|
+using @graph {drawable, is_edge}
+
+///|
+using @model_ops {children_of, fail, id, is_a, kind, node_ref}
+
+///|
+using @model {type Diagnostic, type Document, type Failure}
+
+///|
 pub(all) struct LayoutOptions {
   root_id : String?
   regenerate : Bool
@@ -59,25 +78,22 @@ fn rank_nodes(
       waiting[target] = degree + 1
     }
   }
-  while !waiting.is_empty() {
-    let mut chosen = ""
-    let mut minimum = 2147483647
-    // A zero-in-degree node advances normally. A cycle is cut at the earliest
-    // remaining node with minimum in-degree, making its back edges routable.
-    for node in nodes {
-      let node_id = id(node)
-      if waiting.get(node_id) is Some(degree) && degree < minimum {
-        minimum = degree
-        chosen = node_id
-        if degree == 0 {
-          break
-        }
-      }
+  let order : Map[String, Int32] = Map([])
+  let queue = @priority_queue.PriorityQueue([])
+  for i, node in nodes {
+    order[id(node)] = i
+    queue.push((-waiting[id(node)], -i))
+  }
+  while queue.pop() is Some((negative_degree, negative_index)) {
+    let chosen = id(nodes[-negative_index])
+    if waiting.get(chosen) != Some(-negative_degree) {
+      continue
     }
     waiting.remove(chosen)
     for target in successors[chosen] {
       if waiting.get(target) is Some(degree) {
         waiting[target] = degree - 1
+        queue.push((1 - degree, -order[target]))
         ranks[target] = @cmp.maximum(ranks[target], ranks[chosen] + 1)
       }
     }
@@ -142,9 +158,9 @@ fn group_nodes(
 ) -> Map[String, String] {
   let owners = Map([])
   for lane in lanes {
-    for child in lane.node.children() {
-      if child.uri == @model.bpmn && child.name_part == "flowNodeRef" {
-        if doc.resolve(lane, child.text().trim().to_owned()) is Some(node) {
+    for child in doc.children(lane) {
+      if child.node.uri == @model.bpmn && child.node.name_part == "flowNodeRef" {
+        if doc.resolve(child, child.node.text().trim().to_owned()) is Some(node) {
           owners[id(node)] = id(lane)
         }
       }
@@ -336,121 +352,6 @@ fn collaboration_block(doc : Document, root : @model.Entry) -> Array[Placement] 
     }
   }
   result
-}
-
-///|
-fn route(source : Bounds, target : Bounds, message : Bool) -> Array[Point] {
-  let sx = source.x + source.width / 2.0
-  let sy = source.y + source.height / 2.0
-  let tx = target.x + target.width / 2.0
-  let ty = target.y + target.height / 2.0
-  if message &&
-    (
-      source.y + source.height <= target.y ||
-      target.y + target.height <= source.y
-    ) {
-    let from = if sy <= ty { source.y + source.height } else { source.y }
-    let to = if sy <= ty { target.y } else { target.y + target.height }
-    let middle = (from + to) / 2.0
-    [
-      { x: sx, y: from, },
-      { x: sx, y: middle, },
-      { x: tx, y: middle, },
-      { x: tx, y: to, },
-    ]
-  } else if source.x + source.width < target.x && (ty - sy).abs() > 110.0 {
-    let down = ty > sy
-    let from = if down { source.y + source.height } else { source.y }
-    let middle = (from + ty) / 2.0
-    let bend = target.x - 32.0
-    [
-      { x: sx, y: from, },
-      { x: sx, y: middle, },
-      { x: bend, y: middle, },
-      { x: bend, y: ty, },
-      { x: target.x, y: ty, },
-    ]
-  } else if source.x + source.width < target.x {
-    let from = source.x + source.width
-    let middle = (from + target.x) / 2.0
-    [
-      { x: from, y: sy, },
-      { x: middle, y: sy, },
-      { x: middle, y: ty, },
-      { x: target.x, y: ty, },
-    ]
-  } else {
-    let from = source.x + source.width
-    let top = @cmp.minimum(source.y, target.y) - 24.0
-    [
-      { x: from, y: sy, },
-      { x: from + 24.0, y: sy, },
-      { x: from + 24.0, y: top, },
-      { x: target.x - 24.0, y: top, },
-      { x: target.x - 24.0, y: ty, },
-      { x: target.x, y: ty, },
-    ]
-  }
-}
-
-///|
-fn write_route(
-  edge : @tree.Element,
-  source : Bounds,
-  target : Bounds,
-  message : Bool,
-) -> Unit {
-  let mut previous : Point? = None
-  for point in route(source, target, message) {
-    if previous != Some(point) {
-      append_waypoint(edge, point)
-      previous = Some(point)
-    }
-  }
-}
-
-///|
-fn diagram_node(name : String) -> @tree.Element {
-  @tree.Element::new(name, @model.bpmndi, "bpmndi")
-}
-
-///|
-fn model_node(name : String) -> @tree.Element {
-  @tree.Element::new(name, @model.bpmn, "bpmn")
-}
-
-///|
-fn make_shape(
-  node_id : String,
-  shape_id : String,
-  bounds : Bounds,
-  expanded : Bool,
-) -> @tree.Element {
-  let shape = diagram_node("BPMNShape")
-  shape.set("id", shape_id)
-  shape.set("bpmnElement", node_id)
-  if expanded {
-    shape.set("isExpanded", "true")
-  }
-  append_bounds(shape, bounds)
-  shape
-}
-
-///|
-fn is_edge(entry : @model.Entry) -> Bool {
-  kind(entry, "SequenceFlow") ||
-  kind(entry, "MessageFlow") ||
-  kind(entry, "Association")
-}
-
-///|
-fn drawable(doc : Document, entry : @model.Entry) -> Bool {
-  is_a(doc, entry, "FlowNode") ||
-  is_edge(entry) ||
-  [
-    "bpmn:Participant", "bpmn:Lane", "bpmn:TextAnnotation", "bpmn:Group", "bpmn:DataObjectReference",
-    "bpmn:DataStoreReference", "bpmn:DataInputAssociation", "bpmn:DataOutputAssociation",
-  ].contains(entry.kind)
 }
 
 ///|

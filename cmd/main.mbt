@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn normalize FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff BEFORE AFTER | inspect FILE",
+    "Usage: bpmn normalize FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -68,6 +68,14 @@ fn run(args : Array[String]) -> Int32 raise {
       diagnostics(drawing.diagnostics)
       println(@bpmn.drawing_svg(drawing))
     }
+    ["diff", "--xml", first, second] =>
+      for
+        line in @bpmn.diff_xml(
+          @fs.read_file_to_string(first),
+          @fs.read_file_to_string(second),
+        ) {
+        println(line)
+      }
     ["diff", first, second] =>
       println(
         @json.ToJson::to_json(@bpmn.diff(read(first), read(second))).stringify(),

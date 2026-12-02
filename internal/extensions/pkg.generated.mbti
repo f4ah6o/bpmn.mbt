@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/extensions"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn apply_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, @json.Json?) -> Unit raise @bpmn_moddle.Failure
+
+pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @bpmn_moddle.Failure
+
+pub fn set_property(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String) -> Unit raise @bpmn_moddle.Failure
+
+pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct PropertyField {
+  key : String
+  value : String
+  kind : String
+}
+
+// Type aliases
+
+// Traits

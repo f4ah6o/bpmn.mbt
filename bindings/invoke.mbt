@@ -199,6 +199,16 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       )
     "draw" =>
       json(@bpmn.draw(document(args), diagram_id?=optional(args, "diagramId")))
+    "diffXml" =>
+      json(@bpmn.diff_xml(string(args, "before"), string(args, "after")))
+    "validateSimulation" =>
+      json(
+        @bpmn.validate_simulation(
+          document(args),
+          string(args, "processId"),
+          start_id?=optional(args, "startId"),
+        ),
+      )
     "diff" =>
       json(
         @bpmn.diff(
@@ -210,7 +220,12 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
     "validateTemplate" =>
       json(@bpmn.validate_template(@schema.get(args, "template")))
     "createEditor" => {
-      let editor = @bpmn.Editor::new(parse_document(args))
+      let editor = @bpmn.Editor::new(
+        parse_document(args),
+        history_limit=optional_number(args, "historyLimit")
+          .unwrap_or(50.0)
+          .to_int(),
+      )
       let id = next_handle.val
       next_handle.val += 1
       guard editor_state(editor) is Object(value) else {

@@ -27,8 +27,11 @@ export function createApi(invoke) {
     diff: (before, after) => call('diff', { before: document(before), after: document(after) }),
     properties: (doc, id) => call('properties', { ...document(doc), id }),
     validateTemplate: (template) => call('validateTemplate', { template }),
-    createEditor(doc) {
-      const { handle } = call('createEditor', document(doc));
+    diffXml: (before, after) => call('diffXml', { before, after }),
+    validateSimulation: (doc, processId, startId) => call('validateSimulation', { ...document(doc), processId, startId }),
+    createEditor(doc, { historyLimit = 50 } = {}) {
+      if (!Number.isInteger(historyLimit) || historyLimit < 0 || historyLimit > 2147483647) throw new RangeError("Invalid historyLimit");
+      const { handle } = call('createEditor', { ...document(doc), historyLimit });
       const op = (name, args) => call(name, { handle, ...args });
       const state = (name, args) => ({ ...op(name, args), extensions: doc.extensions ?? [] });
       return {

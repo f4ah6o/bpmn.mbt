@@ -1,0 +1,296 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:notation">
+  <bpmn:process id="P">
+    <bpmn:task id="task" />
+    <bpmn:userTask id="userTask" />
+    <bpmn:manualTask id="manualTask" />
+    <bpmn:sendTask id="sendTask" />
+    <bpmn:receiveTask id="receiveTask" />
+    <bpmn:serviceTask id="serviceTask" />
+    <bpmn:scriptTask id="scriptTask" />
+    <bpmn:businessRuleTask id="businessRuleTask" />
+    <bpmn:exclusiveGateway id="exclusiveGateway" />
+    <bpmn:parallelGateway id="parallelGateway" />
+    <bpmn:eventBasedGateway id="eventBasedGateway" />
+    <bpmn:inclusiveGateway id="inclusiveGateway" />
+    <bpmn:complexGateway id="complexGateway" />
+    <bpmn:transaction id="transaction" />
+    <bpmn:callActivity id="callActivity" />
+    <bpmn:adHocSubProcess id="adHocSubProcess" />
+    <bpmn:dataInput id="dataInput" />
+    <bpmn:dataOutput id="dataOutput" />
+    <bpmn:dataObjectReference id="dataObjectReference" />
+    <bpmn:dataStoreReference id="dataStoreReference" />
+    <bpmn:group id="group" />
+    <bpmn:textAnnotation id="textAnnotation" />
+    <bpmn:task id="Multi_true">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="true" />
+    </bpmn:task>
+    <bpmn:task id="Multi_false">
+      <bpmn:multiInstanceLoopCharacteristics isSequential="false" />
+    </bpmn:task>
+    <bpmn:task id="Loop">
+      <bpmn:standardLoopCharacteristics />
+    </bpmn:task>
+    <bpmn:task id="Compensation" isForCompensation="true" />
+    <bpmn:intermediateCatchEvent id="message">
+      <bpmn:messageEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="timer">
+      <bpmn:timerEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="signal">
+      <bpmn:signalEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="error">
+      <bpmn:errorEventDefinition />
+    </bpmn:endEvent>
+    <bpmn:intermediateThrowEvent id="escalation">
+      <bpmn:escalationEventDefinition />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:endEvent id="cancel">
+      <bpmn:cancelEventDefinition />
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="compensate">
+      <bpmn:compensateEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="conditional">
+      <bpmn:conditionalEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="terminate">
+      <bpmn:terminateEventDefinition />
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="link">
+      <bpmn:linkEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateThrowEvent id="ThrowMessage">
+      <bpmn:messageEventDefinition />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:intermediateCatchEvent id="Multiple">
+      <bpmn:messageEventDefinition />
+      <bpmn:signalEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="ParallelMultiple" parallelMultiple="true">
+      <bpmn:messageEventDefinition />
+      <bpmn:signalEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:boundaryEvent id="NonInterrupting" attachedToRef="task" cancelActivity="false">
+      <bpmn:timerEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:eventBasedGateway id="InstantiateExclusive" instantiate="true" eventGatewayType="Exclusive" />
+    <bpmn:eventBasedGateway id="InstantiateParallel" instantiate="true" eventGatewayType="Parallel" />
+    <bpmn:receiveTask id="InstantiateReceive" instantiate="true" />
+    <bpmn:dataObject id="Collection" isCollection="true" />
+    <bpmn:subProcess id="TriggeredSub" triggeredByEvent="true" />
+    <bpmn:startEvent id="NonInterruptingStart" isInterrupting="false">
+      <bpmn:signalEventDefinition />
+    </bpmn:startEvent>
+    <bpmn:subProcess id="Expanded" />
+  </bpmn:process>
+  <bpmn:collaboration id="C">
+    <bpmn:conversation id="conversation" />
+    <bpmn:callConversation id="callConversation" />
+    <bpmn:subConversation id="subConversation" />
+    <bpmn:participant id="participant" />
+    <bpmn:conversationLink id="Discussion" sourceRef="conversation" targetRef="participant" />
+  </bpmn:collaboration>
+  <bpmn:choreography id="Ch">
+    <bpmn:choreographyTask id="choreographyTask">
+      <bpmn:participantRef>Band0</bpmn:participantRef>
+      <bpmn:participantRef>Band1</bpmn:participantRef>
+    </bpmn:choreographyTask>
+    <bpmn:subChoreography id="subChoreography" />
+    <bpmn:callChoreography id="callChoreography" />
+    <bpmn:choreographyTask id="RepeatingChoreography" loopType="MultiInstanceSequential" />
+    <bpmn:participant id="Band0" name="Partner 0" />
+    <bpmn:participant id="Band1" name="Partner 1" />
+  </bpmn:choreography>
+  <bpmndi:BPMNDiagram id="Diagram_P">
+    <bpmndi:BPMNPlane id="Plane_P" bpmnElement="P">
+      <bpmndi:BPMNShape id="task_di" bpmnElement="task">
+        <dc:Bounds x="30" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="userTask_di" bpmnElement="userTask">
+        <dc:Bounds x="160" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="manualTask_di" bpmnElement="manualTask">
+        <dc:Bounds x="290" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="sendTask_di" bpmnElement="sendTask">
+        <dc:Bounds x="420" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="receiveTask_di" bpmnElement="receiveTask">
+        <dc:Bounds x="550" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="serviceTask_di" bpmnElement="serviceTask">
+        <dc:Bounds x="680" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="scriptTask_di" bpmnElement="scriptTask">
+        <dc:Bounds x="30" y="130" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="businessRuleTask_di" bpmnElement="businessRuleTask">
+        <dc:Bounds x="160" y="130" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="exclusiveGateway_di" bpmnElement="exclusiveGateway" isMarkerVisible="true">
+        <dc:Bounds x="290" y="130" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="parallelGateway_di" bpmnElement="parallelGateway">
+        <dc:Bounds x="420" y="130" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="eventBasedGateway_di" bpmnElement="eventBasedGateway">
+        <dc:Bounds x="550" y="130" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="inclusiveGateway_di" bpmnElement="inclusiveGateway">
+        <dc:Bounds x="680" y="130" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="complexGateway_di" bpmnElement="complexGateway">
+        <dc:Bounds x="30" y="230" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="transaction_di" bpmnElement="transaction">
+        <dc:Bounds x="160" y="230" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="callActivity_di" bpmnElement="callActivity">
+        <dc:Bounds x="290" y="230" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="adHocSubProcess_di" bpmnElement="adHocSubProcess">
+        <dc:Bounds x="420" y="230" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="dataInput_di" bpmnElement="dataInput">
+        <dc:Bounds x="550" y="230" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="dataOutput_di" bpmnElement="dataOutput">
+        <dc:Bounds x="680" y="230" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="dataObjectReference_di" bpmnElement="dataObjectReference">
+        <dc:Bounds x="30" y="330" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="dataStoreReference_di" bpmnElement="dataStoreReference">
+        <dc:Bounds x="160" y="330" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="group_di" bpmnElement="group">
+        <dc:Bounds x="290" y="330" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="textAnnotation_di" bpmnElement="textAnnotation">
+        <dc:Bounds x="420" y="330" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Multi_true_di" bpmnElement="Multi_true">
+        <dc:Bounds x="550" y="330" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Multi_false_di" bpmnElement="Multi_false">
+        <dc:Bounds x="680" y="330" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Loop_di" bpmnElement="Loop">
+        <dc:Bounds x="30" y="430" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Compensation_di" bpmnElement="Compensation">
+        <dc:Bounds x="160" y="430" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="message_di" bpmnElement="message">
+        <dc:Bounds x="290" y="430" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="timer_di" bpmnElement="timer">
+        <dc:Bounds x="420" y="430" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="signal_di" bpmnElement="signal">
+        <dc:Bounds x="550" y="430" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="error_di" bpmnElement="error">
+        <dc:Bounds x="680" y="430" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="escalation_di" bpmnElement="escalation">
+        <dc:Bounds x="30" y="530" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="cancel_di" bpmnElement="cancel">
+        <dc:Bounds x="160" y="530" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="compensate_di" bpmnElement="compensate">
+        <dc:Bounds x="290" y="530" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="conditional_di" bpmnElement="conditional">
+        <dc:Bounds x="420" y="530" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="terminate_di" bpmnElement="terminate">
+        <dc:Bounds x="550" y="530" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="link_di" bpmnElement="link">
+        <dc:Bounds x="680" y="530" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ThrowMessage_di" bpmnElement="ThrowMessage">
+        <dc:Bounds x="30" y="630" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Multiple_di" bpmnElement="Multiple">
+        <dc:Bounds x="160" y="630" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ParallelMultiple_di" bpmnElement="ParallelMultiple">
+        <dc:Bounds x="290" y="630" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NonInterrupting_di" bpmnElement="NonInterrupting">
+        <dc:Bounds x="420" y="630" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InstantiateExclusive_di" bpmnElement="InstantiateExclusive">
+        <dc:Bounds x="550" y="630" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InstantiateParallel_di" bpmnElement="InstantiateParallel">
+        <dc:Bounds x="680" y="630" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="InstantiateReceive_di" bpmnElement="InstantiateReceive">
+        <dc:Bounds x="30" y="730" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Collection_di" bpmnElement="Collection">
+        <dc:Bounds x="160" y="730" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TriggeredSub_di" bpmnElement="TriggeredSub">
+        <dc:Bounds x="290" y="730" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NonInterruptingStart_di" bpmnElement="NonInterruptingStart">
+        <dc:Bounds x="420" y="730" width="38" height="38" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Expanded_di" bpmnElement="Expanded" isExpanded="true">
+        <dc:Bounds x="550" y="730" width="105" height="65" />
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="Diagram_C">
+    <bpmndi:BPMNPlane id="Plane_C" bpmnElement="C">
+      <bpmndi:BPMNShape id="conversation_di" bpmnElement="conversation">
+        <dc:Bounds x="30" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="callConversation_di" bpmnElement="callConversation">
+        <dc:Bounds x="160" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subConversation_di" bpmnElement="subConversation">
+        <dc:Bounds x="290" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="participant_di" bpmnElement="participant">
+        <dc:Bounds x="420" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Discussion_di" bpmnElement="Discussion">
+        <di:waypoint x="135" y="62" />
+        <di:waypoint x="420" y="62" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="Diagram_Ch">
+    <bpmndi:BPMNPlane id="Plane_Ch" bpmnElement="Ch">
+      <bpmndi:BPMNShape id="choreographyTask_di" bpmnElement="choreographyTask">
+        <dc:Bounds x="30" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="subChoreography_di" bpmnElement="subChoreography">
+        <dc:Bounds x="160" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="callChoreography_di" bpmnElement="callChoreography">
+        <dc:Bounds x="290" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RepeatingChoreography_di" bpmnElement="RepeatingChoreography">
+        <dc:Bounds x="420" y="30" width="105" height="65" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BandShape0" bpmnElement="Band0" participantBandKind="top_initiating" isMessageVisible="true" choreographyActivityShape="choreographyTask_di">
+        <dc:Bounds x="30" y="30" width="105" height="15" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BandShape1" bpmnElement="Band1" participantBandKind="bottom_non_initiating" isMessageVisible="true" choreographyActivityShape="choreographyTask_di">
+        <dc:Bounds x="30" y="80" width="105" height="15" />
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmn:message id="Letter" name="Message" />
+</bpmn:definitions>

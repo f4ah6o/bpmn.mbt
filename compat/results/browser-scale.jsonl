@@ -1,0 +1,12 @@
+{"size":100,"target":"js","renderMs":38.19999980926514,"firstFrameMs":45.19999980926514,"rendererPeakKiB":149920}
+{"size":100,"target":"wasm","renderMs":26.09999990463257,"firstFrameMs":43.30000019073486,"rendererPeakKiB":129260}
+{"size":100,"target":"native-cli","renderMs":26.199999809265137,"firstFrameMs":38.59999990463257,"rendererPeakKiB":117064}
+{"size":100,"target":"upstream","renderMs":49,"firstFrameMs":51,"rendererPeakKiB":131316}
+{"size":1000,"target":"js","renderMs":158.2000002861023,"firstFrameMs":185.2000002861023,"rendererPeakKiB":211220}
+{"size":1000,"target":"wasm","renderMs":180.5,"firstFrameMs":209.09999990463257,"rendererPeakKiB":189012}
+{"size":1000,"target":"native-cli","renderMs":91.90000009536743,"firstFrameMs":120.40000009536743,"rendererPeakKiB":135256}
+{"size":1000,"target":"upstream","renderMs":245.7999997138977,"firstFrameMs":260.90000009536743,"rendererPeakKiB":189780}
+{"size":10000,"target":"js","renderMs":1126.1999998092651,"firstFrameMs":1437,"rendererPeakKiB":601968}
+{"size":10000,"target":"wasm","renderMs":1038.2000002861023,"firstFrameMs":1290.3000001907349,"rendererPeakKiB":611224}
+{"size":10000,"target":"native-cli","renderMs":832.4000000953674,"firstFrameMs":1081.5,"rendererPeakKiB":337128}
+{"size":10000,"target":"upstream","renderMs":2127.5999999046326,"firstFrameMs":2303.5,"rendererPeakKiB":727548}

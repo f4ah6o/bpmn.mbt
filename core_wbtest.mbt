@@ -91,7 +91,7 @@ test "malformed XML and DTD report locations" {
     ] {
     let result = Ok(parse(xml)) catch { e => Err(e) }
     guard result is Err(@model.Failure::Failure(issue)) else {
-      raise fail("invalid-test", "Expected an XML error")
+      fail("Expected an XML error")
     }
     assert_eq(issue.code, "invalid-xml")
     assert_true(issue.line is Some(_))
@@ -246,4 +246,142 @@ test "editor snapshots stay independent of user documents and returned copies" {
   assert_eq(stringify(editor.document()), before)
   assert_true(editor.redo())
   assert_true(editor.document().lookup("T") is Some(_))
+}
+
+///|
+test "deleting a local flow preserves identically spelled foreign child QNames" {
+  let xml = workflow.replace(
+    old="<b:incoming>F1</b:incoming>",
+    new="<b:incoming xmlns:q=\"urn:demo\">q:F1</b:incoming><b:incoming xmlns:q=\"urn:other\">q:F1</b:incoming>",
+  )
+  let editor = Editor::new(parse(xml).0)
+  ignore(editor.apply(Delete("F1")))
+  let refs = editor.document().references().filter(fn(r) { r.text == "q:F1" })
+  assert_eq(refs.length(), 1)
+  assert_true(refs[0].target is None)
+}
+
+///|
+test "failed edit preserves redo and bounded history" {
+  let editor = Editor::new(parse(workflow).0, history_limit=1)
+  ignore(editor.apply(SetName("T", "first")))
+  ignore(editor.apply(SetName("T", "second")))
+  assert_true(editor.undo())
+  let result = Ok(editor.apply(SetName("absent", "fail"))) catch { e => Err(e) }
+  assert_true(result is Err(_))
+  assert_false(editor.can_undo())
+  assert_true(editor.redo())
+  let disabled = Editor::new(parse(workflow).0, history_limit=0)
+  ignore(disabled.apply(SetName("T", "first")))
+  assert_false(disabled.can_undo())
+}
+
+///|
+test "ordinary task boundary event is diagnosed before starting" {
+  let xml = workflow.replace(
+    old="</b:process>",
+    new="<b:boundaryEvent id=\"Timeout\" attachedToRef=\"T\"><b:timerEventDefinition/></b:boundaryEvent></b:process>",
+  )
+  let doc = parse(xml).0
+  assert_true(
+    validate_simulation(doc, "P").any(fn(d) { d.element_id == Some("Timeout") }),
+  )
+  let result = Ok(Simulator::new(doc, "P")) catch { e => Err(e) }
+  assert_true(result is Err(_))
+}
+
+///|
+test "preflight and startup reject concrete and polymorphic loop characteristics" {
+  for
+    element in [
+      "<b:standardLoopCharacteristics/>", "<b:multiInstanceLoopCharacteristics/>",
+      "<b:loopCharacteristics i:type=\"b:tStandardLoopCharacteristics\"/>", "<b:loopCharacteristics i:type=\"b:tMultiInstanceLoopCharacteristics\"/>",
+    ] {
+    let xml = workflow
+      .replace(old="</b:serviceTask>", new=element + "</b:serviceTask>")
+      .replace(
+        old="<b:definitions ",
+        new="<b:definitions xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\" ",
+      )
+    let doc = parse(xml).0
+    let issues = validate_simulation(doc, "P")
+    assert_true(
+      issues.any(fn(d) {
+        d.code == "simulation-unsupported" && d.element_id == Some("T")
+      }),
+    )
+    let rejected = try {
+      ignore(Simulator::new(doc, "P"))
+      false
+    } catch {
+      @model.Failure::Failure(d) =>
+        d.code == "simulation-unsupported" && d.element_id == Some("T")
+    }
+    assert_true(rejected)
+  }
+}
+
+///|
+test "reconnect routes through a matching shape on the edge plane and restores exact history" {
+  let diagram =
+    #|<v:BPMNDiagram><v:BPMNPlane bpmnElement="P">
+    #|<v:BPMNShape id="StartShape" bpmnElement="S"><dc:Bounds x="10" y="10" width="20" height="20"/></v:BPMNShape>
+    #|<v:BPMNEdge id="WrongType" bpmnElement="E"/>
+    #|<v:BPMNShape id="EndShape" bpmnElement="E"><dc:Bounds x="100" y="10" width="20" height="20"/></v:BPMNShape>
+    #|<v:BPMNShape id="SecondEnd" bpmnElement="E"><dc:Bounds x="200" y="10" width="20" height="20"/></v:BPMNShape>
+    #|<v:BPMNEdge id="Edge" bpmnElement="F1" sourceElement="q:StartShape" targetElement="INITIAL"/>
+    #|</v:BPMNPlane></v:BPMNDiagram>
+    #|<v:BPMNDiagram><v:BPMNPlane bpmnElement="P"><v:BPMNShape id="OtherPlane" bpmnElement="E"><dc:Bounds x="300" y="10" width="20" height="20"/></v:BPMNShape></v:BPMNPlane></v:BPMNDiagram>
+  let base = workflow
+    .replace(
+      old="<b:definitions ",
+      new="<b:definitions xmlns:v=\"http://www.omg.org/spec/BPMN/20100524/DI\" xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" xmlns:q=\"urn:demo\" ",
+    )
+    .replace(old="</b:definitions>", new=diagram + "</b:definitions>")
+  for
+    initial in [
+      "Missing", "OtherPlane", "WrongType", "q:StartShape", "q:SecondEnd",
+    ] {
+    let doc = parse(base.replace(old="INITIAL", new=initial)).0
+    let editor = Editor::new(doc)
+    let before = stringify(doc)
+    ignore(editor.apply(Reconnect(id="F1", source="S", target="E")))
+    let repaired = editor.document()
+    let edge = repaired.lookup("Edge").unwrap()
+    assert_eq(edge.node.get("sourceElement"), Some("q:StartShape"))
+    let second = initial == "q:SecondEnd"
+    assert_eq(
+      edge.node.get("targetElement"),
+      Some(if second { "q:SecondEnd" } else { "EndShape" }),
+    )
+    let route = draw(repaired).edges
+      .iter()
+      .find_first(fn(e) { e.id == "F1" })
+      .unwrap().points
+    assert_eq(route[route.length() - 1].x, if second { 200.0 } else { 100.0 })
+    let after = stringify(repaired)
+    assert_true(editor.undo())
+    assert_eq(stringify(editor.document()), before)
+    assert_true(editor.redo())
+    assert_eq(stringify(editor.document()), after)
+  }
+  let anonymous = Editor::new(
+    parse(base.replace(old="id=\"EndShape\"", new="")).0,
+  )
+  ignore(anonymous.apply(Reconnect(id="F1", source="S", target="E")))
+  assert_true(
+    anonymous.document().lookup("Edge").unwrap().node.get("targetElement")
+    is None,
+  )
+  let unavailable = Editor::new(parse(base).0)
+  let before = stringify(unavailable.document())
+  let rejected = try {
+    ignore(unavailable.apply(Reconnect(id="F1", source="S", target="T")))
+    false
+  } catch {
+    @model.Failure::Failure(d) => d.code == "missing-shape"
+  }
+  assert_true(rejected)
+  assert_false(unavailable.can_undo())
+  assert_eq(stringify(unavailable.document()), before)
 }

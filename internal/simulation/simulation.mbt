@@ -1,0 +1,229 @@
+///|
+using @graph {type Connections, connections, event_defs, has_condition}
+
+///|
+using @model_ops {attr, children_of, id, is_a, is_true, kind, node_ref}
+
+///|
+using @model {type Diagnostic, type Document}
+
+///|
+pub fn validate_simulation(
+  doc : Document,
+  process_id : String,
+  start_id? : String,
+) -> Array[Diagnostic] {
+  validate_graph(
+    doc,
+    process_id,
+    start_id,
+    connections(doc.references(), from_endpoints=true),
+  )
+}
+
+///|
+pub fn validate_graph(
+  doc : Document,
+  process_id : String,
+  start_id : String?,
+  graph : Connections,
+) -> Array[Diagnostic] {
+  let issues = []
+  guard doc.lookup(process_id) is Some(process) && kind(process, "Process") else {
+    return [
+      @model.diagnostic(
+        "invalid-process",
+        "Simulation requires a BPMN process",
+        element_id=process_id,
+      ),
+    ]
+  }
+  if doc.diagnostics.any(fn(d) {
+      d.code == "duplicate-id" && d.element_id == Some(process_id)
+    }) {
+    issues.push(
+      process.located(
+        "duplicate-id",
+        "Ambiguous simulation process",
+        severity="error",
+      ),
+    )
+  }
+  fn inspect_scope(scope : @model.Entry, selected : String?) -> Unit {
+    let starts = children_of(doc, scope, "StartEvent").filter(fn(e) {
+      selected is None || selected == e.id()
+    })
+    if starts.length() != 1 || starts[0].id() is None {
+      issues.push(
+        scope.located(
+          "simulation-start",
+          "Select one identified start event",
+          severity="error",
+        ),
+      )
+    }
+    for e in children_of(doc, scope, "FlowElement") {
+      let reject = fn(message) {
+        issues.push(
+          e.located("simulation-unsupported", message, severity="error"),
+        )
+      }
+      if e.id() is None ||
+        doc.diagnostics.any(fn(d) {
+          d.code == "duplicate-id" && d.element_id == e.id()
+        }) {
+        reject("Simulation requires an unambiguous element ID")
+      }
+      if kind(e, "SequenceFlow") {
+        for endpoint in ["sourceRef", "targetRef"] {
+          let target = doc.resolve(e, attr(e, endpoint))
+          if !(target is Some(node) &&
+            node.parent == e.parent &&
+            is_a(doc, node, "FlowNode")) {
+            reject(
+              "Sequence flow requires a flow node in the same scope for " +
+              endpoint,
+            )
+          }
+        }
+        continue
+      }
+      if is_a(doc, e, "SubProcess") {
+        inspect_scope(e, None)
+      }
+      if unsupported(doc, e) ||
+        !(is_a(doc, e, "Task") ||
+        kind(e, "SubProcess") ||
+        [
+          "bpmn:ExclusiveGateway", "bpmn:ParallelGateway", "bpmn:StartEvent", "bpmn:EndEvent",
+          "bpmn:IntermediateCatchEvent",
+        ].contains(e.kind)) {
+        reject("Unsupported execution semantics for " + e.kind)
+        continue
+      }
+      let outgoing = graph.outgoing.get(e.index).unwrap_or([])
+      let incoming = graph.incoming.get(e.index).unwrap_or([])
+      if outgoing.any(fn(f) { f.parent != e.parent }) ||
+        incoming.any(fn(f) { f.parent != e.parent }) {
+        reject("Connected sequence flow belongs to another scope")
+      }
+      for reference in doc.references_from(e) {
+        if reference.property == "incoming" || reference.property == "outgoing" {
+          let endpoint = if reference.property == "incoming" {
+            "targetRef"
+          } else {
+            "sourceRef"
+          }
+          if !(reference.target is Some(f) &&
+            kind(f, "SequenceFlow") &&
+            f.parent == e.parent &&
+            node_ref(doc, f, endpoint) == id(e)) {
+            reject("Invalid " + reference.property + " sequence flow")
+          }
+        }
+        if reference.property == "eventDefinitionRef" &&
+          reference.target is None {
+          reject("Unresolved event definition")
+        }
+      }
+      if kind(e, "EndEvent") {
+        if !outgoing.is_empty() {
+          reject("End event has outgoing flows")
+        }
+      } else if outgoing.is_empty() {
+        reject("No outgoing sequence flow")
+      }
+      if kind(e, "StartEvent") &&
+        !graph.incoming.get(e.index).unwrap_or([]).is_empty() {
+        reject("Start event has incoming flows")
+      }
+      if !kind(e, "ExclusiveGateway") && outgoing.any(has_condition) {
+        reject("Conditional flows require an exclusive gateway")
+      }
+      if kind(e, "SubProcess") {
+        if !expanded(doc, e) || outgoing.length() != 1 {
+          reject("Subprocess requires expanded notation and one outgoing flow")
+        }
+      }
+    }
+  }
+  inspect_scope(process, start_id)
+  issues
+}
+
+///|
+pub fn expanded(doc : Document, entry : @model.Entry) -> Bool {
+  let shapes = doc.entries.filter(fn(e) {
+    e.kind == "bpmndi:BPMNShape" && node_ref(doc, e, "bpmnElement") == id(entry)
+  })
+  if shapes.is_empty() {
+    true
+  } else {
+    shapes.any(fn(e) { is_true(doc, e, "isExpanded") })
+  }
+}
+
+///|
+pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
+  [
+    "bpmn:InclusiveGateway", "bpmn:ComplexGateway", "bpmn:EventBasedGateway", "bpmn:CallActivity",
+    "bpmn:AdHocSubProcess", "bpmn:Transaction", "bpmn:BoundaryEvent", "bpmn:IntermediateThrowEvent",
+  ].contains(e.kind) ||
+  is_true(doc, e, "triggeredByEvent") ||
+  is_true(doc, e, "isForCompensation") ||
+  doc.children(e).any(fn(child) { is_a(doc, child, "LoopCharacteristics") }) ||
+  (
+    (kind(e, "StartEvent") || kind(e, "EndEvent")) &&
+    !event_defs(doc, e).is_empty()
+  )
+}
+
+///|
+pub(all) enum Routing {
+  Waiting(String, String)
+  Advance(Array[@model.Entry])
+}
+
+///|
+pub fn choose_flows(
+  doc : Document,
+  node : @model.Entry,
+  outgoing : Array[@model.Entry],
+  choice : String?,
+) -> Routing raise @model.Failure {
+  let exclusive = kind(node, "ExclusiveGateway")
+  if outgoing.is_empty() {
+    return Waiting("simulation-dead-end", "No outgoing sequence flow")
+  }
+  if !exclusive && outgoing.any(has_condition) {
+    return Waiting(
+      "simulation-unsupported", "Conditional flows require an exclusive choice in this simulator",
+    )
+  }
+  let flows = if exclusive &&
+    (outgoing.length() > 1 || outgoing.any(has_condition)) {
+    guard choice is Some(flow_id) else {
+      return Waiting(
+        "simulation-choice",
+        "Choose an outgoing flow: " + outgoing.map(id).join(", "),
+      )
+    }
+    guard outgoing.iter().find_first(fn(f) { f.id() == Some(flow_id) })
+      is Some(flow) else {
+      raise @model_ops.fail(
+        "invalid-choice",
+        "Choice is not an outgoing flow",
+        id=flow_id,
+      )
+    }
+    [flow]
+  } else {
+    outgoing
+  }
+  if flows.any(fn(f) { node_ref(doc, f, "targetRef") == "" }) {
+    return Waiting(
+      "simulation-missing-target", "Outgoing flow requires a local target",
+    )
+  }
+  Advance(flows)
+}

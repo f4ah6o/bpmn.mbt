@@ -13,9 +13,11 @@
     "build:cli": "moon build cmd --target native --release && mkdir -p dist/bin && cp _build/native/release/build/cmd/cmd.exe dist/bin/bpmn",
     "build": "npm run build:bindings && npm run build:cli && npm run typecheck && npm run build:site",
     "test:core": "moon test --target native && moon test --target js && moon test --target wasm-gc",
-    "test:compat": "node --test --test-reporter=spec compat/differential.test.mjs",
+    "test:compat": "node --test --test-reporter=spec compat/*.test.mjs",
     "benchmark": "node scripts/benchmark.mjs",
-    "package:local": "npm run build && moon package && npm pack --pack-destination dist"
+    "package:local": "npm run build && moon package && npm pack --pack-destination dist",
+    "test:inventory": "bash scripts/check-inventory.sh",
+    "benchmark:scale": "moon build bench/native --target native --release && node scripts/scale-benchmark.mjs"
   },
   "repository": {
     "type": "git",
@@ -35,6 +37,8 @@
     "bpmn-moddle": "10.3.1",
     "bpmnlint": "12.2.0",
     "camunda-bpmn-moddle": "8.0.2",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
     "preact": "11.2.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
@@ -57,6 +61,7 @@
   "files": [
     "dist/bindings",
     "upstream/licenses",
+    "upstream/revisions.json",
     "upstream/README.md"
   ]
 }

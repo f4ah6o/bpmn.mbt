@@ -13,3 +13,5 @@ export const properties: BpmnApi['properties'];
 export const validateTemplate: BpmnApi['validateTemplate'];
 export const createEditor: BpmnApi['createEditor'];
 export const createSimulator: BpmnApi['createSimulator'];
+export const diffXml: BpmnApi['diffXml'];
+export const validateSimulation: BpmnApi['validateSimulation'];

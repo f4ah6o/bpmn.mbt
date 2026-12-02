@@ -39,46 +39,7 @@ const registered = {
   }],
 };
 
-function descend(node, visit, owner) {
-  visit(node, owner);
-  for (const property of node.$descriptor.properties ?? []) {
-    if (property.isAttr || property.isReference || property.isVirtual || property.isBody) continue;
-    const children = property.isMany ? node.get(property.name) : [node.get(property.name)];
-    for (const child of children ?? []) {
-      if (child?.$descriptor) descend(child, visit, node);
-    }
-  }
-}
-
-function upstreamProjection(root) {
-  const elements = [];
-  const references = [];
-  descend(root, (node, parent) => {
-    if (!node.id || node.$descriptor.isGeneric) return;
-    elements.push([node.id, node.$type, parent?.id ?? '', node.name ?? ''].join('|'));
-    for (const property of node.$descriptor.properties) {
-      if (!property.isReference || property.isVirtual) continue;
-      const values = property.isMany ? node.get(property.name) : [node.get(property.name)];
-      for (const target of values) if (target?.id) references.push([node.id, property.name, target.id].join('|'));
-    }
-  });
-  return { elements: elements.sort(), references: references.sort() };
-}
-
-function localProjection(document) {
-  const { elements, references } = document.model;
-  return {
-    elements: elements.filter((e) => e.id && e.type_name).map((e) => [
-      e.id, e.type_name, elements[e.parent]?.id ?? '',
-      e.attributes.find((attr) => attr.name === 'name' && attr.uri === '')?.value ?? '',
-    ].join('|')).sort(),
-    references: references.flatMap((r) => {
-      const owner = elements[r.owner]?.id;
-      const target = elements[r.target]?.id;
-      return owner && target ? [[owner, r.property, target].join('|')] : [];
-    }).sort(),
-  };
-}
+import { upstreamProjection, localProjection } from './projection.mjs';
 
 for (const filename of ['intake.bpmn', 'collaboration.bpmn', 'parallel.bpmn', 'lint.bpmn']) {
   test('XML and references reparse both ways · ' + filename, async () => {
@@ -194,6 +155,8 @@ for (const filename of ['intake.bpmn', 'collaboration.bpmn', 'parallel.bpmn']) {
       compare(drawing.shapes.map(s => s.id), ['Operations', 'FirstLane', 'SecondLane', 'Start', 'Sub', 'SubStart',
         'SubWork', 'SubEnd', 'Boundary', 'End', 'Partner', 'Note']);
       compare(drawing.edges.map(e => e.id), ['A', 'B', 'C', 'SubA', 'SubB', 'Send', 'NoteLink']);
+      assert.equal(drawing.shapes.find(s=>s.id==='Operations').pool_with_process,true);
+      assert.equal(drawing.shapes.find(s=>s.id==='Partner').pool_with_process,false);
       const bounds = (id) => drawing.shapes.find((s) => s.id === id).bounds;
       assert(inside(bounds('Operations'), bounds('FirstLane')));
       assert(inside(bounds('FirstLane'), bounds('Sub')));
@@ -326,4 +289,136 @@ test('moving a lane moves the complete subtree of a lane-member subprocess', () 
   assert.deepEqual(after.get('SecondLane'), before.get('SecondLane'));
   assert.equal(editor.undo().xml, doc.xml);
   editor.dispose();
+});
+
+test('DI identity and style-only changes stay in geometry', () => {
+  const doc = bpmn.layout(read('intake.bpmn'));
+  const shape = doc.xml.match(/<(?:\w+:)?BPMNShape\b[^>]*bpmnElement="Review"[\s\S]*?<\/(?:\w+:)?BPMNShape>/)[0];
+  const repeat = shape.replace(/ id="[^"]*"/,' id="SecondReview"');
+  const before = {xml:doc.xml.replace(shape,shape+repeat)};
+  const painted = shape.replace('bpmnElement=', 'xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" color:background-color="red" bpmnElement=');
+  const after = {xml:doc.xml.replace(shape,painted+repeat)};
+  const diff = bpmn.diff(before,after);
+  assert.equal(diff.geometry.length,1);
+  assert.equal(diff.geometry[0].after,'red');
+  assert.deepEqual(diff.semantic,[]);
+  assert.match(bpmn.renderSvg(after), /fill="red"/);
+});
+
+test('notation distinguishes event direction, activity markers and non-interrupting rings', () => {
+  const doc = read('notation.bpmn');
+  for (const api of [bpmn,wasm]) {
+    const drawing = api.draw(doc,'Diagram_P');
+    const shapes = Object.fromEntries(drawing.shapes.map(s => [s.id,s]));
+    assert.deepEqual(drawing.diagnostics,[]);
+    assert.equal(shapes.message.throwing,false);
+    assert.equal(shapes.ThrowMessage.throwing,true);
+    assert.equal(shapes.NonInterrupting.dashed,true);
+    for (const [id,marker] of [['Multi_true','sequential'],['Multi_false','parallel'],['Loop','loop'],['Compensation','compensation']])
+      assert.deepEqual(shapes[id].markers,[marker]);
+    for (const symbol of ['ParallelMultiple','Multiple']) assert.equal(shapes[symbol].symbol,symbol);
+    assert.match(api.renderSvg(doc,'Diagram_P'),/stroke-dasharray="5 3"/);
+    for (const diagram of ['Diagram_C','Diagram_Ch']) assert.deepEqual(api.draw(doc,diagram).diagnostics,[]);
+  }
+});
+
+test('preflight and start agree across bindings for malformed and nested flows', () => {
+  const original = fixture('parallel.bpmn');
+  for (const [from,to,id] of [
+    ['targetRef="SubEnd"','targetRef="End"','G2'],
+    ['targetRef="Join"','targetRef="Missing"','F4'],
+    ['<task id="A"','<callActivity id="A"','A'],
+    ['<endEvent id="SubEnd"','<startEvent id="SubEnd"','Sub'],
+    ['</process>','<boundaryEvent id="Boundary" attachedToRef="A"/></process>','Boundary'],
+  ]) {
+    for (const api of [bpmn,wasm]) {
+      const doc = {xml:original.replace(from,to)};
+      const issues = api.validateSimulation(doc,'Process');
+      assert(issues.some(issue => issue.element_id === id),JSON.stringify(issues));
+      assert.throws(() => api.createSimulator(doc,'Process'),e => e.diagnostic.code === issues[0].code);
+    }
+  }
+});
+
+test('line diff preserves whitespace, insertions and the final newline', () => {
+  const before = 'one\ntwo\nthree\n';
+  const after = 'zero\none\nthree';
+  for (const api of [bpmn,wasm]) {
+    const edits = api.diffXml(before,after);
+    assert.equal(edits.filter(x => x[0] !== '+').map(x => x.slice(1)).join('\n'),before);
+    assert.equal(edits.filter(x => x[0] !== '-').map(x => x.slice(1)).join('\n'),after);
+    assert(edits.includes(' one'));
+  }
+});
+
+test('layout quality on the branching intake process', async () => {
+  const {layoutMetrics} = await import('./layout-metrics.mjs');
+  const source = fixture('intake.bpmn');
+  for (const doc of [bpmn.layout({xml:source}),bpmn.parse(await layoutProcess(source))]) {
+    const quality = layoutMetrics(doc,bpmn.draw(doc));
+    assert.deepEqual(quality,{shapes:7,edges:6,overlaps:0,outside:0,undocked:0,crossings:0});
+  }
+});
+
+test('reconnect updates local inverse and DI references and preserves rebinding', () => {
+  const original = bpmn.layout(read('intake.bpmn')).xml;
+  const xml = original.replace('<bpmn:incoming>ToReview</bpmn:incoming>',
+    '<bpmn:incoming xmlns:q="urn:bpmn-mbt:intake">q:ToReview</bpmn:incoming>' +
+    '<bpmn:incoming xmlns:q="urn:unrelated">q:ToReview</bpmn:incoming>')
+    .replace('bpmnElement="ToReview"', 'bpmnElement="ToReview" sourceElement="Received_di" targetElement="Review_di"');
+  const editor = bpmn.createEditor({xml});
+  try {
+    const result = editor.apply({type:'reconnect',id:'ToReview',source:'Received',target:'Decision'});
+    const refs = result.model.references.filter(r=>r.text==='q:ToReview');
+    assert.equal(refs.length,1);
+    assert.equal(refs[0].target,undefined);
+    assert(result.xml.includes('targetElement="Decision_di"'));
+    assert(result.model.references.some(r=>r.property==='incoming' && r.text==='ToReview' && result.model.elements[r.owner].id==='Decision'));
+    assert.equal(editor.undo().xml,bpmn.stringify({xml}));
+  } finally { editor.dispose(); }
+});
+
+test('both bindings bound default history and discard redo only on a successful branch', () => {
+  for (const api of [bpmn,wasm]) {
+    const editor = api.createEditor({xml:'<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:h"><process id="P"/></definitions>'});
+    try {
+      for (let i=0;i<51;i++) editor.apply({type:'setName',id:'P',name:String(i)});
+      for (let i=0;i<50;i++) assert(editor.undo().canRedo);
+      assert.equal(editor.state().canUndo,false);
+      assert.throws(()=>editor.apply({type:'delete',id:'none'}));
+      assert.equal(editor.state().canRedo,true);
+      assert.equal(editor.apply({type:'setName',id:'P',name:'branch'}).canRedo,false);
+    } finally {editor.dispose();}
+  }
+});
+
+test('label style and anonymous repeated shape occurrences are reported separately', () => {
+  const original = bpmn.layout(read('intake.bpmn')).xml;
+  const shape = original.match(/<(?:\w+:)?BPMNShape\b[^>]*bpmnElement="Review"[\s\S]*?<\/(?:\w+:)?BPMNShape>/)[0];
+  const anon = shape.replace(/ id="[^"]+"/,'');
+  const before = original.replace(shape,anon+anon);
+  const tinted = anon.replace('bpmnElement=', 'xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" bioc:stroke="blue" bpmnElement=');
+  assert.equal(bpmn.diff({xml:before},{xml:original.replace(shape,tinted+anon)}).geometry.length,1);
+  const styled = original.replace('</bpmndi:BPMNDiagram>','<bpmndi:BPMNLabelStyle id="style"><dc:Font xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" name="serif" size="14"/></bpmndi:BPMNLabelStyle></bpmndi:BPMNDiagram>')
+    .replace(shape,shape.replace('</bpmndi:BPMNShape>','<bpmndi:BPMNLabel labelStyle="style" xmlns:c="http://www.omg.org/spec/BPMN/non-normative/color/1.0" c:color="blue"/></bpmndi:BPMNShape>'));
+  const after = styled.replace('size="14"','size="17"');
+  assert.equal(bpmn.diff({xml:styled},{xml:after}).geometry[0].id,'style');
+  assert.match(bpmn.renderSvg({xml:after}),/font-size="17"/);
+  assert.match(bpmn.renderSvg({xml:after}),/fill="blue"/);
+});
+
+test('DI glyph variants remain distinguishable for instantiation, bands and collections', () => {
+  const doc = read('notation.bpmn');
+  const process = bpmn.draw(doc,'Diagram_P');
+  const byId = Object.fromEntries(process.shapes.map(s=>[s.id,s]));
+  assert.equal(byId.InstantiateExclusive.symbol,'InstantiatingEventGateway');
+  assert.equal(byId.InstantiateParallel.symbol,'ParallelEventGateway');
+  assert.equal(byId.InstantiateReceive.symbol,'InstantiatingReceiveTask');
+  assert.deepEqual(byId.Collection.markers,['parallel']);
+  assert(byId.TriggeredSub.dashed);
+  assert(byId.NonInterruptingStart.dashed);
+  const choreography = bpmn.draw(doc,'Diagram_Ch');
+  assert.deepEqual(choreography.shapes.filter(s=>s.kind==='participant-band').map(s=>s.band_message),['top_initiating','bottom_non_initiating']);
+  assert.deepEqual(choreography.shapes.find(s=>s.id==='RepeatingChoreography').markers,['sequential']);
+  assert.equal(bpmn.draw(doc,'Diagram_C').edges[0].kind,'conversation-link');
 });

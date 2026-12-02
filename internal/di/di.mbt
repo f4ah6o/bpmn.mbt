@@ -1,0 +1,211 @@
+///|
+using @model_ops {own_child}
+
+///|
+using @model {type Document}
+
+///|
+#derive(Eq, ToJson)
+pub(all) struct Point {
+  x : Double
+  y : Double
+}
+
+///|
+#derive(Eq, ToJson)
+pub(all) struct Bounds {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+///|
+pub fn number(node : @tree.Element, name : String) -> Double? {
+  guard node.get(name) is Some(value) else { return None }
+  let result = @string.parse_double(value) catch { _ => return None }
+  if result.is_nan() || result.is_inf() {
+    None
+  } else {
+    Some(result)
+  }
+}
+
+///|
+pub fn read_bounds(node : @tree.Element) -> Bounds? {
+  guard number(node, "x") is Some(x) &&
+    number(node, "y") is Some(y) &&
+    number(node, "width") is Some(width) &&
+    number(node, "height") is Some(height) &&
+    width > 0 &&
+    height > 0 else {
+    return None
+  }
+  Some({ x, y, width, height, })
+}
+
+///|
+fn append_bounds(node : @tree.Element, bounds : Bounds) -> Unit {
+  let child = @tree.Element::new("Bounds", @model.dc, "dc")
+  set_bounds(child, bounds)
+  node.append(child)
+}
+
+///|
+pub fn set_bounds(node : @tree.Element, bounds : Bounds) -> Unit {
+  node.set("x", bounds.x.to_string())
+  node.set("y", bounds.y.to_string())
+  node.set("width", bounds.width.to_string())
+  node.set("height", bounds.height.to_string())
+}
+
+///|
+fn append_waypoint(node : @tree.Element, point : Point) -> Unit {
+  let child = @tree.Element::new("waypoint", @model.di, "di")
+  child.set("x", point.x.to_string())
+  child.set("y", point.y.to_string())
+  node.append(child)
+}
+
+///|
+pub fn diagrams(doc : Document) -> Array[@model.Entry] {
+  doc.entries.filter(fn(entry) { entry.kind == "bpmndi:BPMNDiagram" })
+}
+
+///|
+pub fn fresh_id(
+  doc : Document,
+  used : Map[String, Bool],
+  base : String,
+) -> String {
+  let mut candidate = base
+  let mut index = 2
+  while doc.ids.contains(candidate) || used.contains(candidate) {
+    candidate = base + "_" + index.to_string()
+    index += 1
+  }
+  used[candidate] = true
+  candidate
+}
+
+///|
+pub fn diagram_ids(doc : Document) -> Array[String] {
+  diagrams(doc).filter_map(id => id.id())
+}
+
+///|
+fn route(source : Bounds, target : Bounds, message : Bool) -> Array[Point] {
+  let sx = source.x + source.width / 2.0
+  let sy = source.y + source.height / 2.0
+  let tx = target.x + target.width / 2.0
+  let ty = target.y + target.height / 2.0
+  if message &&
+    (
+      source.y + source.height <= target.y ||
+      target.y + target.height <= source.y
+    ) {
+    let from = if sy <= ty { source.y + source.height } else { source.y }
+    let to = if sy <= ty { target.y } else { target.y + target.height }
+    let middle = (from + to) / 2.0
+    [
+      { x: sx, y: from, },
+      { x: sx, y: middle, },
+      { x: tx, y: middle, },
+      { x: tx, y: to, },
+    ]
+  } else if source.x + source.width < target.x && (ty - sy).abs() > 110.0 {
+    let down = ty > sy
+    let from = if down { source.y + source.height } else { source.y }
+    let middle = (from + ty) / 2.0
+    let bend = target.x - 32.0
+    [
+      { x: sx, y: from, },
+      { x: sx, y: middle, },
+      { x: bend, y: middle, },
+      { x: bend, y: ty, },
+      { x: target.x, y: ty, },
+    ]
+  } else if source.x + source.width < target.x {
+    let from = source.x + source.width
+    let middle = (from + target.x) / 2.0
+    [
+      { x: from, y: sy, },
+      { x: middle, y: sy, },
+      { x: middle, y: ty, },
+      { x: target.x, y: ty, },
+    ]
+  } else {
+    let from = source.x + source.width
+    let top = @cmp.minimum(source.y, target.y) - 24.0
+    [
+      { x: from, y: sy, },
+      { x: from + 24.0, y: sy, },
+      { x: from + 24.0, y: top, },
+      { x: target.x - 24.0, y: top, },
+      { x: target.x - 24.0, y: ty, },
+      { x: target.x, y: ty, },
+    ]
+  }
+}
+
+///|
+pub fn write_route(
+  edge : @tree.Element,
+  source : Bounds,
+  target : Bounds,
+  message : Bool,
+) -> Unit {
+  let mut previous : Point? = None
+  for point in route(source, target, message) {
+    if previous != Some(point) {
+      append_waypoint(edge, point)
+      previous = Some(point)
+    }
+  }
+}
+
+///|
+pub fn diagram_node(name : String) -> @tree.Element {
+  @tree.Element::new(name, @model.bpmndi, "bpmndi")
+}
+
+///|
+pub fn make_shape(
+  node_id : String,
+  shape_id : String,
+  bounds : Bounds,
+  expanded : Bool,
+) -> @tree.Element {
+  let shape = diagram_node("BPMNShape")
+  shape.set("id", shape_id)
+  shape.set("bpmnElement", node_id)
+  if expanded {
+    shape.set("isExpanded", "true")
+  }
+  append_bounds(shape, bounds)
+  shape
+}
+
+///|
+pub fn label_bounds(di_entry : @tree.Element) -> Bounds? {
+  own_child(di_entry, @model.bpmndi, "BPMNLabel").bind(fn(label) {
+    own_child(label, @model.dc, "Bounds").bind(read_bounds)
+  })
+}
+
+///|
+pub fn waypoint(node : @tree.Element) -> Point? {
+  if node.uri == @model.di &&
+    node.name_part == "waypoint" &&
+    number(node, "x") is Some(x) &&
+    number(node, "y") is Some(y) {
+    Some({ x, y, })
+  } else {
+    None
+  }
+}
+
+///|
+pub fn geometry_entry(entry : @model.Entry) -> Bool {
+  [@model.bpmndi, @model.dc, @model.di].contains(entry.node.uri)
+}

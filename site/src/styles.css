@@ -120,6 +120,7 @@ summary { cursor: pointer; color: #234c74; font-weight: 650; }
 .summary-item strong { font-size: 1.5rem; }
 .summary-item span { text-transform: capitalize; color: var(--muted); }
 .table-wrap { overflow: auto; }
+.xml-diff { min-width: 0; overflow-x: auto; white-space: pre; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th, td { vertical-align: top; padding: 7px 9px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 td small { display: block; }

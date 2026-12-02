@@ -1,0 +1,75 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/render"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "f4ah6o/bpmn/internal/di",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn draw(@bpmn_moddle.Document, diagram_id? : String) -> Drawing raise @bpmn_moddle.Failure
+
+pub fn drawing_svg(Drawing) -> String
+
+pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub(all) struct Drawing {
+  diagram_id : String?
+  shapes : Array[Shape]
+  edges : Array[Edge]
+  viewport : @di.Bounds
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+}
+
+#derive(@json.ToJson)
+pub(all) struct Edge {
+  id : String
+  kind : String
+  label : String
+  points : Array[@di.Point]
+  label_bounds : @di.Bounds?
+  stroke : String
+  label_style : LabelStyle
+  marker : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct LabelStyle {
+  color : String
+  family : String
+  size : Double?
+  bold : Bool
+  italic : Bool
+  underline : Bool
+  strike : Bool
+}
+
+#derive(@json.ToJson)
+pub(all) struct Shape {
+  id : String
+  kind : String
+  label : String
+  bounds : @di.Bounds
+  label_bounds : @di.Bounds?
+  expanded : Bool
+  horizontal : Bool
+  marked : Bool
+  pool_with_process : Bool
+  band_message : String
+  throwing : Bool
+  dashed : Bool
+  markers : Array[String]
+  label_style : LabelStyle
+  symbol : String
+  fill : String
+  stroke : String
+}
+
+// Type aliases
+
+// Traits

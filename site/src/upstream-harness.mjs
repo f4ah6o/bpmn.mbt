@@ -35,3 +35,68 @@ window.runUpstream = async (xml, options) => {
     eventBus.off('tokenSimulation.simulator.trace', trace);
   }
 };
+
+window.inspectUpstream = async (xml) => {
+  await viewer.importXML(xml);
+  viewer.get('canvas').zoom('fit-viewport');
+  window.oracleViewbox = viewer.get('canvas').viewbox();
+  return viewer.get('elementRegistry').getAll()
+    .filter(e => e.parent && !e.labelTarget)
+    .map(e => ({ id:e.id, type:e.type, bounds:e.waypoints ? undefined : [e.x,e.y,e.width,e.height], points:e.waypoints?.map(p => [p.x,p.y]) }));
+};
+
+window.editUpstream = async (xml) => {
+  viewer.detach();
+  const { default: Modeler } = await import('bpmn-js/lib/Modeler');
+  const modeler = new Modeler({container:'#oracle'});
+  try {
+    await modeler.importXML(xml);
+    const modeling = modeler.get('modeling');
+    const registry = modeler.get('elementRegistry');
+    const stack = modeler.get('commandStack');
+    const root = modeler.get('canvas').getRootElement();
+    const states = [];
+    const save = async () => states.push((await modeler.saveXML()).xml);
+    const shape = modeling.createShape({type:'bpmn:Task',width:120,height:76,businessObject:modeler.get('bpmnFactory').create('bpmn:Task',{id:'Added'})},{x:170,y:398},root);
+    await save();
+    modeling.moveShape(shape,{x:40,y:20},root);
+    await save();
+    const flow = registry.get('ToReview');
+    modeling.reconnectEnd(flow,shape,{x:shape.x,y:shape.y+38});
+    await save();
+    modeling.removeShape(shape);
+    await save();
+    stack.undo();
+    await save();
+    stack.redo();
+    await save();
+    return states;
+  } finally { modeler.destroy(); }
+};
+
+window.paintBenchmark = async (xml,target) => {
+  let paint;
+  if (target === 'upstream') {
+    paint = async () => { await viewer.importXML(xml); viewer.get('canvas').zoom('fit-viewport'); };
+  } else {
+    let renderSvg;
+    if (target === 'native-cli') {
+      renderSvg = window.renderNativeBenchmark;
+    } else {
+      const api = target === 'js' ? (await import('../../dist/bindings/js.mjs')).bpmn :
+        await (await import('../../dist/bindings/wasm.mjs')).loadBpmn(await (await fetch(new URL('../../dist/bindings/core.wasm',import.meta.url))).arrayBuffer());
+      renderSvg = () => api.renderSvg({xml});
+    }
+    paint = async () => {
+      const host = document.querySelector('#oracle');
+      host.innerHTML = await renderSvg();
+      host.firstElementChild.setAttribute('width','100%');
+      host.firstElementChild.setAttribute('height','100%');
+    };
+  }
+  const start = performance.now();
+  await paint();
+  const ready = performance.now();
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return {renderMs:ready-start,firstFrameMs:performance.now()-start};
+};

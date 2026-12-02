@@ -37,3 +37,36 @@ Recorded on 2026-12-02 with Node v26.14.0 on Linux x64. Each cell is median / p9
 | JS | 0.754 / 1.113 | 2.294 / 4.372 | 1.491 / 2.322 |
 | Wasm GC | 0.501 / 0.922 | 1.244 / 1.899 | 0.838 / 1.391 |
 | Native CLI | 4.627 / 5.671 | 4.771 / 6.802 | 6.026 / 12.345 |
+
+## Review verification
+
+| Review item | Evidence and reproduction |
+| --- | --- |
+| QName and atomic editing | Core and JS regressions use identical child text in two namespace scopes, including delete and reconnect. Tests check inverse references, DI endpoint references, and exact undo. |
+| Viewer | The [notation inventory](notation.md) links each family to its fixtures. The browser oracle compares both renderers on the same DI with the attribution visible. Playwright saves `upstream.png`, `local.png`, `viewer-difference.png` and `viewer-metrics.json`. |
+| Simulator | Preflight, start and the browser share the validation rules. Tests cover boundary events, unsupported activities, missing and cross-scope endpoints, subprocess start selection, XOR choice, parallel join and manual catch. |
+| Diff and history | Dedicated tests cover color-only changes, style references, repeated DI shapes with and without IDs, line-level XML reconstruction, the 50-entry default, zero history, failed commands and redo branching. |
+| Package split | The public facade imports the internal modeling, render, layout, lint, diff, simulation and extension packages. Shared model/reference operations, graph indexing and DI helpers live in separate internal packages. The facade defines the public records and enum constructors. A consumer in `compat/public_api` imports only the public package and exercises the editor, simulator, drawing, options and diff on all three backends. |
+| Generated tests | `compat/generated.test.mjs` replays fixed seeds across XML, QName references, graph endpoints and edit sequences. Failures print the seed, reduced node list and edits. |
+| Modeler oracle | bpmn-js and the local editor create, move, reconnect and delete the same element, then undo and redo. The test compares semantic diffs, references, shape bounds, edge identities and unchanged routes at each step. The attachment records both reroutes for the changed edge. |
+| CI and local artifacts | PRs and pushes to main run the three MoonBit backends, Node suites, browser comparisons, corpus gate and vlmkit. Manual dispatch adds the scale benchmarks. `npm run package:local` builds both distribution archives. |
+
+The local acceptance run passed 17 MoonBit tests on each of Native, JS and Wasm GC, 38 Node tests, and 12 Playwright tests. The packaged MoonBit consumer exercised the public API, and the installed npm tarball ran the same XML diff on JS and Wasm GC. The vlmkit commands exited successfully. The interaction probe reported seven warnings on the selected Modeler tab, empty history and download controls. The focus scan had no findings and the width sweep passed at 39 widths.
+
+### Upstream fixtures
+
+Run `npm run build` then `npm run test:inventory`. It downloads the nine pinned source archives into a temporary directory, evaluates their XML and BPMN fixtures, and compares every record to the checked-in [inventory](results/upstream-inventory.jsonl). Each row carries the upstream path, commit URL and repository license. The two projections compare identified model elements, owners, names and resolved references. Unknown vendor content and mixed XML receive separate focused tests.
+
+Of 1,194 files, 39 omit the BPMN model namespace. Both parsers reject 120, including XML fragments, and bpmn-moddle alone accepts 12. Both parse 1,023 documents. All three projection comparisons agree for 1,006. The remaining 17 rows retain the direction of disagreement. Examples include duplicate IDs, out-of-schema containment, whitespace normalization and references that upstream serialization drops. For example, the inventory preserves the parser's reason for rejecting an undeclared namespace prefix even when bpmn-moddle accepts the file.
+
+All 203 parsed rule fixtures agree on diagnostic ID and message using the default rule configuration. Each of the 29 rules has both positive and negative fixtures. Layout entries record containment violations, overlaps, undocked endpoints, proper segment crossings and repeated-run determinism for both implementations. Empty definitions and differing collaboration or subprocess coverage remain visible in the results. For 93 layout fixtures, the local implementation produced 91 layouts, all deterministic, and reported `layout-root-required` twice. The metrics found crossings in 22 of those layouts and no overlaps, containment violations or undocked endpoints. Upstream produced 93 deterministic layouts with crossings in six and containment violations in four. The project-authored branching fixture also gates the expected counts directly.
+
+### Scale measurements
+
+`npm run benchmark:scale` builds the native measurement executable and measures 100, 1,000 and 10,000 flow nodes. Inputs contain repeated ten-node chains with explicit incoming and outgoing references. Each operation runs once in a fresh process at each size. JS and Wasm use their public bindings. Native core timing begins after reading the XML and includes parsing and the selected operation. Native CLI timing also includes startup, I/O and output serialization. Peak RSS includes the process runtime. Size records use uncompressed bytes and gzip bytes.
+
+`node scripts/browser-benchmark.mjs` runs the browser viewer comparison on Linux after the build. Each viewer receives the same pre-laid-out XML at each size. Render time ends when SVG insertion or upstream import and zoom complete. First frame is measured after two animation-frame callbacks. Timing starts after module initialization. Renderer RSS is a process high-water mark. For the native row the browser requests SVG from the native CLI through a Playwright binding. Its time includes process startup and transferring the SVG back to Chromium.
+
+The [baseline](results/scale-before.jsonl), [current timings and sizes](results/scale.jsonl), and [browser measurements](results/browser-scale.jsonl) are machine-readable. The 10,000-node JS CPU profile of the original layout showed repeated string-key map lookup in node ranking. A priority queue now preserves the minimum in-degree and document-order tie break. Lint shares one reference traversal across its graph, DI and global checks. Measurements are single cold observations on Linux x64 with Node 26.14.0, so timing and RSS will vary between runs.
+
+At 10,000 flow nodes, the before/after layout times were 4,078 / 3,290 ms on JS, 2,598 / 1,739 ms on Wasm GC and 1,696 / 951 ms for the native CLI. The final native process measured 739 ms inside the benchmark. Upstream layout took 904 ms in the final run.

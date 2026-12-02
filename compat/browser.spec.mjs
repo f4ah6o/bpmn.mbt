@@ -119,6 +119,10 @@ test('compares two files and shows semantic changes', async ({ page }) => {
   });
   await expect(page.getByRole('heading', { name: 'Semantic changes' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '"Verify request"' })).toBeVisible();
+  await page.getByLabel('Difference view').selectOption('xml');
+  await expect(page.locator('pre')).toContainText('+    <bpmn:userTask');
+  await page.getByLabel('Difference view').selectOption('geometry');
+  await expect(page.locator('pre')).toHaveCount(0);
 });
 
 test('steps and resets exclusive execution in the UI', async ({ page }) => {
@@ -147,4 +151,13 @@ test('captures representative desktop and mobile diagrams with keyboard focus an
   const width = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(width.content).toBeLessThanOrEqual(width.viewport);
   await page.screenshot({ path: testInfo.outputPath('collaboration-mobile.png'), fullPage: true, animations: 'disabled' });
+});
+
+test('shows the unsupported boundary event before a token can start', async ({page}) => {
+  await page.goto('/');
+  await open(page,'collaboration.bpmn');
+  await page.getByRole('button',{name:'Simulate',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Start simulation'})).toBeDisabled();
+  await expect(page.locator('.diagnostics').getByRole('button',{name:/Unsupported execution semantics.*Boundary/})).toBeVisible();
+  await expect(page.locator('.has-token')).toHaveCount(0);
 });

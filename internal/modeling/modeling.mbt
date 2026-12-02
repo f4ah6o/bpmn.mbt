@@ -1,80 +1,38 @@
 ///|
-pub(all) enum Command {
-  Create(
-    parent~ : String,
-    type_name~ : String,
-    id~ : String,
-    name~ : String,
-    x~ : Double,
-    y~ : Double,
-    attached_to~ : String?,
-  )
-  Delete(String)
-  Move(id~ : String, x~ : Double, y~ : Double)
-  Resize(id~ : String, width~ : Double, height~ : Double)
-  Connect(id~ : String, source~ : String, target~ : String, type_name~ : String)
-  Reconnect(id~ : String, source~ : String, target~ : String)
-  SetName(String, String)
-  SetProperty(id~ : String, property~ : String, value~ : String)
-  RenameId(String, String)
-  ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
+using @di {
+  type Bounds,
+  type Point,
+  diagram_node,
+  fresh_id,
+  geometry_entry,
+  make_shape,
+  read_bounds,
+  set_bounds,
+  write_route,
 }
 
 ///|
-pub struct Editor {
-  priv mut current : Document
-  priv past : Array[Document]
-  priv future : Array[Document]
+using @graph {drawable, is_edge}
+
+///|
+using @model_ops {
+  attr,
+  children_of,
+  fail,
+  first_some,
+  id,
+  is_a,
+  is_true,
+  kind,
+  model_node,
+  node_ref,
+  own_child,
+  remove_children,
+  required,
 }
 
 ///|
-pub fn Editor::new(document : Document) -> Editor raise Failure {
-  { current: document.copy(), past: [], future: [], }
-}
-
-///|
-pub fn Editor::document(self : Editor) -> Document raise Failure {
-  self.current.copy()
-}
-
-///|
-pub fn Editor::can_undo(self : Editor) -> Bool {
-  !self.past.is_empty()
-}
-
-///|
-pub fn Editor::can_redo(self : Editor) -> Bool {
-  !self.future.is_empty()
-}
-
-///|
-pub fn Editor::undo(self : Editor) -> Bool {
-  guard self.past.pop() is Some(previous) else { return false }
-  self.future.push(self.current)
-  self.current = previous
-  true
-}
-
-///|
-pub fn Editor::redo(self : Editor) -> Bool {
-  guard self.future.pop() is Some(next) else { return false }
-  self.past.push(self.current)
-  self.current = next
-  true
-}
-
-///|
-fn required(doc : Document, id : String) -> @model.Entry raise Failure {
-  if doc.diagnostics.any(fn(issue) {
-      issue.code == "duplicate-id" && issue.element_id == Some(id)
-    }) {
-    raise fail("duplicate-id", "The addressed BPMN ID is ambiguous", id~)
-  }
-  match doc.lookup(id) {
-    Some(entry) => entry
-    None => raise fail("unknown-element", "Unknown BPMN element", id~)
-  }
-}
+using @model {type Document, type Failure}
 
 ///|
 fn available(doc : Document, id : String) -> Unit raise Failure {
@@ -118,7 +76,7 @@ fn planes(doc : Document) -> Array[@model.Entry] {
 }
 
 ///|
-fn diagram_plane(
+pub fn diagram_plane(
   doc : Document,
   requested : String?,
 ) -> @model.Entry raise Failure {
@@ -161,18 +119,6 @@ fn diagram_bounds(doc : Document, plane : @model.Entry, id : String) -> Bounds? 
 }
 
 ///|
-fn remove_children(
-  node : @tree.Element,
-  predicate : (@tree.Element) -> Bool,
-) -> Unit {
-  for i = node.content.length() - 1; i >= 0; i = i - 1 {
-    if node.content[i] is @tree.Child(child) && predicate(child) {
-      ignore(node.content.remove(i))
-    }
-  }
-}
-
-///|
 fn reset_route(
   doc : Document,
   plane : @model.Entry,
@@ -180,9 +126,41 @@ fn reset_route(
   source : String,
   target : String,
   message : Bool,
+  context? : @model.Entry,
+  repair_refs~ : Bool = false,
 ) -> Unit raise Failure {
-  guard diagram_bounds(doc, plane, source) is Some(a) &&
-    diagram_bounds(doc, plane, target) is Some(b) else {
+  fn endpoint_bounds(property : String, target : String) -> Bounds? {
+    fn matches(shape : @model.Entry) -> Bool {
+      doc.is_a(shape, "bpmndi:BPMNShape") &&
+      shape.parent == Some(plane.index) &&
+      node_ref(doc, shape, "bpmnElement") == target
+    }
+    let explicit = edge.get(property)
+    if context is Some(owner) &&
+      explicit is Some(value) &&
+      doc.resolve(owner, value) is Some(shape) &&
+      matches(shape) &&
+      bounds_node(shape).bind(read_bounds) is Some(bounds) {
+      return Some(bounds)
+    }
+    for shape in doc.children(plane) {
+      if matches(shape) && bounds_node(shape).bind(read_bounds) is Some(bounds) {
+        if repair_refs && explicit is Some(_) && context is Some(owner) {
+          if shape.id() is Some(id) &&
+            doc.resolve(owner, id) is Some(resolved) &&
+            resolved.index == shape.index {
+            edge.set(property, id)
+          } else {
+            edge.unset(property)
+          }
+        }
+        return Some(bounds)
+      }
+    }
+    None
+  }
+  guard endpoint_bounds("sourceElement", source) is Some(a) &&
+    endpoint_bounds("targetElement", target) is Some(b) else {
     raise fail(
       "missing-shape",
       "Both connection endpoints require visible shapes",
@@ -356,7 +334,7 @@ fn insert_semantic_node(
 }
 
 ///|
-fn create(
+pub fn create(
   doc : Document,
   plane : @model.Entry,
   parent_id : String,
@@ -430,7 +408,7 @@ fn create(
     (120.0, 76.0)
   }
   validate_extent(x, y, width, height, node_id)
-  let mut bounds = { x, y, width, height, }
+  let mut bounds : Bounds = { x, y, width, height, }
   if type_name == "BoundaryEvent" {
     guard attached_to is Some(host_id) &&
       doc.lookup(host_id) is Some(host) &&
@@ -612,11 +590,14 @@ fn modify_flow_ref(
   flow_id : String,
   add : Bool,
 ) -> Unit {
-  remove_children(node.node, fn(child) {
-    child.uri == @model.bpmn &&
-    child.name_part == property &&
-    doc.resolve(node, child.text().trim().to_owned()).map(id) == Some(flow_id)
-  })
+  for reference in doc.references_from(node) {
+    if reference.descriptor.uri == @model.bpmn &&
+      !reference.descriptor.attribute &&
+      reference.property == property &&
+      reference.target.map(id) == Some(flow_id) {
+      @model.remove_reference(doc, reference)
+    }
+  }
   if add {
     let reference = model_node(property)
     reference.set_text(flow_id)
@@ -637,7 +618,7 @@ fn modify_flow_ref(
 }
 
 ///|
-fn connect(
+pub fn connect(
   doc : Document,
   plane : @model.Entry,
   flow_id : String,
@@ -668,12 +649,16 @@ fn connect(
       node
     }
   }
-  let di_entries = if previous is Some(_) {
-    planes(doc).filter_map(fn(p) {
-      diagram_element(doc, p, flow_id).map(fn(e) { (p, e.node) })
-    })
-  } else {
-    []
+  let di_entries = []
+  if previous is Some(_) {
+    for plane in planes(doc) {
+      for edge in doc.children(plane) {
+        if edge.kind == "bpmndi:BPMNEdge" &&
+          node_ref(doc, edge, "bpmnElement") == flow_id {
+          di_entries.push((plane, edge.node, Some(edge)))
+        }
+      }
+    }
   }
   if di_entries.is_empty() {
     let edge = diagram_node("BPMNEdge")
@@ -681,12 +666,21 @@ fn connect(
     used[flow_id] = true
     edge.set("id", fresh_id(doc, used, flow_id + "_di"))
     edge.set("bpmnElement", flow_id)
-    di_entries.push((plane, edge))
+    di_entries.push((plane, edge, None))
     plane.node.append(edge)
   }
   for pair in di_entries {
-    let (p, edge) = pair
-    reset_route(doc, p, edge, source_id, target_id, type_name == "MessageFlow")
+    let (p, edge, context) = pair
+    reset_route(
+      doc,
+      p,
+      edge,
+      source_id,
+      target_id,
+      type_name == "MessageFlow",
+      context?,
+      repair_refs=true,
+    )
   }
   if type_name == "SequenceFlow" {
     if previous is Some(old) {
@@ -736,7 +730,7 @@ fn inside_lane_member(
 }
 
 ///|
-fn move_shapes(
+pub fn move_shapes(
   doc : Document,
   plane : @model.Entry,
   id : String,
@@ -754,7 +748,7 @@ fn move_shapes(
       id~,
     )
   }
-  let mut next = {
+  let mut next : Bounds = {
     x: x.unwrap_or(old.x),
     y: y.unwrap_or(old.y),
     width: width.unwrap_or(old.width),
@@ -865,6 +859,7 @@ fn move_shapes(
         source,
         target,
         kind(edge, "MessageFlow"),
+        context=geometry,
       )
     }
   }
@@ -876,7 +871,7 @@ fn self_id(entry : @model.Entry) -> String {
 }
 
 ///|
-fn delete(doc : Document, element_id : String) -> Unit raise Failure {
+pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
   let selected = required(doc, element_id)
   if selected.index == 0 ||
     geometry_entry(selected) ||
@@ -901,7 +896,8 @@ fn delete(doc : Document, element_id : String) -> Unit raise Failure {
       }
     }
     for r in references {
-      if r.target is Some(target) &&
+      if (r.descriptor.uri == @model.bpmn || r.descriptor.uri == @model.bpmndi) &&
+        r.target is Some(target) &&
         removed.contains(target.index) &&
         (
           (
@@ -943,7 +939,7 @@ fn delete(doc : Document, element_id : String) -> Unit raise Failure {
 }
 
 ///|
-fn set_name(entry : @model.Entry, name : String) -> Unit {
+pub fn set_name(entry : @model.Entry, name : String) -> Unit {
   if kind(entry, "TextAnnotation") {
     let text = match own_child(entry.node, @model.bpmn, "text") {
       Some(text) => text
@@ -957,93 +953,4 @@ fn set_name(entry : @model.Entry, name : String) -> Unit {
   } else {
     entry.node.set("name", name)
   }
-}
-
-///|
-pub fn Editor::apply(
-  self : Editor,
-  command : Command,
-  diagram_id? : String,
-) -> Array[Diagnostic] raise Failure {
-  let mut candidate = self.current.copy()
-  let mut diagnostics = []
-  let geometry = match command {
-    Create(..) | Move(..) | Resize(..) | Connect(..) | Reconnect(..) => true
-    _ => false
-  }
-  if geometry && diagrams(candidate).is_empty() {
-    let (laid_out, warnings) = layout(candidate)
-    candidate = laid_out
-    diagnostics = warnings
-  }
-  match command {
-    Create(parent~, type_name~, id~, name~, x~, y~, attached_to~) =>
-      create(
-        candidate,
-        diagram_plane(candidate, diagram_id),
-        parent,
-        type_name,
-        id,
-        name,
-        x,
-        y,
-        attached_to,
-      )
-    Delete(id) => delete(candidate, id)
-    Move(id~, x~, y~) =>
-      move_shapes(
-        candidate,
-        diagram_plane(candidate, diagram_id),
-        id,
-        Some(x),
-        Some(y),
-        None,
-        None,
-      )
-    Resize(id~, width~, height~) =>
-      move_shapes(
-        candidate,
-        diagram_plane(candidate, diagram_id),
-        id,
-        None,
-        None,
-        Some(width),
-        Some(height),
-      )
-    Connect(id~, source~, target~, type_name~) =>
-      connect(
-        candidate,
-        diagram_plane(candidate, diagram_id),
-        id,
-        source,
-        target,
-        type_name,
-        None,
-      )
-    Reconnect(id~, source~, target~) => {
-      let entry = required(candidate, id)
-      connect(
-        candidate,
-        diagram_plane(candidate, diagram_id),
-        id,
-        source,
-        target,
-        @schema.name_part(entry.kind),
-        Some(entry),
-      )
-    }
-    SetName(id, name) => set_name(required(candidate, id), name)
-    RenameId(before, after) => candidate.rename_id(before, after)
-    SetProperty(id~, property~, value~) =>
-      set_property(candidate, required(candidate, id), property, value)
-    ApplyTemplate(id~, template~, previous~) =>
-      apply_template(candidate, required(candidate, id), template, previous)
-  }
-  candidate.reindex()
-  ignore(stringify(candidate))
-  self.past.push(self.current)
-  self.future.clear()
-  self.current = candidate
-  diagnostics.append(candidate.diagnostics)
-  diagnostics
 }

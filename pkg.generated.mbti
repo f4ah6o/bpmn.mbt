@@ -11,6 +11,8 @@ pub fn diagram_ids(@bpmn_moddle.Document) -> Array[String]
 
 pub fn diff(@bpmn_moddle.Document, @bpmn_moddle.Document) -> Diff
 
+pub fn diff_xml(String, String) -> Array[String]
+
 pub fn draw(@bpmn_moddle.Document, diagram_id? : String) -> Drawing raise @bpmn_moddle.Failure
 
 pub fn drawing_svg(Drawing) -> String
@@ -26,6 +28,8 @@ pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @
 pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
 
 pub fn stringify(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
+
+pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
 
@@ -86,6 +90,8 @@ pub struct Edge {
   label : String
   points : Array[Point]
   label_bounds : Bounds?
+  stroke : String
+  label_style : LabelStyle
   marker : String
 }
 
@@ -96,9 +102,20 @@ pub fn Editor::apply(Self, Command, diagram_id? : String) -> Array[@bpmn_moddle.
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
-pub fn Editor::new(@bpmn_moddle.Document) -> Self raise @bpmn_moddle.Failure
+pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool
 pub fn Editor::undo(Self) -> Bool
+
+#derive(@json.ToJson)
+pub struct LabelStyle {
+  color : String
+  family : String
+  size : Double?
+  bold : Bool
+  italic : Bool
+  underline : Bool
+  strike : Bool
+}
 
 pub(all) struct LayoutOptions {
   root_id : String?
@@ -133,6 +150,12 @@ pub struct Shape {
   expanded : Bool
   horizontal : Bool
   marked : Bool
+  pool_with_process : Bool
+  band_message : String
+  throwing : Bool
+  dashed : Bool
+  markers : Array[String]
+  label_style : LabelStyle
   symbol : String
   fill : String
   stroke : String

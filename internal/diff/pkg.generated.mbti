@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/diff"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn diff(@bpmn_moddle.Document, @bpmn_moddle.Document) -> Diff
+
+pub fn diff_xml(String, String) -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(@json.ToJson)
+pub struct Change {
+  id : String
+  diagram_id : String?
+  property : String
+  before : @json.Json
+  after : @json.Json
+}
+
+#derive(@json.ToJson)
+pub struct Diff {
+  added : Array[String]
+  removed : Array[String]
+  semantic : Array[Change]
+  geometry : Array[Change]
+}
+
+// Type aliases
+
+// Traits

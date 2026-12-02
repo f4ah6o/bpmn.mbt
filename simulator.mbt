@@ -1,4 +1,13 @@
 ///|
+using @simulation {validate_graph, expanded, unsupported}
+
+///|
+using @graph {type Connections, connections, has_condition}
+
+///|
+using @model_ops {children_of, id, is_a, kind, node_ref}
+
+///|
 #derive(ToJson)
 pub struct Token {
   serial : Int32
@@ -51,27 +60,18 @@ pub fn Simulator::new(
   start_id? : String,
 ) -> Simulator raise Failure {
   let snapshot = doc.copy()
-  let process = required(snapshot, process_id)
-  if !kind(process, "Process") {
-    raise fail(
-      "invalid-process",
-      "Simulation requires a BPMN process",
-      id=process_id,
-    )
+  let graph = connections(snapshot.references(), from_endpoints=true)
+  let issues = validate_graph(snapshot, process_id, start_id, graph)
+  if issues.get(0) is Some(issue) {
+    raise @model.Failure::Failure(issue)
   }
-  let candidates = children_of(snapshot, process, "StartEvent").filter(fn(e) {
-    start_id is None || e.id() == start_id
-  })
-  guard candidates.length() == 1 && candidates[0].id() is Some(start) else {
-    raise fail(
-      "simulation-start",
-      "Select one identified start event",
-      id=process_id,
-    )
-  }
+  let process = snapshot.lookup(process_id).unwrap()
+  let start = start_id.unwrap_or(
+    id(children_of(snapshot, process, "StartEvent")[0]),
+  )
   let sim = {
     doc: snapshot,
-    graph: connections(snapshot, from_endpoints=true),
+    graph,
     start,
     tokens: [],
     frames: {},
@@ -168,34 +168,6 @@ fn active_frame(sim : Simulator, frame_id : Int32) -> Bool {
 }
 
 ///|
-fn expanded(doc : Document, entry : @model.Entry) -> Bool {
-  let shapes = doc.entries.filter(fn(e) {
-    e.kind == "bpmndi:BPMNShape" && node_ref(doc, e, "bpmnElement") == id(entry)
-  })
-  if shapes.is_empty() {
-    true
-  } else {
-    shapes.any(fn(e) { is_true(doc, e, "isExpanded") })
-  }
-}
-
-///|
-fn unsupported(doc : Document, e : @model.Entry) -> Bool {
-  [
-    "bpmn:InclusiveGateway", "bpmn:ComplexGateway", "bpmn:EventBasedGateway", "bpmn:CallActivity",
-    "bpmn:AdHocSubProcess", "bpmn:Transaction", "bpmn:BoundaryEvent", "bpmn:IntermediateThrowEvent",
-  ].contains(e.kind) ||
-  is_true(doc, e, "triggeredByEvent") ||
-  is_true(doc, e, "isForCompensation") ||
-  has_child(e, "multiInstanceLoopCharacteristics") ||
-  has_child(e, "standardLoopCharacteristics") ||
-  (
-    (kind(e, "StartEvent") || kind(e, "EndEvent")) &&
-    !event_defs(doc, e).is_empty()
-  )
-}
-
-///|
 pub fn Simulator::step(
   self : Simulator,
   serial? : Int32,
@@ -210,7 +182,7 @@ pub fn Simulator::step(
     .iter()
     .find_first(fn(t) { serial is None || serial == Some(t.serial) })
     is Some(token) else {
-    raise fail("unknown-token", "Unknown simulation token")
+    raise @model_ops.fail("unknown-token", "Unknown simulation token")
   }
   let doc = self.doc
   let node = required(doc, token.at)
@@ -308,39 +280,9 @@ pub fn Simulator::step(
     return self.state()
   }
   let parallel = kind(node, "ParallelGateway")
-  let exclusive = kind(node, "ExclusiveGateway")
-  if outgoing.is_empty() {
-    return blocked(
-      self, node, "simulation-dead-end", "No outgoing sequence flow",
-    )
-  }
-  if !exclusive && outgoing.any(has_condition) {
-    return blocked(
-      self, node, "simulation-unsupported", "Conditional flows require an exclusive choice in this simulator",
-    )
-  }
-  let flows = if exclusive &&
-    (outgoing.length() > 1 || outgoing.any(has_condition)) {
-    guard choice is Some(flow_id) else {
-      return blocked(
-        self,
-        node,
-        "simulation-choice",
-        "Choose an outgoing flow: " + outgoing.map(id).join(", "),
-      )
-    }
-    guard outgoing.iter().find_first(fn(f) { f.id() == Some(flow_id) })
-      is Some(flow) else {
-      raise fail("invalid-choice", "Choice is not an outgoing flow", id=flow_id)
-    }
-    [flow]
-  } else {
-    outgoing
-  }
-  if flows.any(fn(f) { node_ref(doc, f, "targetRef") == "" }) {
-    return blocked(
-      self, node, "simulation-missing-target", "Outgoing flow requires a local target",
-    )
+  let flows = match @simulation.choose_flows(doc, node, outgoing, choice) {
+    Waiting(code, message) => return blocked(self, node, code, message)
+    Advance(flows) => flows
   }
   let mut consumed = [token.serial]
   if parallel {

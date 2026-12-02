@@ -1,0 +1,8 @@
+import {
+  "f4ah6o/bpmn/internal/di",
+  "f4ah6o/bpmn/internal/graph",
+  "f4ah6o/bpmn/internal/model_ops",
+  "moonbitlang/core/cmp",
+  "f4ah6o/bpmn/bpmn_moddle" @model,
+  "f4ah6o/bpmn/moddle_xml" @tree,
+}

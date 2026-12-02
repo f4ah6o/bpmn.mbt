@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/model_ops"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "f4ah6o/bpmn/moddle_xml",
+}
+
+// Values
+pub fn attr(@bpmn_moddle.Entry, String) -> String
+
+pub fn children_of(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Array[@bpmn_moddle.Entry]
+
+pub fn fail(String, String, id? : String) -> @bpmn_moddle.Failure
+
+pub fn[T] first_some(T?, T?) -> T?
+
+pub fn has_child(@bpmn_moddle.Entry, String) -> Bool
+
+pub fn id(@bpmn_moddle.Entry) -> String
+
+pub fn is_a(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Bool
+
+pub fn is_true(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Bool
+
+pub fn kind(@bpmn_moddle.Entry, String) -> Bool
+
+pub fn model_node(String) -> @moddle_xml.Element
+
+pub fn node_ref(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> String
+
+pub fn own_child(@moddle_xml.Element, String, String) -> @moddle_xml.Element?
+
+pub fn remove_children(@moddle_xml.Element, (@moddle_xml.Element) -> Bool) -> Unit
+
+pub fn required(@bpmn_moddle.Document, String) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

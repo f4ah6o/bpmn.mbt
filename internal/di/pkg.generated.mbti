@@ -1,0 +1,54 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/di"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+  "f4ah6o/bpmn/moddle_xml",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn diagram_ids(@bpmn_moddle.Document) -> Array[String]
+
+pub fn diagram_node(String) -> @moddle_xml.Element
+
+pub fn diagrams(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Entry]
+
+pub fn fresh_id(@bpmn_moddle.Document, Map[String, Bool], String) -> String
+
+pub fn geometry_entry(@bpmn_moddle.Entry) -> Bool
+
+pub fn label_bounds(@moddle_xml.Element) -> Bounds?
+
+pub fn make_shape(String, String, Bounds, Bool) -> @moddle_xml.Element
+
+pub fn number(@moddle_xml.Element, String) -> Double?
+
+pub fn read_bounds(@moddle_xml.Element) -> Bounds?
+
+pub fn set_bounds(@moddle_xml.Element, Bounds) -> Unit
+
+pub fn waypoint(@moddle_xml.Element) -> Point?
+
+pub fn write_route(@moddle_xml.Element, Bounds, Bounds, Bool) -> Unit
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.ToJson)
+pub(all) struct Bounds {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct Point {
+  x : Double
+  y : Double
+}
+
+// Type aliases
+
+// Traits

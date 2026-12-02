@@ -4,7 +4,7 @@ A MoonBit toolkit for reading, verifying, laying out, comparing, and editing BPM
 
 ## Run locally
 
-Use MoonBit `0.1.20261126`, Node.js 24 or newer, and a native C toolchain.
+CI uses MoonBit compiler `1.0.0-rc1+3c0520448` and Node.js `26.14.0` on Linux x64. Local builds also require a native C toolchain.
 
 ```sh
 npm ci
@@ -25,6 +25,7 @@ dist/bin/bpmn layout input.bpmn > with-di.bpmn
 dist/bin/bpmn layout with-di.bpmn --regenerate Process_1 > relaid.bpmn
 dist/bin/bpmn render with-di.bpmn > diagram.svg
 dist/bin/bpmn diff before.bpmn after.bpmn
+dist/bin/bpmn diff --xml before.bpmn after.bpmn
 ```
 
 Commands read named files and write results to stdout. Diagnostic records go to stderr. Exit codes are `0` for success, `1` for lint errors or a failed operation, and `2` for invalid usage. Use `inspect FILE` for the indexed model and its references.
@@ -46,6 +47,12 @@ const changes = bpmn.diff(before, after);
 const svg = editor.renderSvg();
 editor.dispose();
 ```
+
+The editor retains up to 50 undo and redo snapshots in total. Set the limit with `Editor::new(doc, history_limit=20)` or `createEditor(doc, { historyLimit: 20 })`. A limit of zero disables history. A failed edit preserves the current document and both history stacks.
+
+Use `validate_simulation(doc, process_id, start_id?)` or `validateSimulation(doc, processId, startId?)` to get all preflight diagnostics for a process. The start API applies the same checks before creating the first token. The browser lists the affected elements and disables Start while diagnostics are present.
+
+The Compare view accepts two source files and offers semantic, geometry, and XML views. Geometry includes DI bounds, waypoints and style properties. For a lexical comparison, pass the original strings to `diff_xml(before, after)` or `diffXml(before, after)`. Each returned line starts with a space for context, a minus for removal, or a plus for insertion.
 
 Load the Wasm GC binding with `loadBpmn(bytes)` from `dist/bindings/wasm.mjs` in a host that supports Wasm GC and JS string builtins. It returns the same API. Both bindings ship TypeScript declarations. Failed binding calls throw `BpmnError` with a structured diagnostic.
 

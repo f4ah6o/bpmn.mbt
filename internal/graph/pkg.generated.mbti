@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/bpmn/internal/graph"
+
+import {
+  "f4ah6o/bpmn/bpmn_moddle",
+}
+
+// Values
+pub fn connections(Array[@bpmn_moddle.Reference], from_endpoints? : Bool) -> Connections
+
+pub fn drawable(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
+pub fn event_defs(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Array[@bpmn_moddle.Entry]
+
+pub fn has_condition(@bpmn_moddle.Entry) -> Bool
+
+pub fn is_edge(@bpmn_moddle.Entry) -> Bool
+
+// Errors
+
+// Types and methods
+pub struct Connections {
+  incoming : Map[Int32, Array[@bpmn_moddle.Entry]]
+  outgoing : Map[Int32, Array[@bpmn_moddle.Entry]]
+}
+
+// Type aliases
+
+// Traits
