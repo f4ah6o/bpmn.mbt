@@ -70,6 +70,9 @@ export interface DetailedDrawing {
 }
 export type Command =
   | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
+  | { type: 'append'; id: string; flowId: string; source: string; elementType?: string; name?: string; x: number; y: number }
+  | { type: 'replaceTask'; id: string; elementType: string }
+  | ({ type: 'updateWaypoints'; points: Point[] } & DiAddress)
   | { type: 'delete'; id: string }
   | { type: 'move'; id: string; x: number; y: number }
   | { type: 'resize'; id: string; width: number; height: number }

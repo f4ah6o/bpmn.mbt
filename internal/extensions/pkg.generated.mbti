@@ -11,6 +11,8 @@ pub fn apply_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, @js
 
 pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @bpmn_moddle.Failure
 
+pub fn replace_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Unit raise @bpmn_moddle.Failure
+
 pub fn set_property(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]

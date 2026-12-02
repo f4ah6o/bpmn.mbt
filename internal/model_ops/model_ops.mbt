@@ -102,3 +102,11 @@ pub fn remove_children(
 pub fn model_node(name : String) -> @tree.Element {
   @tree.Element::new(name, @model.bpmn, "bpmn")
 }
+
+///|
+pub fn concrete_task(type_name : String) -> Bool {
+  [
+    "Task", "UserTask", "ServiceTask", "ManualTask", "ScriptTask", "BusinessRuleTask",
+    "SendTask", "ReceiveTask",
+  ].contains(type_name)
+}

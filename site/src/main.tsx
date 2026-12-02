@@ -18,6 +18,10 @@ const palette = [
   ['BoundaryEvent', 'Boundary event', '◌'], ['TextAnnotation', 'Annotation', '└'],
   ['Participant', 'Pool', '▤'], ['Lane', 'Lane', '▱'],
 ] as const;
+const taskTypes = [
+  ['Task', 'Task'], ['UserTask', 'User task'], ['ServiceTask', 'Service task'], ['ManualTask', 'Manual task'],
+  ['ScriptTask', 'Script task'], ['BusinessRuleTask', 'Business rule task'], ['SendTask', 'Send task'], ['ReceiveTask', 'Receive task'],
+] as const;
 const value = (element: Element | undefined, name: string, uri = '') =>
   element?.attributes.find((attribute) => attribute.name === name && attribute.uri === uri)?.value ?? '';
 const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
@@ -359,7 +363,7 @@ function App() {
       setError('');
       setMessage(notice || 'Diagram updated');
       if (command.type === 'delete') select('');
-      if (command.type === 'create' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
+      if (command.type === 'create' || command.type === 'append' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
       if (command.type === 'renameId') select(command.newId);
       return true;
     } catch (error) {
@@ -637,6 +641,60 @@ function App() {
                     <button>Resize</button>
                   </form>
                 </details>}
+                {selectionShape && entry.parent !== undefined && entry.type_name !== 'bpmn:EndEvent' &&
+                  ['activity', 'start', 'intermediate', 'boundary', 'gateway', 'subprocess'].includes(selectionShape.kind) &&
+                  <details key={selected + '-append'}>
+                    <summary>Append connected task</summary>
+                    <form class="stack" onSubmit={(event) => {
+                      event.preventDefault();
+                      const data = new FormData(event.currentTarget);
+                      const elementType = String(data.get('taskType'));
+                      apply({ type: 'append', source: selected, id: freshId(elementType), flowId: freshId('SequenceFlow'),
+                        elementType, name: String(data.get('taskName')), x: Number(data.get('x')), y: Number(data.get('y')) });
+                    }}>
+                      <label>New task type<select name="taskType">{taskTypes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+                      <label>New task name<input name="taskName" /></label>
+                      <div class="field-pair">
+                        <label>Append X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x + selectionShape.bounds.width + 40} required /></label>
+                        <label>Append Y<input type="number" name="y" step="any" defaultValue={selectionShape.bounds.y} required /></label>
+                      </div>
+                      <button>Append task</button>
+                    </form>
+                  </details>}
+                {taskTypes.some(([type]) => 'bpmn:' + type === entry.type_name) &&
+                  <details key={selected + '-replace'}>
+                    <summary>Replace task type</summary>
+                    <form class="stack" key={entry.type_name} onSubmit={(event) => {
+                      event.preventDefault();
+                      apply({ type: 'replaceTask', id: selected, elementType: String(new FormData(event.currentTarget).get('taskType')) });
+                    }}>
+                      <label>Replacement type<select name="taskType" required defaultValue="">
+                        <option value="">Choose a task type</option>
+                        {taskTypes.filter(([type]) => 'bpmn:' + type !== entry.type_name).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                      </select></label>
+                      <button>Replace task</button>
+                    </form>
+                  </details>}
+                {selectionEdge && address(selectedDi) && selectionEdge.kind !== 'unsupported' &&
+                  <details key={selectedDi + '-waypoints'}>
+                    <summary>Edit waypoints</summary>
+                    <form class="stack" key={state.xml} onSubmit={(event) => {
+                      event.preventDefault();
+                      const di = address(selectedDi);
+                      if (!di) return;
+                      const raw = String(new FormData(event.currentTarget).get('waypoints'));
+                      const pairs = raw.trim().split(/\r?\n/).map((line) => line.trim().split(/\s*,\s*/));
+                      if (pairs.some((pair) => pair.length !== 2 || pair.some((value) => !value || !Number.isFinite(Number(value))))) {
+                        setError('Enter one x, y coordinate pair per line.');
+                        return;
+                      }
+                      apply({ type: 'updateWaypoints', ...di, points: pairs.map(([x, y]) => ({ x: Number(x), y: Number(y) })) });
+                    }}>
+                      <label>Waypoints (x, y per line)<textarea name="waypoints" rows={5} required
+                        defaultValue={selectionEdge.points.map(({ x, y }) => x + ', ' + y).join('\n')} /></label>
+                      <button>Update waypoints</button>
+                    </form>
+                  </details>}
                 {selectedSources.length > 0 && <details key={selected + '-sources'}>
                   <summary>Source references</summary>
                   <ol>{selectedSources.map((item, index) => <li key={index}>{item.text || 'Empty reference'}</li>)}</ol>
@@ -668,11 +726,13 @@ function App() {
                 const value = new FormData(event.currentTarget).get('property')?.toString() || '';
                 apply({ type: 'setProperty', id: selected, property: field.key, value });
               }}>
-                <label>{field.key}
+                <label>{field.kind === 'Expression' ? 'Condition expression' : field.key}
                   {field.kind === 'Boolean' ? <select name="property" disabled={!editable} defaultValue={field.value}>
                     <option value="">Default</option><option value="true">True</option><option value="false">False</option>
-                  </select> : <input name="property" readOnly={!editable} defaultValue={field.value} />}
-                </label>{editable && <button type="submit" aria-label={'Save ' + field.key}>Save</button>}
+                  </select> : field.kind === 'Expression'
+                    ? <textarea name="property" readOnly={!editable} defaultValue={field.value} rows={3} />
+                    : <input name="property" readOnly={!editable} defaultValue={field.value} />}
+                </label>{editable && <button type="submit" aria-label={'Save ' + (field.kind === 'Expression' ? 'condition expression' : field.key)}>Save</button>}
               </form>)}
               {editable && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
                 onChange={async (event) => {

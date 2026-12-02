@@ -102,6 +102,25 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         y=number(args, "y"),
         attached_to=optional(args, "attachedTo"),
       )
+    "append" =>
+      Append(
+        id~,
+        source=string(args, "source"),
+        flow_id=string(args, "flowId"),
+        type_name=optional(args, "elementType").unwrap_or("Task"),
+        name=string(args, "name"),
+        x=number(args, "x"),
+        y=number(args, "y"),
+      )
+    "replaceTask" => ReplaceTask(id~, type_name=string(args, "elementType"))
+    "updateWaypoints" =>
+      UpdateWaypoints(
+        address=di_address(args),
+        points=@schema.array(@schema.get(args, "points")).map(p => @bpmn.Point::{
+          x: number(p, "x"),
+          y: number(p, "y"),
+        }),
+      )
     "delete" => Delete(id)
     "move" => Move(id~, x=number(args, "x"), y=number(args, "y"))
     "resize" =>

@@ -115,3 +115,65 @@ test "consumer reconnects a conversation link in its collaboration" {
   assert_true(editor.redo())
   assert_eq(@bpmn.stringify(editor.document()), changed)
 }
+
+///|
+test "consumer appends and updates a task, expression, and waypoints" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/></process></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  ignore(
+    editor.apply(
+      @bpmn.Append(
+        source="A",
+        id="B",
+        flow_id="F",
+        type_name="Task",
+        name="New task",
+        x=350.0,
+        y=70.0,
+      ),
+    ),
+  )
+  let appended = @bpmn.stringify(editor.document())
+  assert_true(appended.contains("sourceRef=\"A\" targetRef=\"B\""))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), appended)
+  ignore(editor.apply(@bpmn.ReplaceTask(id="B", type_name="ServiceTask")))
+  assert_eq(editor.document().lookup("B").unwrap().kind, "bpmn:ServiceTask")
+  ignore(
+    editor.apply(
+      @bpmn.SetProperty(
+        id="F",
+        property="conditionExpression",
+        value="approved",
+      ),
+    ),
+  )
+  assert_true(
+    @bpmn.properties(editor.document(), "F").any(p => {
+      p.key == "conditionExpression" && p.value == "approved"
+    }),
+  )
+  let detailed = @bpmn.draw_detailed(editor.document())
+  let address : @bpmn.DiAddress = {
+    diagram_key: detailed.diagram_key.unwrap(),
+    di_key: detailed.edge_keys[0],
+  }
+  let points = detailed.drawing.edges[0].points
+  let last = points[points.length() - 1]
+  ignore(
+    editor.apply(
+      @bpmn.UpdateWaypoints(address~, points=[
+        points[0],
+        { x: 250.0, y: 240.0, },
+        last,
+      ]),
+    ),
+  )
+  assert_eq(@bpmn.draw(editor.document()).edges[0].points[1].y, 240.0)
+}

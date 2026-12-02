@@ -190,6 +190,16 @@ fn authored_waypoint(node : @tree.Element) -> Bool {
 }
 
 ///|
+pub fn minimum_waypoint_count(edge : @tree.Element) -> Int32 {
+  let previous = edge.children().filter(is_waypoint)
+  if previous.length() > 2 {
+    2 + previous[1:previous.length() - 1].filter(authored_waypoint).length()
+  } else {
+    2
+  }
+}
+
+///|
 /// Keep authored endpoint and intermediate waypoint data, adding coincident
 /// points when a shorter automatic route needs extra authored waypoints.
 pub fn replace_waypoints(edge : @tree.Element, points : Array[Point]) -> Unit {

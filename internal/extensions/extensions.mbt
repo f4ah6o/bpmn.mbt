@@ -142,6 +142,15 @@ pub fn properties(
       )
     { key, kind, value, }
   })
+  if kind(entry, "SequenceFlow") {
+    result.push({
+      key: "conditionExpression",
+      kind: "Expression",
+      value: own_child(entry.node, @model.bpmn, "conditionExpression")
+      .map(node => node.text())
+      .unwrap_or(""),
+    })
+  }
   if kind(entry, "ServiceTask") ||
     kind(entry, "SendTask") ||
     kind(entry, "BusinessRuleTask") ||
@@ -169,6 +178,10 @@ pub fn set_property(
   key : String,
   value : String,
 ) -> Unit raise Failure {
+  if key == "conditionExpression" && kind(entry, "SequenceFlow") {
+    set_condition(entry, value)
+    return
+  }
   for field in common_properties(doc, entry) {
     let (candidate, name, uri, kind) = field
     if candidate != key {
@@ -208,6 +221,62 @@ pub fn set_property(
     "Property cannot be edited: " + key,
     id=id(entry),
   )
+}
+
+///|
+fn set_condition(entry : @model.Entry, value : String) -> Unit raise Failure {
+  let expressions = entry.node
+    .children()
+    .filter(node => {
+      node.uri == @model.bpmn && node.name_part == "conditionExpression"
+    })
+  if expressions.length() > 1 {
+    raise fail(
+      "ambiguous-condition",
+      "The sequence flow has multiple condition expressions",
+      id=id(entry),
+    )
+  }
+  if expressions.get(0) is Some(node) {
+    if value == "" {
+      if !node.attributes.is_empty() ||
+        node.declarations.values().any(uri => uri != @model.bpmn) ||
+        node.content.any(item => !(item is @tree.Text(_))) {
+        raise fail(
+          "decorated-condition",
+          "Clearing would remove authored expression content",
+          id=id(entry),
+        )
+      }
+      remove_children(entry.node, child => {
+        physical_equal(node.content, child.content)
+      })
+    } else if value != node.text() {
+      let mut written = false
+      for index, content in node.content {
+        match content {
+          @tree.Text(_) | @tree.CData(_) => {
+            let text = if written { "" } else { value }
+            node.content[index] = if content is @tree.CData(_) &&
+              !text.contains("]]>") {
+              @tree.CData(text)
+            } else {
+              @tree.Text(text)
+            }
+            written = true
+          }
+          _ => ()
+        }
+      }
+      if !written {
+        node.content.push(@tree.Text(value))
+      }
+    }
+  } else if value != "" {
+    let condition = model_node("conditionExpression")
+    condition.set_text(value)
+    entry.node.append(condition)
+  }
 }
 
 ///|
@@ -523,6 +592,64 @@ fn morph_task(
     "Cannot replace the selected task type",
     id=id(entry),
   )
+}
+
+///|
+pub fn replace_task(
+  doc : Document,
+  entry : @model.Entry,
+  type_name : String,
+) -> Unit raise Failure {
+  let target = "bpmn:" + type_name
+  if !@model_ops.concrete_task(type_name) || !is_a(doc, entry, "Task") {
+    raise fail(
+      "unsupported-task-replacement",
+      "Replace requires two compatible concrete task types",
+      id=id(entry),
+    )
+  }
+  if entry.kind == target {
+    return
+  }
+  if entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(_) {
+    raise fail(
+      "incompatible-task-data",
+      "The task has an authored xsi:type override",
+      id=id(entry),
+    )
+  }
+  let current_fields = doc.registry.properties(entry.kind)
+  let next_fields = doc.registry.properties(target)
+  for property in current_fields {
+    if next_fields.any(next => {
+        next.uri == property.uri &&
+        next.name == property.name &&
+        next.kind == property.kind &&
+        next.attribute == property.attribute &&
+        next.reference == property.reference
+      }) {
+      continue
+    }
+    let retained = if property.attribute {
+      entry.node.get(property.name, uri=doc.attribute_uri(entry, property))
+      is Some(_)
+    } else {
+      doc
+      .children(entry)
+      .any(child => {
+        child.property == property.name && child.node.uri == property.uri
+      })
+    }
+    if retained {
+      raise fail(
+        "incompatible-task-data",
+        "The new task type cannot retain " + property.name,
+        id=id(entry),
+      )
+    }
+  }
+  ignore(morph_task(doc, entry, target))
 }
 
 ///|

@@ -21,6 +21,17 @@ pub(all) enum Command {
     y~ : Double,
     attached_to~ : String?,
   )
+  Append(
+    source~ : String,
+    id~ : String,
+    flow_id~ : String,
+    type_name~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+  )
+  ReplaceTask(id~ : String, type_name~ : String)
+  UpdateWaypoints(address~ : DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
   Resize(id~ : String, width~ : Double, height~ : Double)
@@ -128,7 +139,9 @@ fn Editor::apply_command(
     | ResizeDi(..)
     | Connect(..)
     | Reconnect(..)
-    | ReconnectDataSource(..) => true
+    | ReconnectDataSource(..)
+    | Append(..)
+    | UpdateWaypoints(..) => true
     _ => false
   }
   if geometry && diagrams(candidate).is_empty() {
@@ -163,6 +176,26 @@ fn Editor::apply_command(
         x,
         y,
         attached_to,
+      )
+    Append(source~, id~, flow_id~, type_name~, name~, x~, y~) =>
+      @modeling.append_task(
+        candidate,
+        plane(candidate),
+        required(candidate, source),
+        id,
+        flow_id,
+        type_name,
+        name,
+        x,
+        y,
+      )
+    ReplaceTask(id~, type_name~) =>
+      @extensions.replace_task(candidate, required(candidate, id), type_name)
+    UpdateWaypoints(address~, points~) =>
+      @modeling.update_waypoints(
+        candidate,
+        address,
+        points.map(p => @di.Point::{ x: p.x, y: p.y, }),
       )
     Delete(id) => delete(candidate, id)
     Move(id~, x~, y~) =>

@@ -26,6 +26,8 @@ pub fn label_bounds(@moddle_xml.Element) -> Bounds?
 
 pub fn make_shape(String, String, Bounds, Bool) -> @moddle_xml.Element
 
+pub fn minimum_waypoint_count(@moddle_xml.Element) -> Int32
+
 pub fn number(@moddle_xml.Element, String) -> Double?
 
 pub fn read_bounds(@moddle_xml.Element) -> Bounds?

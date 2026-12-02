@@ -72,6 +72,8 @@ Refresh them after structural edits. The workbench uses the representation selec
 
 Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. The workbench prompts for an occurrence when an input association has several sources.
 
+The editor supports `Append` for a task and its sequence flow in one undo step, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector.
+
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
 counting only anonymous peers of the same kind and reference in document

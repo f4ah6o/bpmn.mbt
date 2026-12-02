@@ -11,6 +11,8 @@ pub fn attr(@bpmn_moddle.Entry, String) -> String
 
 pub fn children_of(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Array[@bpmn_moddle.Entry]
 
+pub fn concrete_task(String) -> Bool
+
 pub fn fail(String, String, id? : String) -> @bpmn_moddle.Failure
 
 pub fn[T] first_some(T?, T?) -> T?
