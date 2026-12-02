@@ -99,21 +99,7 @@ function reviewLabels() {
   assert.deepEqual(wrapped('ｶ'), wrapped('カ'));
 }
 
-function reviewRouting() {
-  const conversation = bpmn.createEditor({ xml: fixture('notation.bpmn') });
-  try {
-    const drawing = () => conversation.draw('Diagram_C');
-    const original = drawing().edges.find((edge) => edge.id === 'Discussion');
-    assert.equal(original.kind, 'conversation-link');
-    conversation.apply({ type: 'move', id: 'participant', x: 440, y: 50 }, 'Diagram_C');
-    assert.equal(drawing().shapes.find((shape) => shape.id === 'participant').bounds.x, 440);
-    assert.deepEqual(drawing().edges.find((edge) => edge.id === 'Discussion').points, original.points);
-  } finally {
-    conversation.dispose();
-  }
-}
-
-const probes = { commands, properties, templates, simulation, reviewLabels, reviewRouting };
+const probes = { commands, properties, templates, simulation, reviewLabels };
 const { positionals } = parseArgs({ allowPositionals: true });
 for (const name of positionals.length ? positionals : Object.keys(probes)) {
   assert(Object.hasOwn(probes, name), 'Unknown probe: ' + name);

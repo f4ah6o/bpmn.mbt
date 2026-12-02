@@ -30,9 +30,13 @@ pub fn number(@moddle_xml.Element, String) -> Double?
 
 pub fn read_bounds(@moddle_xml.Element) -> Bounds?
 
+pub fn replace_waypoints(@moddle_xml.Element, Array[Point]) -> Unit
+
 pub fn resolve_di(@bpmn_moddle.Document, DiAddress, String) -> (@bpmn_moddle.Entry, @bpmn_moddle.Entry) raise @bpmn_moddle.Failure
 
 pub fn resolve_diagram(@bpmn_moddle.Document, String) -> AddressedDiagram raise @bpmn_moddle.Failure
+
+pub fn route_points(Bounds, Bounds, Bool) -> Array[Point]
 
 pub fn set_bounds(@moddle_xml.Element, Bounds) -> Unit
 

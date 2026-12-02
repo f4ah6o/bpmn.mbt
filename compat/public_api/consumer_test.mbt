@@ -86,3 +86,32 @@ test "consumer edits an ordered data association source" {
   assert_true(editor.redo())
   assert_eq(@bpmn.stringify(editor.document()), edited)
 }
+
+///|
+test "consumer reconnects a conversation link in its collaboration" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI">
+      #|<collaboration id="C"><participant id="P"/><conversation id="A"/><callConversation id="B"/><conversationLink id="Link" sourceRef="A" targetRef="P"/></collaboration>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="C">
+      #|<d:BPMNShape bpmnElement="A"><dc:Bounds x="0" y="0" width="60" height="60"/></d:BPMNShape>
+      #|<d:BPMNShape bpmnElement="B"><dc:Bounds x="0" y="100" width="60" height="60"/></d:BPMNShape>
+      #|<d:BPMNShape bpmnElement="P"><dc:Bounds x="200" y="0" width="60" height="60"/></d:BPMNShape>
+      #|<d:BPMNEdge bpmnElement="Link"><di:waypoint x="60" y="30"/><di:waypoint x="200" y="30"/></d:BPMNEdge>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  ignore(
+    editor.apply(
+      @bpmn.Reconnect(id="Link", source="B", target="P"),
+      diagram_id="D",
+    ),
+  )
+  assert_eq(@bpmn.draw(editor.document()).edges[0].source_id, Some("B"))
+  let changed = @bpmn.stringify(editor.document())
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), changed)
+}

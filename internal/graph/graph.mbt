@@ -8,7 +8,8 @@ using @model {type Document}
 pub fn is_edge(entry : @model.Entry) -> Bool {
   kind(entry, "SequenceFlow") ||
   kind(entry, "MessageFlow") ||
-  kind(entry, "Association")
+  kind(entry, "Association") ||
+  kind(entry, "ConversationLink")
 }
 
 ///|

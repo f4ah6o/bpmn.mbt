@@ -149,18 +149,97 @@ fn route(source : Bounds, target : Bounds, message : Bool) -> Array[Point] {
 }
 
 ///|
+pub fn route_points(
+  source : Bounds,
+  target : Bounds,
+  message : Bool,
+) -> Array[Point] {
+  let points = []
+  for point in route(source, target, message) {
+    if points.last() != Some(point) {
+      points.push(point)
+    }
+  }
+  points
+}
+
+///|
 pub fn write_route(
   edge : @tree.Element,
   source : Bounds,
   target : Bounds,
   message : Bool,
 ) -> Unit {
-  let mut previous : Point? = None
-  for point in route(source, target, message) {
-    if previous != Some(point) {
-      append_waypoint(edge, point)
-      previous = Some(point)
+  for point in route_points(source, target, message) {
+    append_waypoint(edge, point)
+  }
+}
+
+///|
+fn is_waypoint(node : @tree.Element) -> Bool {
+  node.uri == @model.di && node.name_part == "waypoint"
+}
+
+///|
+fn authored_waypoint(node : @tree.Element) -> Bool {
+  !node.content.is_empty() ||
+  node.attributes.any(a => {
+    a.uri != "" || (a.name_part != "x" && a.name_part != "y")
+  }) ||
+  node.declarations.values().any(uri => uri != @model.di)
+}
+
+///|
+/// Keep authored endpoint and intermediate waypoint data, adding coincident
+/// points when a shorter automatic route needs extra authored waypoints.
+pub fn replace_waypoints(edge : @tree.Element, points : Array[Point]) -> Unit {
+  guard points.length() >= 2 else { return }
+  let previous = edge.children().filter(is_waypoint)
+  let interior = if previous.length() > 2 {
+    previous[1:previous.length() - 1].filter(authored_waypoint)
+  } else {
+    []
+  }
+  let ordered = points.copy()
+  while ordered.length() < interior.length() + 2 {
+    ordered.insert(ordered.length() - 1, ordered[ordered.length() - 2])
+  }
+  let output = []
+  for index, point in ordered {
+    let node = (if index == 0 {
+      previous.get(0)
+    } else if index == ordered.length() - 1 && previous.length() > 1 {
+      previous.last()
+    } else {
+      interior.get(index - 1)
+    }).unwrap_or(@tree.Element::new("waypoint", @model.di, "di"))
+    node.set("x", point.x.to_string())
+    node.set("y", point.y.to_string())
+    output.push(@tree.Child(node))
+  }
+  // Retain label and extension nodes and their relative order.
+  let content = edge.content.copy()
+  edge.content.clear()
+  let mut written = false
+  for item in content {
+    match item {
+      @tree.Child(node) if is_waypoint(node) =>
+        if !written {
+          edge.content.append(output)
+          written = true
+        }
+      @tree.Child(node) if !written &&
+        node.uri == @model.bpmndi &&
+        node.name_part == "BPMNLabel" => {
+        edge.content.append(output)
+        edge.content.push(item)
+        written = true
+      }
+      _ => edge.content.push(item)
     }
+  }
+  if !written {
+    edge.content.append(output)
   }
 }
 

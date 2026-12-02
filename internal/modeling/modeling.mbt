@@ -9,7 +9,6 @@ using @di {
   read_bounds,
   set_bounds,
   waypoint,
-  write_route,
 }
 
 ///|
@@ -242,24 +241,7 @@ fn reset_route(
     repair_di_ref(doc, entry, "sourceElement", source)
     repair_di_ref(doc, entry, "targetElement", target)
   }
-  remove_children(edge, fn(e) {
-    e.uri == @model.di && e.name_part == "waypoint"
-  })
-  // DI places waypoints before the optional label. Keep authored extension and
-  // label nodes exactly where they were relative to each other.
-  let temp = diagram_node("BPMNEdge")
-  write_route(temp, a, b, message)
-  let insertion = edge.content
-    .search_by(fn(item) {
-      match item {
-        @tree.Child(e) => e.uri == @model.bpmndi && e.name_part == "BPMNLabel"
-        _ => false
-      }
-    })
-    .unwrap_or(edge.content.length())
-  for i, item in temp.content {
-    edge.content.insert(insertion + i, item)
-  }
+  @di.replace_waypoints(edge, @di.route_points(a, b, message))
 }
 
 ///|
@@ -630,6 +612,22 @@ fn validate_connection(
     }
     return collaboration
   }
+  if type_name == "ConversationLink" {
+    guard doc.resolve(plane, attr(plane, "bpmnElement")) is Some(collaboration) &&
+      kind(collaboration, "Collaboration") &&
+      source.index != target.index &&
+      is_a(doc, source, "InteractionNode") &&
+      is_a(doc, target, "InteractionNode") &&
+      is_a(doc, source, "ConversationNode") !=
+      is_a(doc, target, "ConversationNode") &&
+      in_plane(doc, plane, source) &&
+      in_plane(doc, plane, target) else {
+      raise fail(
+        "invalid-connection", "Conversation links require exactly one conversation node and another interaction node in the collaboration",
+      )
+    }
+    return collaboration
+  }
   if type_name == "Association" {
     guard source.index != target.index &&
       in_plane(doc, plane, source) &&
@@ -724,6 +722,23 @@ fn reroute_connection(
   }
   for pair in di_entries {
     let (p, edge, context) = pair
+    if doc.lookup(flow_id) is Some(semantic) &&
+      kind(semantic, "ConversationLink") {
+      let owner = validate_connection(
+        doc,
+        p,
+        "ConversationLink",
+        required(doc, source_id),
+        required(doc, target_id),
+      )
+      if semantic.parent != Some(owner.index) {
+        raise fail(
+          "invalid-containment",
+          "Conversation link DI must belong to the owning collaboration",
+          id=flow_id,
+        )
+      }
+    }
     reset_route(
       doc,
       edge,
@@ -1127,9 +1142,18 @@ pub fn connect(
 ) -> Unit raise Failure {
   let source = required(doc, source_id)
   let target = required(doc, target_id)
-  if previous is Some(edge) && @graph.data_association(edge) {
-    reconnect_data_association(doc, plane, edge, source, target)
-    return
+  if previous is Some(edge) {
+    if @graph.data_association(edge) {
+      reconnect_data_association(doc, plane, edge, source, target)
+      return
+    }
+    if !is_edge(edge) {
+      raise fail(
+        "unsupported-edge-edit",
+        "No routing edit is defined for " + edge.kind,
+        id=flow_id,
+      )
+    }
   }
   let owner = validate_connection(doc, plane, type_name, source, target)
   let semantic = match previous {
@@ -1184,6 +1208,8 @@ pub fn connect(
       "flowElement"
     } else if type_name == "MessageFlow" {
       "messageFlow"
+    } else if type_name == "ConversationLink" {
+      "conversationLink"
     } else {
       "artifact"
     }
@@ -1439,6 +1465,22 @@ fn move_shape(
       let (a, b) = endpoints
       if a.map(fn(shape) { originals.contains(shape.index) }).unwrap_or(false) ||
         b.map(fn(shape) { originals.contains(shape.index) }).unwrap_or(false) {
+        if kind(edge, "ConversationLink") {
+          let owner = validate_connection(
+            doc,
+            plane,
+            "ConversationLink",
+            required(doc, source),
+            required(doc, target),
+          )
+          if edge.parent != Some(owner.index) {
+            raise fail(
+              "invalid-containment",
+              "Conversation link DI must belong to the owning collaboration",
+              id~,
+            )
+          }
+        }
         reset_route(doc, geometry.node, endpoints, kind(edge, "MessageFlow"))
       }
     }
