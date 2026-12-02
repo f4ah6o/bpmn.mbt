@@ -55,8 +55,13 @@ fn interoperable_id(
   token : String,
   duplicate_ids : Set[String],
 ) -> String? {
+  if token.split_once(":") is Some((prefix, suffix)) &&
+    (prefix.is_empty() || suffix.contains(":")) {
+    return None
+  }
   guard reference_target(doc, entry, token) is Some(target) &&
     target.id() is Some(id) &&
+    valid_id(id) &&
     !duplicate_ids.contains(id) else {
     return None
   }
