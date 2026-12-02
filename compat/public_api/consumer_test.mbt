@@ -291,6 +291,26 @@ test "consumer applies atomic batches in one history step" {
 }
 
 ///|
+test "consumer can cut and paste an XML selection with DI" {
+  let source =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/><task id="B"/><sequenceFlow id="Link" sourceRef="A" targetRef="B"/></process></definitions>
+  let (doc, _) = @bpmn.parse(source)
+  let (laid_out, _) = @bpmn.layout(doc)
+  let key = @bpmn.draw_detailed(laid_out).diagram_key.unwrap()
+  let editor = @bpmn.Editor::new(laid_out)
+  let before = @bpmn.stringify(editor.document())
+  let fragment = editor.cut_selection(["A", "B"], key)
+  let after_cut = @bpmn.stringify(editor.document())
+  assert_true(after_cut != before)
+  ignore(editor.paste_selection(fragment, key, dx=40.0, dy=20.0))
+  assert_true(@bpmn.stringify(editor.document()).contains("Link_copy"))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), after_cut)
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), before)
+}
+
+///|
 test "consumer auto-places a task in the native editor and undoes its flow" {
   let (doc, _) = @bpmn.parse(
     (

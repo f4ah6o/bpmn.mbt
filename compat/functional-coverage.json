@@ -1635,7 +1635,7 @@
       "id": "modeler-multi-selection",
       "section": "modeler-workflows",
       "name": "Multi-selection and lasso",
-      "status": "unsupported",
+      "status": "implemented",
       "upstream": {
         "behavior": "Selection accepts multiple elements and additive selection. Lasso includes shapes and connections enclosed by the box.",
         "references": [
@@ -1650,12 +1650,12 @@
         ]
       },
       "local": {
-        "behavior": "The workbench maintains one semantic ID and one optional DI key. Selecting another shape replaces the selection.",
+        "behavior": "The Modeler selects multiple DI representations with a modifier or a selection rectangle. A rectangle includes enclosed shapes and connections.",
         "paths": [
           "../site/src/main.tsx"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Select two task shapes with a modifier and draw a rectangle over both in the intake diagram.",
+      "evidence": "[Modifier selection and rectangle selection](browser.spec.mjs).",
       "issues": [
         "../issues/open/20261202-modeler-multi-selection.md"
       ]
@@ -1679,13 +1679,13 @@
         ]
       },
       "local": {
-        "behavior": "MoonBit, JS and Wasm GC commit an ordered batch of existing moves, deletes, or other commands as one history entry. The workbench selection still issues single-target edits.",
+        "behavior": "MoonBit, JS and Wasm GC commit an ordered batch of moves or deletes as one history entry. The Modeler moves selected shapes and deletes selected semantic elements in one batch. Group move rejects an enclosing container selected with its contents.",
         "paths": [
           "../editor.mbt",
           "../site/src/main.tsx"
         ]
       },
-      "evidence": "[Cross-backend batches and late rollback](batch-edit.test.mjs) and [MoonBit consumer](public_api/consumer_test.mbt).",
+      "evidence": "[Group interactions](browser.spec.mjs), [late rollback in JS and Wasm GC](batch-edit.test.mjs), and [MoonBit consumer](public_api/consumer_test.mbt).",
       "issues": [
         "../issues/open/20261202-modeler-bulk-edit.md"
       ]
@@ -1694,7 +1694,7 @@
       "id": "modeler-clipboard",
       "section": "modeler-workflows",
       "name": "Copy, cut and paste",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "Copy serializes a selection tree, and paste reconstructs it in the destination. BPMN behaviors copy semantic properties and apply BPMN placement rules.",
         "references": [
@@ -1709,13 +1709,14 @@
         ]
       },
       "local": {
-        "behavior": "The command API and workbench have no BPMN clipboard operation.",
+        "behavior": "MoonBit, JS and Wasm GC copy self-contained flow-node fragments with internal sequence flows and unique DI, paste with ID remapping and an offset, and cut or paste in one history step. The workbench has a session clipboard for unpartitioned process diagrams. Lanes, nested containers, attached boundary events and ambiguous DI remain outside this contract.",
         "paths": [
           "../editor.mbt",
-          "../site/src/main.tsx"
+          "../site/src/main.tsx",
+          "../internal/modeling/clipboard.mbt"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Select a task pair and their sequence flow. Copy and paste into a process, then cut them and check undo.",
+      "evidence": "[Cross-backend fragment, DI, namespace and history tests](clipboard.test.mjs) and [session clipboard interaction](browser.spec.mjs).",
       "issues": [
         "../issues/open/20261202-modeler-clipboard.md"
       ]

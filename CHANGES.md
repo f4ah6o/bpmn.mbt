@@ -6,6 +6,10 @@
 
 - Auto-place a connected task near its source without overlapping diagram shapes or leaving the source lane. Manual coordinate entry is still available.
 
+- Copy, cut, and paste flow-node selections in unpartitioned process diagrams. Internal connections and authored extensions follow the selection. Cut and paste each create one undo step.
+
+- Select multiple diagram elements with a modifier or selection rectangle. Move or delete the selection in one undo step.
+
 - Commit a batch of ordered edits as one atomic undo step with the MoonBit, JS and Wasm GC editor APIs.
 
 - Load an exact-version template catalog, update reopened BPMN, unlink template metadata, or remove template-owned fields. Typed conditions and host-generated UUIDs are committed with the edit.
@@ -24,6 +28,8 @@
 ### Changed
 
 ### Fixed
+
+- Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.
 
 - Generated diagrams use a bounded routing pass to reduce proper edge crossings while preserving docking and containment.
 

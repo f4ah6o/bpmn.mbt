@@ -164,8 +164,11 @@ pub fn Editor::apply_batch_on_diagram(Self, Array[Command], String) -> Array[@bp
 pub fn Editor::apply_on_diagram(Self, Command, String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
+pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
+pub fn Editor::cut_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
 pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure
+pub fn Editor::paste_selection(Self, String, String, dx~ : Double, dy~ : Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool
 pub fn Editor::undo(Self) -> Bool
 

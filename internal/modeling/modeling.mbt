@@ -1638,21 +1638,11 @@ fn self_id(entry : @model.Entry) -> String {
 }
 
 ///|
-pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
-  let selected = required(doc, element_id)
-  if selected.index == 0 ||
-    geometry_entry(selected) ||
-    kind(selected, "Process") ||
-    kind(selected, "Collaboration") {
-    raise fail(
-      "invalid-delete",
-      "Choose a non-root BPMN element",
-      id=element_id,
-    )
-  }
-  let removed : Map[Int32, Bool] = Map([])
-  removed[selected.index] = true
-  let references = doc.references()
+fn deletion_closure(
+  doc : Document,
+  removed : Map[Int32, Bool],
+  references : Array[@model.Reference],
+) -> Unit {
   // Close over contained elements, dependent edges, boundary events and DI.
   let mut growing = true
   while growing {
@@ -1679,6 +1669,25 @@ pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
     }
     growing = removed.length() != size
   }
+}
+
+///|
+pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
+  let selected = required(doc, element_id)
+  if selected.index == 0 ||
+    geometry_entry(selected) ||
+    kind(selected, "Process") ||
+    kind(selected, "Collaboration") {
+    raise fail(
+      "invalid-delete",
+      "Choose a non-root BPMN element",
+      id=element_id,
+    )
+  }
+  let removed : Map[Int32, Bool] = Map([])
+  removed[selected.index] = true
+  let references = doc.references()
+  deletion_closure(doc, removed, references)
   for r in references {
     if removed.contains(r.owner.index) ||
       !r.target.map(fn(t) { removed.contains(t.index) }).unwrap_or(false) {
