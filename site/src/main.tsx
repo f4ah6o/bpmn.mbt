@@ -496,6 +496,9 @@ function App() {
       setError('Select the container or its contents for a group move.');
       return;
     }
+    // Moving a host already carries its boundary events along. Apply each
+    // boundary's absolute target after the hosts so it cannot be moved twice.
+    shapes.sort((a, b) => Number(a.shape.kind === 'boundary') - Number(b.shape.kind === 'boundary'));
     applySelection(shapes.map(({ shape, key }) => ({
       type: 'moveDi', diagramKey: keyForDiagram, diKey: key, x: shape.bounds.x + dx, y: shape.bounds.y + dy,
     })));

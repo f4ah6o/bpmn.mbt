@@ -379,3 +379,43 @@ test('adds to the selection, moves it as one edit, and deletes a lasso selection
   await expect(review).toBeVisible();
   await expect(decision).toBeVisible();
 });
+
+test('moves a task and selected boundary timer once in either selection order', async ({ page }) => {
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:b="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    targetNamespace="urn:boundary-selection">
+    <process id="P">
+      <task id="Host" name="Host task"/>
+      <boundaryEvent id="Boundary" name="Boundary timer" attachedToRef="Host">
+        <timerEventDefinition><timeDuration>PT5M</timeDuration></timerEventDefinition>
+      </boundaryEvent>
+    </process>
+    <b:BPMNDiagram id="D"><b:BPMNPlane id="DP" bpmnElement="P">
+      <b:BPMNShape id="HostDi" bpmnElement="Host"><dc:Bounds x="100" y="100" width="120" height="76"/></b:BPMNShape>
+      <b:BPMNShape id="BoundaryDi" bpmnElement="Boundary"><dc:Bounds x="202" y="120" width="36" height="36"/></b:BPMNShape>
+    </b:BPMNPlane></b:BPMNDiagram>
+  </definitions>`;
+  for (const order of [['Boundary timer', 'Host task'], ['Host task', 'Boundary timer']]) {
+    await page.goto('/');
+    await page.getByLabel('Open BPMN').setInputFiles({
+      name: 'boundary-selection.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
+    });
+    const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+    await elements.getByRole('button', { name: new RegExp('^' + order[0]) }).click();
+    await elements.getByRole('button', { name: new RegExp('^' + order[1]) }).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+    const stage = page.getByTestId('diagram');
+    const host = item(page, 'Host').locator('rect').first();
+    const boundary = item(page, 'Boundary').locator('ellipse').first();
+    const y = Number(await host.getAttribute('y'));
+    const cy = Number(await boundary.getAttribute('cy'));
+    await stage.press('ArrowDown');
+    await expect(host).toHaveAttribute('y', String(y + 4));
+    await expect(boundary).toHaveAttribute('cy', String(cy + 4));
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await undo.click();
+    await expect(host).toHaveAttribute('y', String(y));
+    await expect(boundary).toHaveAttribute('cy', String(cy));
+    await expect(undo).toBeDisabled();
+  }
+});
