@@ -48,7 +48,7 @@ for (const [name, diagram, snapshot] of [
 ]) {
   test(`Viewer snapshot: ${snapshot}`, async ({ page }) => {
     const region = await openViewer(page, name, diagram);
-    await expect(region).toHaveScreenshot(baseline(snapshot), { animations: 'disabled', threshold: 0 });
+    await expect(region).toHaveScreenshot(baseline(snapshot), { animations: 'disabled', threshold: 0.05 });
   });
 }
 
@@ -56,7 +56,7 @@ test('one altered line break produces expected, actual, and diff images', async 
   test.skip(process.env.VERIFY_VIEWER_DIFF !== '1', 'CI artifact probe');
   const region = await openViewer(page, 'japanese-labels', undefined, true);
   await expect(
-    expect(region).toHaveScreenshot(baseline('japanese-labels'), { animations: 'disabled', threshold: 0, timeout: 2000 }),
+    expect(region).toHaveScreenshot(baseline('japanese-labels'), { animations: 'disabled', threshold: 0.05, timeout: 2000 }),
   ).rejects.toThrow(/pixels?.*different/);
   for (const kind of ['expected', 'actual', 'diff']) {
     const image = await stat(testInfo.outputPath('ubuntu-24.04-x64', `japanese-labels-${kind}.png`));

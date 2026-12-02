@@ -74,7 +74,9 @@ At 10,000 flow nodes, the before/after layout times were 4,078 / 3,290 ms on JS,
 ## Local Viewer snapshots
 
 The Viewer diagram-region baselines use Ubuntu 24.04 x64, the lockfile's
-Playwright Chromium and Noto Sans JP 5.3.1. The font is loaded by the tests.
+Playwright Chromium (revision 1255) and Noto Sans JP 5.3.1. The font is loaded
+by the tests. Comparisons allow a 0.05 per-pixel color distance for
+anti-aliasing variation.
 The existing upstream differential snapshots measure a separate comparison
 and use their own artifact paths.
 
