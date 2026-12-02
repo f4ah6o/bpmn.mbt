@@ -507,14 +507,130 @@ fn svg_position(p : Point) -> String {
 }
 
 ///|
+fn label_font_size(style : LabelStyle) -> Double {
+  match style.size {
+    Some(size) if size > 0.0 => size
+    _ => 12.0
+  }
+}
+
+///|
+fn japanese_label_char(ch : Char) -> Bool {
+  let code = ch.to_int()
+  (0x2e80 <= code && code <= 0x9fff) ||
+  (0xf900 <= code && code <= 0xfaff) ||
+  (0xff01 <= code && code <= 0xffef) ||
+  (0x20000 <= code && code <= 0x323af)
+}
+
+///|
+fn label_combining_mark(ch : Char) -> Bool {
+  let code = ch.to_int()
+  (0x0300 <= code && code <= 0x036f) ||
+  (0x1ab0 <= code && code <= 0x1aff) ||
+  (0x1dc0 <= code && code <= 0x1dff) ||
+  (0x20d0 <= code && code <= 0x20ff) ||
+  (0xfe20 <= code && code <= 0xfe2f) ||
+  (0xfe00 <= code && code <= 0xfe0f) ||
+  (0xe0100 <= code && code <= 0xe01ef) ||
+  ch == '゙' ||
+  ch == '゚' ||
+  ch == 'ﾞ' ||
+  ch == 'ﾟ'
+}
+
+///|
+fn label_char_width(ch : Char) -> Double {
+  // Estimate advances in em without depending on a browser or installed fonts.
+  if label_combining_mark(ch) {
+    0.0
+  } else if ch.is_whitespace() && ch != '　' {
+    0.33
+  } else if japanese_label_char(ch) || ch.to_int() >= 0x1f000 {
+    1.0
+  } else if "ilI.,:;!|'".contains(ch.to_string()) {
+    0.3
+  } else if "MW@%".contains(ch.to_string()) {
+    0.9
+  } else {
+    0.6
+  }
+}
+
+///|
+fn can_break_label(left : Char, right : Char) -> Bool {
+  !right.is_whitespace() &&
+  !label_combining_mark(right) &&
+  !"([{（［｛「『【〈《〔〖〘〚“‘".contains(left.to_string()) &&
+  !")]}）］｝」』】〉》〕〗〙〛”’、。，．！？：；・…‥ー〜～々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ,.!?:;".contains(
+    right.to_string(),
+  ) &&
+  (
+    left.is_whitespace() ||
+    japanese_label_char(left) ||
+    japanese_label_char(right)
+  )
+}
+
+///|
+fn label_lines(text : String, width_em : Double) -> Array[String] {
+  let lines = []
+  for
+    paragraph in text
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+    .split("\n") {
+    let chars = paragraph.to_owned().to_array()
+    let mut line_start = 0
+    let mut run_start = 0
+    let mut line_width = 0.0
+    let mut run_width = 0.0
+    let mut trailing_space = 0.0
+    let mut previous = ' '
+    for i = 0; i <= chars.length(); i = i + 1 {
+      if i == chars.length() || (i > 0 && can_break_label(previous, chars[i])) {
+        if line_start < run_start &&
+          line_width + run_width - trailing_space > width_em {
+          lines.push(
+            String::from_array(chars[line_start:run_start]).trim().to_owned(),
+          )
+          line_start = run_start
+          line_width = 0.0
+        }
+        line_width += run_width
+        run_start = i
+        run_width = 0.0
+        trailing_space = 0.0
+      }
+      if i < chars.length() {
+        let ch = chars[i]
+        let advance = label_char_width(ch)
+        run_width += advance
+        trailing_space = if ch.is_whitespace() {
+          trailing_space + advance
+        } else {
+          0.0
+        }
+        if !label_combining_mark(ch) {
+          previous = ch
+        }
+      }
+    }
+    lines.push(String::from_array(chars[line_start:]).trim().to_owned())
+  }
+  lines
+}
+
+///|
 fn svg_text(
   out : StringBuilder,
   text : String,
   x : Double,
   y : Double,
-  limit : Int32,
+  width : Double,
   style : LabelStyle,
   anchor~ : String = "middle",
+  center_lines~ : Bool = false,
 ) -> Unit {
   if text == "" {
     return
@@ -524,7 +640,15 @@ fn svg_text(
   if style.family != "" {
     attrs.write_string(" font-family=\"" + escape(style.family) + "\"")
   }
-  if style.size is Some(size) && size > 0 {
+  let size = label_font_size(style)
+  let lines = label_lines(text, width / size)
+  let line_height = size * 1.25
+  let baseline = if center_lines {
+    y - (lines.length() - 1).to_double() * line_height / 2.0
+  } else {
+    y
+  }
+  if style.size is Some(authored) && authored > 0.0 {
     attrs.write_string(" font-size=\"" + size.to_string() + "\"")
   }
   if style.bold {
@@ -543,25 +667,11 @@ fn svg_text(
   if !decorations.is_empty() {
     attrs.write_string(" text-decoration=\"" + decorations.join(" ") + "\"")
   }
-  let lines = []
-  for paragraph in text.split("\n") {
-    let mut line = ""
-    for word in paragraph.split(" ") {
-      let word = word.to_owned()
-      if !line.is_empty() && line.length() + word.length() > limit {
-        lines.push(line)
-        line = word
-      } else {
-        line = if line.is_empty() { word } else { line + " " + word }
-      }
-    }
-    lines.push(line)
-  }
   out.write_string(
     "<text x=\"" +
     x.to_string() +
     "\" y=\"" +
-    y.to_string() +
+    baseline.to_string() +
     "\" text-anchor=\"" +
     anchor +
     "\" fill=\"" +
@@ -574,8 +684,8 @@ fn svg_text(
     out.write_string(
       "<tspan x=\"" +
       x.to_string() +
-      "\" dy=\"" +
-      (if i == 0 { "0" } else { "15" }) +
+      "\" y=\"" +
+      (baseline + i.to_double() * line_height).to_string() +
       "\">" +
       escape(line) +
       "</tspan>",
@@ -943,8 +1053,8 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
         out,
         shape.label,
         label.x + label.width / 2.0,
-        label.y + 13.0,
-        @cmp.maximum(8, (label.width / 7.0).to_int()),
+        label.y + label_font_size(shape.label_style) + 1.0,
+        label.width,
         shape.label_style,
       )
     None =>
@@ -956,7 +1066,7 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
           shape.label,
           cx,
           b.y + b.height + 17.0,
-          21,
+          @cmp.maximum(b.width, 120.0),
           shape.label_style,
         )
       } else if (
@@ -974,40 +1084,35 @@ fn svg_shape(out : StringBuilder, shape : Shape) -> Unit {
           cy.to_string() +
           ") rotate(-90)\">",
         )
-        svg_text(
-          out,
-          shape.label,
-          0.0,
-          0.0,
-          @cmp.maximum(10, (b.height / 8.0).to_int()),
-          shape.label_style,
-        )
+        svg_text(out, shape.label, 0.0, 0.0, b.height - 16.0, shape.label_style)
         out.write_string("</g>")
       } else if shape.kind == "annotation" {
         svg_text(
           out,
           shape.label,
           b.x + 8.0,
-          b.y + 15.0,
-          25,
+          b.y + label_font_size(shape.label_style) + 3.0,
+          b.width - 16.0,
           shape.label_style,
           anchor="start",
         )
       } else {
-        let baseline = if shape.expanded ||
+        let center_lines = !(shape.expanded ||
           shape.pool_with_process ||
-          shape.kind == "lane" {
-          b.y + 21.0
+          shape.kind == "lane")
+        let baseline = if center_lines {
+          cy + label_font_size(shape.label_style) / 3.0
         } else {
-          cy + 4.0
+          b.y + 21.0
         }
         svg_text(
           out,
           shape.label,
           cx,
           baseline,
-          @cmp.maximum(8, (b.width / 8.0).to_int()),
+          b.width - 16.0,
           shape.label_style,
+          center_lines~,
         )
       }
   }
@@ -1092,8 +1197,8 @@ fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
       out,
       edge.label,
       label.x + label.width / 2.0,
-      label.y + 13.0,
-      26,
+      label.y + label_font_size(edge.label_style) + 1.0,
+      label.width,
       edge.label_style,
     )
   } else {
@@ -1103,7 +1208,7 @@ fn svg_edge(out : StringBuilder, edge : Edge) -> Unit {
       edge.label,
       midpoint.x,
       midpoint.y - 8.0,
-      24,
+      144.0,
       edge.label_style,
     )
   }

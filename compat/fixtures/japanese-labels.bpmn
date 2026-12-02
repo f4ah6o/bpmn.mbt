@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  targetNamespace="urn:viewer-labels">
+  <process id="Review">
+    <task id="Request" name="申請内容確認と担当部署への連絡"/>
+    <task id="Approve" name="Review 資料を再確認&#10;承認後に通知"/>
+    <sequenceFlow id="Route" name="受理後に処理（要確認）" sourceRef="Request" targetRef="Approve"/>
+    <textAnnotation id="Note">
+      <text>「添付資料」、確認済み
+がいとうする場合は記録</text>
+    </textAnnotation>
+    <association id="NoteLink" sourceRef="Request" targetRef="Note"/>
+  </process>
+  <bpmndi:BPMNDiagram id="ReviewDiagram">
+    <bpmndi:BPMNPlane id="ReviewPlane" bpmnElement="Review">
+      <bpmndi:BPMNShape id="RequestShape" bpmnElement="Request">
+        <dc:Bounds x="40" y="100" width="76" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ApproveShape" bpmnElement="Approve">
+        <dc:Bounds x="294" y="100" width="92" height="84"/>
+        <bpmndi:BPMNLabel labelStyle="Emphasis"><dc:Bounds x="299" y="105" width="82" height="75"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="NoteShape" bpmnElement="Note">
+        <dc:Bounds x="40" y="230" width="82" height="94"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="RouteEdge" bpmnElement="Route">
+        <di:waypoint x="116" y="140"/><di:waypoint x="294" y="140"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="174" y="63" width="65" height="70"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="NoteEdge" bpmnElement="NoteLink">
+        <di:waypoint x="78" y="180"/><di:waypoint x="78" y="230"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+    <bpmndi:BPMNLabelStyle id="Emphasis">
+      <dc:Font name="Noto Sans JP" size="15" isBold="true"/>
+    </bpmndi:BPMNLabelStyle>
+  </bpmndi:BPMNDiagram>
+</definitions>

@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      update-viewer-snapshots:
+        description: Render candidate Viewer baselines for review
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -19,7 +24,17 @@ jobs:
       - run: moon update
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - if: inputs.update-viewer-snapshots
+        name: Render candidate Viewer baselines
+        run: |
+          npm run build:bindings
+          npx playwright test compat/viewer-snapshots.spec.mjs --update-snapshots=all
+          cp -R compat/viewer-snapshots.spec.mjs-snapshots test-results/viewer-baselines
+      - if: '!inputs.update-viewer-snapshots'
+        run: npm test
+      - if: '!inputs.update-viewer-snapshots'
+        name: Repeat Viewer snapshots and verify mismatch artifacts
+        run: VERIFY_VIEWER_DIFF=1 npx playwright test compat/viewer-snapshots.spec.mjs --output test-results/viewer-recheck --update-snapshots=none
       - run: npm run test:inventory
       - name: Verify browser layout and accessibility
         run: |
@@ -28,7 +43,7 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           for i in $(seq 1 60); do curl -fsS localhost:4173/ >/dev/null && break; sleep 1; done
           bash scripts/check-site.sh
-      - if: github.event_name == 'workflow_dispatch'
+      - if: github.event_name == 'workflow_dispatch' && !inputs.update-viewer-snapshots
         run: |
           moon build bench/native --target native --release
           node scripts/scale-benchmark.mjs > test-results/scale.jsonl

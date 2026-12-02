@@ -70,3 +70,26 @@ All 203 parsed rule fixtures agree on diagnostic ID and message using the defaul
 The [baseline](results/scale-before.jsonl), [current timings and sizes](results/scale.jsonl), and [browser measurements](results/browser-scale.jsonl) are machine-readable. The 10,000-node JS CPU profile of the original layout showed repeated string-key map lookup in node ranking. A priority queue now preserves the minimum in-degree and document-order tie break. Lint shares one reference traversal across its graph, DI and global checks. Measurements are single cold observations on Linux x64 with Node 26.14.0, so timing and RSS will vary between runs.
 
 At 10,000 flow nodes, the before/after layout times were 4,078 / 3,290 ms on JS, 2,598 / 1,739 ms on Wasm GC and 1,696 / 951 ms for the native CLI. The final native process measured 739 ms inside the benchmark. Upstream layout took 904 ms in the final run.
+
+## Local Viewer snapshots
+
+The Viewer diagram-region baselines use Ubuntu 24.04 x64, the lockfile's
+Playwright Chromium (revision 1255) and Noto Sans JP 5.3.1. The font is loaded
+by the tests. Comparisons allow a 0.05 per-pixel color distance for
+anti-aliasing variation.
+The existing upstream differential snapshots measure a separate comparison
+and use their own artifact paths.
+
+To update the Viewer baselines after an intentional rendering change, run
+the **Verify** workflow on the change branch with
+`update-viewer-snapshots=true`. Download `verification-results`, review the
+five PNGs under `viewer-baselines`, and copy them to
+`compat/viewer-snapshots.spec.mjs-snapshots/`. Commit the reviewed images
+and confirm the regular PR Verify run. On the matching environment,
+`npx playwright test compat/viewer-snapshots.spec.mjs --update-snapshots=all`
+previews a baseline update locally.
+
+Verify runs the snapshots in the browser suite and repeats them separately
+with the line-break mutation enabled. This run checks that the mismatch
+produces all three PNGs under `test-results/viewer-recheck` in the
+`verification-results` artifact.
