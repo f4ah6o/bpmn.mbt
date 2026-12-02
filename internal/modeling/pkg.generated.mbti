@@ -9,6 +9,8 @@ import {
 // Values
 pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, @di.Point?) -> Unit raise @bpmn_moddle.Failure
 
+pub fn arrangement_positions(@bpmn_moddle.Document, String, Array[String], distribute~ : Bool, horizontal~ : Bool) -> Array[(String, @di.Point)] raise @bpmn_moddle.Failure
+
 pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bool) -> String raise @bpmn_moddle.Failure
 
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure

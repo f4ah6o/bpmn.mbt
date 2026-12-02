@@ -72,6 +72,8 @@ Refresh them after structural edits. The workbench uses the representation selec
 
 In the Modeler, Shift-click to toggle elements in the selection or use **Select area** to draw a selection rectangle. Drag a selected shape or use the arrow keys to move the group. Delete applies to the full selection in one step.
 
+Open **Arrange selection** in the inspector to align the selected shapes by their left or top edges, or give three or more shapes equal horizontal or vertical gaps while keeping both outer shapes fixed. The shapes must share a flow container and lane. Use **Undo** once to restore their previous positions and connections. The public MoonBit `Editor::arrange_selection` and JS/Wasm GC `editor.arrangeSelection` take DI keys rather than BPMN IDs to target the chosen diagram representations.
+
 The Modeler session clipboard copies flow nodes and the sequence flows between them in unpartitioned process diagrams. Cut and paste use one undo step. Paste assigns new IDs and shifts the copied DI. Copy requires exactly one DI representation per selected element in the active diagram. Cut is rejected if it would remove geometry from another diagram or if the captured geometry cannot be pasted back without movement. Use Copy rather than Cut for selections that span diagram representations. Unsupported references and attachments are rejected.
 
 Use `Editor::apply_batch` or JS and Wasm GC `applyBatch` to commit several ordered edits as one undo step. Any failed edit rolls back the batch. Use `apply_batch_on_diagram` or `applyBatchOnDiagram` to address an anonymous diagram.

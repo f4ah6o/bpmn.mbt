@@ -52,6 +52,13 @@ pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
 // Errors
 
 // Types and methods
+pub(all) enum ArrangeMode {
+  AlignLeft
+  AlignTop
+  DistributeHorizontal
+  DistributeVertical
+}
+
 pub(all) enum BoundaryHost {
   TokenHost(Int32)
   FrameHost(Int32)
@@ -162,6 +169,7 @@ pub fn Editor::apply(Self, Command, diagram_id? : String) -> Array[@bpmn_moddle.
 pub fn Editor::apply_batch(Self, Array[Command], diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::apply_batch_on_diagram(Self, Array[Command], String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::apply_on_diagram(Self, Command, String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::arrange_selection(Self, Array[String], String, ArrangeMode) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
 pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure

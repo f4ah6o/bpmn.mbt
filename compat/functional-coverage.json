@@ -627,7 +627,7 @@
       "id": "bulk-modeling",
       "section": "modeling",
       "name": "Bulk alignment, distribution and clipboard workflows",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "diagram-js supplies group alignment, distribution and copy/paste facilities.",
         "references": [
@@ -638,14 +638,15 @@
         ]
       },
       "local": {
-        "behavior": "Existing coverage exercises individual document edits and lane/subprocess moves.",
+        "behavior": "The Modeler aligns or distributes eligible flow nodes in one undoable edit. The session clipboard copies, cuts and pastes supported process selections. Cross-container arrangement and unrestricted clipboard inputs are out of scope.",
         "paths": [
-          "../internal/modeling/modeling.mbt"
+          "../internal/modeling/arrangement.mbt",
+          "../internal/modeling/clipboard.mbt"
         ]
       },
-      "evidence": "The detailed Modeler audit below records the upstream group-operation paths and the corresponding local gaps.",
+      "evidence": "[Selection arrangement regressions](arrangement.test.mjs) and [clipboard regressions](clipboard.test.mjs).",
       "issues": [
-        "../issues/open/20261202-modeler-align-distribute.md",
+        "../issues/done/20261202-modeler-align-distribute.md",
         "../issues/open/20261202-modeler-clipboard.md"
       ]
     },
@@ -1725,7 +1726,7 @@
       "id": "modeler-align-distribute",
       "section": "modeler-workflows",
       "name": "Alignment and distribution",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "Alignment and distribution position selected shapes using layout coordinates and model commands.",
         "references": [
@@ -1740,15 +1741,16 @@
         ]
       },
       "local": {
-        "behavior": "Absolute move exists for a single target. There is no selection-wide alignment or gap distribution.",
+        "behavior": "Align left or top, or distribute horizontally or vertically with equal gaps and fixed outer shapes. The command targets DI shapes in one flow container and lane and commits the edit once. Other alignments and container moves are out of scope.",
         "paths": [
           "../editor.mbt",
-          "../internal/modeling/modeling.mbt"
+          "../internal/modeling/arrangement.mbt",
+          "../site/src/main.tsx"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Align three tasks by their left edges and distribute them with equal gaps.",
+      "evidence": "[Identical placement, edge routing, rollback and DI targeting in JS and Wasm GC](arrangement.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt) and [keyboard operation](browser.spec.mjs).",
       "issues": [
-        "../issues/open/20261202-modeler-align-distribute.md"
+        "../issues/done/20261202-modeler-align-distribute.md"
       ]
     },
     {

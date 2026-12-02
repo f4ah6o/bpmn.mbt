@@ -484,3 +484,77 @@ test('moves a task and selected boundary timer once in either selection order', 
     await expect(undo).toBeDisabled();
   }
 });
+
+test('arranges a multi-selection with the keyboard and one undo per operation', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'arrange.bpmn');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  const select = async () => {
+    await elements.getByRole('button', { name: /^Last task/ }).click();
+    await elements.getByRole('button', { name: /^First task/ }).click({ modifiers: ['Shift'] });
+    await elements.getByRole('button', { name: /^Middle task/ }).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
+    await page.getByText('Arrange selection', { exact: true }).press('Enter');
+  };
+  const shape = (id) => item(page, id).locator('rect').first();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await select();
+  await page.getByRole('button', { name: 'Align left', exact: true }).press('Enter');
+  for (const id of ['A', 'B', 'C']) await expect(shape(id)).toHaveAttribute('x', '80');
+  await expect(shape('D')).toHaveAttribute('x', '195');
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(shape('C')).toHaveAttribute('x', '380');
+  await expect(undo).toBeDisabled();
+
+  await select();
+  await page.getByRole('button', { name: 'Distribute horizontally', exact: true }).press('Enter');
+  await expect(shape('A')).toHaveAttribute('x', '80');
+  await expect(shape('B')).toHaveAttribute('x', '210');
+  await expect(shape('C')).toHaveAttribute('x', '380');
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(undo).toBeDisabled();
+});
+
+test('arranges lassoed tasks even when their sequence flow is also selected', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'arrange.bpmn');
+  const shape = (id) => item(page, id).locator('rect').first();
+  const lasso = async (ids, expected) => {
+    const area = page.getByRole('button', { name: 'Select area', exact: true });
+    await area.click();
+    await expect(area).toHaveAttribute('aria-pressed', 'true');
+    const bounds = await Promise.all(ids.map(id => shape(id).boundingBox()));
+    await page.mouse.move(Math.min(...bounds.map(b => b.x)) - 4, Math.min(...bounds.map(b => b.y)) - 4);
+    await page.mouse.down();
+    await page.mouse.move(
+      Math.max(...bounds.map(b => b.x + b.width)) + 4,
+      Math.max(...bounds.map(b => b.y + b.height)) + 4,
+      { steps: 5 },
+    );
+    await page.mouse.up();
+    await expect(page.getByText(expected + ' selected', { exact: true })).toBeVisible();
+    await expect(item(page, 'AB')).toHaveClass(/\bselected\b/);
+    await page.getByText('Arrange selection', { exact: true }).click();
+  };
+  const distribute = page.getByRole('button', { name: 'Distribute horizontally', exact: true });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await lasso(['A', 'B'], 3);
+  await expect(distribute).toBeDisabled();
+  await page.getByRole('button', { name: 'Align left', exact: true }).click();
+  await expect(shape('B')).toHaveAttribute('x', '80');
+  await expect(shape('C')).toHaveAttribute('x', '380');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(undo).toBeDisabled();
+
+  await lasso(['A', 'B', 'C'], 4);
+  await expect(distribute).toBeEnabled();
+  await distribute.click();
+  await expect(shape('B')).toHaveAttribute('x', '210');
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(undo).toBeDisabled();
+});

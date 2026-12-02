@@ -206,6 +206,37 @@ fn Editor::commit_edit(
 }
 
 ///|
+/// Selection-wide positioning, without moving shapes to other lanes.
+pub(all) enum ArrangeMode {
+  AlignLeft
+  AlignTop
+  DistributeHorizontal
+  DistributeVertical
+}
+
+///|
+/// Arrange addressed flow nodes in one undoable edit.
+pub fn Editor::arrange_selection(
+  self : Editor,
+  di_keys : Array[String],
+  diagram_key : String,
+  mode : ArrangeMode,
+) -> Array[Diagnostic] raise Failure {
+  let destinations = @modeling.arrangement_positions(
+    self.current,
+    diagram_key,
+    di_keys,
+    horizontal=mode is (AlignLeft | DistributeHorizontal),
+    distribute=mode is (DistributeHorizontal | DistributeVertical),
+  )
+  let commands = destinations.map(target => {
+    let (di_key, point) = target
+    MoveDi(address={ diagram_key, di_key, }, x=point.x, y=point.y)
+  })
+  self.apply_batch_on_diagram(commands, diagram_key)
+}
+
+///|
 /// Copy a process selection as a self-contained BPMN and DI fragment.
 pub fn Editor::copy_selection(
   self : Editor,

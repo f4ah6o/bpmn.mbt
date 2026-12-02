@@ -56,6 +56,7 @@ export function createApi(invoke) {
         applyOnDiagram: (command, diagramKey) => state('apply', { command: withGeneratedValues(command), diagramKey }),
         applyBatch: (commands, diagramId) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramId }),
         applyBatchOnDiagram: (commands, diagramKey) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramKey }),
+        arrangeSelection: (diKeys, diagramKey, mode) => state('arrangeSelection', { diKeys, diagramKey, mode }),
         copySelection: (ids, diagramKey) => op('copySelection', { ids, diagramKey }),
         cutSelection: (ids, diagramKey) => op('cutSelection', { ids, diagramKey }),
         pasteSelection: (fragment, diagramKey, dx, dy) => state('pasteSelection', { fragment, diagramKey, dx, dy }),
