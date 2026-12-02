@@ -14,30 +14,33 @@ test('platform SVG text bounds fit multiline annotation, edge and rotated pool l
   for (const [name, xml] of [['multiline annotation', annotationXml], ['rotated pool and edge', poolXml]]) {
     await page.getByLabel('Open BPMN').setInputFiles({ name: name + '.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-    const report = await page.getByTestId('diagram').locator('svg').evaluate(async (svg) => {
-      await document.fonts.ready;
-      const viewport = svg.viewBox.baseVal;
-      const inverse = svg.getScreenCTM().inverse();
-      const inside = (x, y) => x >= viewport.x - 0.5 && x <= viewport.x + viewport.width + 0.5 &&
-        y >= viewport.y - 0.5 && y <= viewport.y + viewport.height + 0.5;
-      const labels = [...svg.querySelectorAll('text')].filter((element) => element.querySelector('tspan')).map((element) => {
-        const box = element.getBBox();
-        const matrix = inverse.multiply(element.getScreenCTM());
-        const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]
-          .map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix))
-          .map(({ x, y }) => [x, y]);
-        return { id: element.closest('[data-element]').dataset.element, lines: element.querySelectorAll('tspan').length,
-          rotated: element.parentElement.getAttribute('transform')?.includes('rotate(-90)') ?? false,
-          corners, fits: corners.every(([x, y]) => inside(x, y)), font: getComputedStyle(element).fontFamily };
+    let report;
+    await expect.poll(async () => {
+      report = await page.getByTestId('diagram').locator('svg').evaluate(async (svg) => {
+        await document.fonts.ready;
+        const viewport = svg.viewBox.baseVal;
+        const inverse = svg.getScreenCTM().inverse();
+        const inside = (x, y) => x >= viewport.x - 0.5 && x <= viewport.x + viewport.width + 0.5 &&
+          y >= viewport.y - 0.5 && y <= viewport.y + viewport.height + 0.5;
+        const labels = [...svg.querySelectorAll('text')].filter((element) => element.querySelector('tspan')).map((element) => {
+          const box = element.getBBox();
+          const matrix = inverse.multiply(element.getScreenCTM());
+          const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]
+            .map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix))
+            .map(({ x, y }) => [x, y]);
+          return { id: element.closest('[data-element]').dataset.element, lines: element.querySelectorAll('tspan').length,
+            rotated: element.parentElement.getAttribute('transform')?.includes('rotate(-90)') ?? false,
+            corners, fits: corners.every(([x, y]) => inside(x, y)), font: getComputedStyle(element).fontFamily };
+        });
+        return { viewport: [viewport.x, viewport.y, viewport.width, viewport.height], labels };
       });
-      return { viewport: [viewport.x, viewport.y, viewport.width, viewport.height], labels };
-    });
+      return report.labels.filter((label) => !label.fits).map((label) => label.id);
+    }).toEqual([]);
     expect(report.labels.filter((label) => label.lines >= 18).length).toBeGreaterThan(0);
     if (name.startsWith('rotated')) {
       expect(report.labels.some((label) => label.rotated && label.lines >= 18)).toBe(true);
       expect(report.labels.some((label) => !label.rotated && label.lines >= 18)).toBe(true);
     }
-    expect(report.labels.filter((label) => !label.fits)).toEqual([]);
     measurements.push({ name, ...report });
   }
   const output = testInfo.outputPath('platform-font-extents.json');
