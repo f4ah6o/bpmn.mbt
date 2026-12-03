@@ -6,6 +6,31 @@ import { bpmn } from '../dist/bindings/js.mjs';
 
 const intake = new URL('./fixtures/intake.bpmn', import.meta.url);
 const previewExportLabel = 'Save BPMN with preview layout';
+const modelNamespace = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
+const xsiNamespace = 'http://www.w3.org/2001/XMLSchema-instance';
+
+async function openXml(page, name, contents) {
+  await page.getByLabel('Open BPMN').setInputFiles({
+    name: `${name}.bpmn`, mimeType: 'application/xml', buffer: Buffer.from(contents),
+  });
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
+async function downloadBpmn(page, label, path) {
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: label, exact: true }).click();
+  const file = await pending;
+  if (path) await file.saveAs(path);
+  return { name: file.suggestedFilename(), bytes: await readFile(path ?? await file.path()) };
+}
+
+async function expectExistingBpmnDownloads(page, name, xml) {
+  const source = bpmn.parse(xml);
+  expect(await downloadBpmn(page, 'BPMN ↓')).toEqual({ name: `${name}.bpmn`, bytes: Buffer.from(source.xml) });
+  expect(await downloadBpmn(page, 'Interoperable BPMN ↓')).toEqual({
+    name: `${name}.interoperable.bpmn`, bytes: Buffer.from(bpmn.stringifyInteroperable(source)),
+  });
+}
 
 for (const [filename, options] of [
   ['intake.bpmn', { process: 'Intake', start: 'Received', gateway: 'Decision', flow: 'ToApprove' }],
@@ -61,13 +86,7 @@ test('downloaded preview DI yields the same elements, bounds, waypoints and endp
   const canvasElements = page.getByTestId('diagram').locator('.stage-drawing [data-element]');
   const visibleIds = () => canvasElements.evaluateAll(elements =>
     elements.map(element => element.getAttribute('data-element')).sort());
-  const download = async (name, path) => {
-    const pending = page.waitForEvent('download');
-    await page.getByRole('button', { name, exact: true }).click();
-    const file = await pending;
-    if (path) await file.saveAs(path);
-    return { name: file.suggestedFilename(), bytes: await readFile(path ?? await file.path()) };
-  };
+  const download = (name, path) => downloadBpmn(page, name, path);
 
   const elements = page.getByRole('complementary', { name: 'Diagram elements' });
   const review = elements.getByRole('button', { name: /Review request/ });
@@ -136,6 +155,9 @@ test('downloaded preview DI yields the same elements, bounds, waypoints and endp
   const localEdges = local.edges.map(e => ({
     id: e.id, source_id: e.source_id, target_id: e.target_id, points: e.points.map(p => [p.x, p.y]),
   }));
+  expect(localBounds).toHaveLength(7);
+  expect(localEdges).toHaveLength(6);
+  expect(localEdges.flatMap(edge => edge.points)).toHaveLength(21);
   expect(external.elements.map(e => e.id).sort()).toEqual(originalIds);
   for (const element of [...localBounds, ...localEdges]) {
     expect(external.elements.find(e => e.id === element.id)).toMatchObject(element);
@@ -168,13 +190,9 @@ test('downloaded preview DI yields the same elements, bounds, waypoints and endp
 test('preview layout download requires an unambiguous renderable Modeler preview', async ({ page }) => {
   const xml = await readFile(intake, 'utf8');
   const addRootElement = (element) => xml.replace('</bpmn:definitions>', `${element}</bpmn:definitions>`);
-  const open = async (name, contents) => {
-    await page.getByLabel('Open BPMN').setInputFiles({ name: `${name}.bpmn`, mimeType: 'application/xml', buffer: Buffer.from(contents) });
-    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
-  };
   const button = page.getByRole('button', { name: previewExportLabel, exact: true });
   await page.goto('/');
-  await open('semantic', xml);
+  await openXml(page, 'semantic', xml);
   await expect(button).toBeVisible();
   for (const mode of ['Viewer', 'Compare']) {
     await page.getByRole('button', { name: mode, exact: true }).click();
@@ -183,27 +201,77 @@ test('preview layout download requires an unambiguous renderable Modeler preview
   await page.getByRole('button', { name: 'Modeler', exact: true }).click();
   await expect(button).toBeVisible();
 
-  const vendorMetadata = '<ext:globalConversation xmlns:ext="urn:bpmn-mbt:vendor" ext:marker="keep"><bpmn:globalConversation id="VendorPayload"/></ext:globalConversation>';
+  const vendorMetadata = '<ext:globalConversation xmlns:ext="urn:bpmn-mbt:vendor" xmlns:loc="urn:bpmn-mbt:intake" ext:ref=" loc:Review "><bpmn:globalConversation id="VendorPayload"/></ext:globalConversation>';
   const withVendorMetadata = xml.replace(/(<bpmn:process\b[^>]*>)/, `$1<bpmn:extensionElements>${vendorMetadata}</bpmn:extensionElements>`);
-  await open('vendor-metadata', withVendorMetadata);
+  await openXml(page, 'vendor-metadata', withVendorMetadata);
   await expect(button).toBeVisible();
-  const pendingDownload = page.waitForEvent('download');
-  await button.click();
-  const vendorExport = await pendingDownload;
-  expect(await readFile(await vendorExport.path(), 'utf8')).toContain(vendorMetadata);
+  const vendorExport = await downloadBpmn(page, previewExportLabel);
+  expect(vendorExport.bytes.toString()).toContain(vendorMetadata);
 
   for (const [name, contents] of [
     ['multiple-processes', addRootElement('<bpmn:process id="Second"><bpmn:task id="Other"/></bpmn:process>')],
     ['collaboration', addRootElement('<bpmn:collaboration id="Collaboration"><bpmn:participant id="Pool" processRef="Intake"/></bpmn:collaboration>')],
     ['global-conversation', addRootElement('<bpmn:globalConversation id="OtherRoot"/>')],
+    ['typed-global-conversation', addRootElement(`<bpmn:rootElement xmlns:xsi="${xsiNamespace}" xsi:type="bpmn:tGlobalConversation" id="OtherRoot"/>`)],
     ['duplicate-id', xml.replace('id="Revise"', 'id="Review"')],
     ['empty-process', xml.replace(/<bpmn:process[\s\S]*<\/bpmn:process>/, '<bpmn:process id="Empty"/>')],
     ['authored-diagram', addRootElement('<d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" id="EmptyDiagram"/>')],
   ]) {
-    await open(name, contents);
+    await openXml(page, name, contents);
     await expect(button).toHaveCount(0);
   }
 });
+
+for (const [name, type, namespace] of [
+  ['trailing-space', 'bpmn:tGlobalConversation ', ''],
+  ['surrounding-xml-space', ' &#x9;alt:tChoreography&#xD;&#xA;', `xmlns:alt="${modelNamespace}"`],
+  ['default-namespace', 'tGlobalConversation ', `xmlns="${modelNamespace}"`],
+  ['collaboration', ' bpmn:tCollaboration ', ''],
+  ['global-choreography-task', ' bpmn:tGlobalChoreographyTask ', ''],
+  ['second-process', ' bpmn:tProcess ', ''],
+]) {
+  test('preview download rejects a padded BPMN root type · ' + name, async ({ page }) => {
+    const xml = (await readFile(intake, 'utf8')).replace('</bpmn:definitions>',
+      `<bpmn:rootElement ${namespace} xmlns:xsi="${xsiNamespace}" xsi:type="${type}" id="OtherRoot"/></bpmn:definitions>`);
+    await page.goto('/');
+    await openXml(page, name, xml);
+    await expect(page.getByText('7 shapes · 6 connections', { exact: true })).toBeVisible();
+    await expectExistingBpmnDownloads(page, name, xml);
+    await expect(page.getByRole('button', { name: previewExportLabel, exact: true })).toHaveCount(0);
+  });
+}
+
+test('preview download resolves typed root QNames in their local XML namespace', async ({ page }) => {
+  const xml = (await readFile(intake, 'utf8')).replace('<bpmn:definitions ',
+    `<bpmn:definitions xmlns:alt="${modelNamespace}" xmlns:xsi="${xsiNamespace}" `);
+  const roots = [
+    '<bpmn:rootElement xmlns:alt="urn:vendor" xsi:type=" alt:tGlobalConversation " id="ForeignType"/>',
+    '<bpmn:rootElement xsi:type="\u00a0bpmn:tGlobalConversation " id="NonXmlSpace"/>',
+  ];
+  await page.goto('/');
+  await openXml(page, 'local-namespace', xml.replace('</bpmn:definitions>', roots.join('') + '</bpmn:definitions>'));
+  await expect(page.getByRole('button', { name: previewExportLabel, exact: true })).toBeVisible();
+  const { bytes } = await downloadBpmn(page, previewExportLabel);
+  for (const root of roots) expect(bytes.toString()).toContain(root);
+});
+
+const wrappedSequenceFlow = '<v:wrapper xmlns:v="urn:vendor"><bpmn:sequenceFlow id="Metadata" sourceRef="Review" targetRef="Decision"/></v:wrapper>';
+for (const [name, container, payload] of [
+  ['typed-extension', 'extensionElements', `<v:link xmlns:v="urn:vendor" xmlns:xsi="${xsiNamespace}" xsi:type="bpmn:tSequenceFlow" id="Metadata" sourceRef="Review" targetRef="Decision"/>`],
+  ['wrapped-extension', 'extensionElements', wrappedSequenceFlow],
+  ['wrapped-documentation', 'documentation', wrappedSequenceFlow],
+]) {
+  test('preview download excludes drawn edges from opaque BPMN payloads · ' + name, async ({ page }) => {
+    const xml = (await readFile(intake, 'utf8')).replace(/(<bpmn:process\b[^>]*>)/,
+      `$1<bpmn:${container}>${payload}</bpmn:${container}>`);
+    await page.goto('/');
+    await openXml(page, name, xml);
+    await expect(page.getByText('7 shapes · 7 connections', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('diagram').locator('.stage-drawing [data-element="Metadata"]')).toHaveCount(1);
+    await expectExistingBpmnDownloads(page, name, xml);
+    await expect(page.getByRole('button', { name: previewExportLabel, exact: true })).toHaveCount(0);
+  });
+}
 
 test('compares modeler command, undo and redo results with bpmn-js', async ({page},info) => {
   const xml = await readFile(new URL('./fixtures/intake.bpmn',import.meta.url),'utf8');

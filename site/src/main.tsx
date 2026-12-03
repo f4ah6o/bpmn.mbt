@@ -11,8 +11,12 @@ import './styles.css';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI';
+const XSI = 'http://www.w3.org/2001/XMLSchema-instance';
 const COLLABORATION_ROOT_TYPES = new Set([
   'bpmn:Collaboration', 'bpmn:Choreography', 'bpmn:GlobalChoreographyTask', 'bpmn:GlobalConversation',
+]);
+const NON_SINGLE_PROCESS_XSD_TYPES = new Set([
+  'tProcess', 'tCollaboration', 'tChoreography', 'tGlobalChoreographyTask', 'tGlobalConversation',
 ]);
 const EMPTY = `<bpmn:definitions xmlns:bpmn="${MODEL}" id="Definitions" targetNamespace="urn:bpmn-mbt:local"><bpmn:process id="Process_1" name="Untitled process"/></bpmn:definitions>`;
 const palette = [
@@ -128,6 +132,25 @@ function activeProcess(state: Document, preview: Document, details: DetailedDraw
       source.tag === 'process' && source.parent === 0) return process.id;
 }
 
+function hasAdditionalTypedRoot(state: Document) {
+  // The generic BPMN root can declare a process or collaboration-derived type.
+  // Resolve its QName in the original XML's namespace scope for this download check.
+  if (!state.model.elements.some(element => element.parent === 0 && element.uri === MODEL &&
+      element.tag === 'rootElement' && value(element, 'type', XSI))) return false;
+
+  const { documentElement } = new DOMParser().parseFromString(state.xml, 'application/xml');
+  if (documentElement.namespaceURI !== MODEL || documentElement.localName !== 'definitions') return false;
+  return Array.from(documentElement.children).some(candidate => {
+    if (candidate.namespaceURI !== MODEL || candidate.localName !== 'rootElement') return false;
+    const type = candidate.getAttributeNS(XSI, 'type')?.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+    if (!type) return false;
+    const colon = type.indexOf(':');
+    const prefix = colon < 0 ? null : type.slice(0, colon);
+    return NON_SINGLE_PROCESS_XSD_TYPES.has(type.slice(colon + 1)) &&
+      prefix !== '' && candidate.lookupNamespaceURI(prefix) === MODEL;
+  });
+}
+
 function canSavePreviewLayout(state: Document, preview: Document, details: DetailedDrawing, activeProcessId?: string) {
   const { drawing, diagram_keys } = details;
   if (!activeProcessId || preview === state || diagram_keys.length !== 1 || !drawing.shapes.length ||
@@ -143,14 +166,15 @@ function canSavePreviewLayout(state: Document, preview: Document, details: Detai
     (element.parent === 0 && element.uri === MODEL && element.tag === 'relationship'))) return false;
 
   const [process] = processes;
-  if (process.id !== activeProcessId) return false;
+  if (process.id !== activeProcessId || hasAdditionalTypedRoot(state)) return false;
 
-  // Each visible element must identify a unique descendant of the same process.
+  // Each visible element must identify a unique descendant outside opaque BPMN payloads.
   const ids = new Set<string>();
   const scopedIds = new Set<string>();
   const scope = new Set<number>();
   for (const [index, element] of elements.entries()) {
-    const inScope = element.parent !== undefined && scope.has(element.parent);
+    const inScope = element.parent !== undefined && scope.has(element.parent) &&
+      !(element.uri === MODEL && (element.tag === 'extensionElements' || element.tag === 'documentation'));
     if (element === process || inScope) scope.add(index);
     if (!element.id) continue;
     if (ids.has(element.id)) return false;
