@@ -128,6 +128,14 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         x=number(args, "x"),
         y=number(args, "y"),
       )
+    "appendAuto" =>
+      AppendAuto(
+        id~,
+        source=string(args, "source"),
+        flow_id=string(args, "flowId"),
+        type_name=optional(args, "elementType").unwrap_or("Task"),
+        name=string(args, "name"),
+      )
     "replaceTask" => ReplaceTask(id~, type_name=string(args, "elementType"))
     "updateWaypoints" =>
       UpdateWaypoints(
@@ -379,6 +387,77 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       } else {
         editor.apply(edit, diagram_id?=optional(args, "diagramId"))
       }
+      editor_state(editor, diagnostics~)
+    }
+    "applyBatch" => {
+      let editor = require_editor(args)
+      guard @schema.get(args, "commands") is Array(commands) else {
+        raise issue(
+          "invalid-command-list", "Provide an array of editor commands",
+        )
+      }
+      let edits = []
+      for value in commands {
+        edits.push(command(value))
+      }
+      let diagnostics = if optional(args, "diagramKey") is Some(key) {
+        editor.apply_batch_on_diagram(edits, key)
+      } else {
+        editor.apply_batch(edits, diagram_id?=optional(args, "diagramId"))
+      }
+      editor_state(editor, diagnostics~)
+    }
+    "moveTaskGrowingSubprocess" => {
+      let editor = require_editor(args)
+      let diagnostics = editor.move_task_growing_subprocess(
+        di_address(args),
+        number(args, "x"),
+        number(args, "y"),
+      )
+      editor_state(editor, diagnostics~)
+    }
+    "arrangeSelection" => {
+      let editor = require_editor(args)
+      let mode : @bpmn.ArrangeMode = match string(args, "mode") {
+        "alignLeft" => AlignLeft
+        "alignTop" => AlignTop
+        "distributeHorizontal" => DistributeHorizontal
+        "distributeVertical" => DistributeVertical
+        _ =>
+          raise issue(
+            "invalid-arrangement", "Choose an alignment or distribution mode",
+          )
+      }
+      let di_keys = @schema.array(@schema.get(args, "diKeys")).map(
+        @schema.string,
+      )
+      let diagnostics = editor.arrange_selection(
+        di_keys,
+        string(args, "diagramKey"),
+        mode,
+      )
+      editor_state(editor, diagnostics~)
+    }
+    "copySelection" | "cutSelection" => {
+      let editor = require_editor(args)
+      let ids = @schema.array(@schema.get(args, "ids")).map(@schema.string)
+      let diagram = string(args, "diagramKey")
+      json(
+        if string(args, "op") == "copySelection" {
+          editor.copy_selection(ids, diagram)
+        } else {
+          editor.cut_selection(ids, diagram)
+        },
+      )
+    }
+    "pasteSelection" => {
+      let editor = require_editor(args)
+      let diagnostics = editor.paste_selection(
+        string(args, "fragment"),
+        string(args, "diagramKey"),
+        dx=number(args, "dx"),
+        dy=number(args, "dy"),
+      )
       editor_state(editor, diagnostics~)
     }
     "undo" => {

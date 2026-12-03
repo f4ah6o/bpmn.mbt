@@ -72,6 +72,7 @@ export interface DetailedDrawing {
 export type Command =
   | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
   | { type: 'append'; id: string; flowId: string; source: string; elementType?: string; name?: string; x: number; y: number }
+  | { type: 'appendAuto'; id: string; flowId: string; source: string; elementType?: string; name?: string }
   | { type: 'replaceTask'; id: string; elementType: string }
   | ({ type: 'updateWaypoints'; points: Point[] } & DiAddress)
   | { type: 'delete'; id: string }
@@ -90,11 +91,19 @@ export type Command =
   | { type: 'unlinkTemplate'; id: string }
   | { type: 'removeTemplate'; id: string; template: Json }
   | { type: 'setTemplateField'; id: string; template: Json; fieldId: string; value: Json };
+export type ArrangeMode = 'alignLeft' | 'alignTop' | 'distributeHorizontal' | 'distributeVertical';
 export interface EditorState extends Document { canUndo: boolean; canRedo: boolean }
 export interface Editor {
   state(): EditorState;
   apply(command: Command, diagramId?: string): EditorState;
   applyOnDiagram(command: Command, diagramKey: string): EditorState;
+  applyBatch(commands: readonly Command[], diagramId?: string): EditorState;
+  applyBatchOnDiagram(commands: readonly Command[], diagramKey: string): EditorState;
+  moveTaskGrowingSubprocess(address: DiAddress, point: Point): EditorState;
+  arrangeSelection(diKeys: string[], diagramKey: string, mode: ArrangeMode): EditorState;
+  copySelection(ids: readonly string[], diagramKey: string): string;
+  cutSelection(ids: readonly string[], diagramKey: string): string;
+  pasteSelection(fragment: string, diagramKey: string, dx: number, dy: number): EditorState;
   undo(): EditorState;
   redo(): EditorState;
   draw(diagramId?: string): Drawing;

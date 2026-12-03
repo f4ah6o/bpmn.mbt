@@ -52,6 +52,13 @@ pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
 // Errors
 
 // Types and methods
+pub(all) enum ArrangeMode {
+  AlignLeft
+  AlignTop
+  DistributeHorizontal
+  DistributeVertical
+}
+
 pub(all) enum BoundaryHost {
   TokenHost(Int32)
   FrameHost(Int32)
@@ -85,6 +92,7 @@ pub struct Change {
 pub(all) enum Command {
   Create(parent~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
   Append(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String, x~ : Double, y~ : Double)
+  AppendAuto(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String)
   ReplaceTask(id~ : String, type_name~ : String)
   UpdateWaypoints(address~ : @di.DiAddress, points~ : Array[Point])
   Delete(String)
@@ -158,11 +166,18 @@ pub struct Editor {
   // private fields
 }
 pub fn Editor::apply(Self, Command, diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::apply_batch(Self, Array[Command], diagram_id? : String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::apply_batch_on_diagram(Self, Array[Command], String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::apply_on_diagram(Self, Command, String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::arrange_selection(Self, Array[String], String, ArrangeMode) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
+pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
+pub fn Editor::cut_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
+pub fn Editor::move_task_growing_subprocess(Self, @di.DiAddress, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure
+pub fn Editor::paste_selection(Self, String, String, dx~ : Double, dy~ : Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool
 pub fn Editor::undo(Self) -> Bool
 
