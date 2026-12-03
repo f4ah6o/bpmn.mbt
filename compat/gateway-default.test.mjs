@@ -52,6 +52,91 @@ for (const [backend, bpmn] of [['JS', js], ['Wasm', wasm]]) {
     }
   });
 
+  test(backend + ': resolve XML whitespace in sequence endpoints and the gateway default without rewriting them', () => {
+    const bareFallback = fallback.replaceAll('local:', '');
+    const authored = bpmn.stringifyInteroperable(bpmn.layout(bpmn.parse(draft.replace(fallback, fallback + alternative))))
+      .replace(bareFallback, bareFallback.replace('sourceRef="Decision"', 'sourceRef="  Decision  "').replace('targetRef="Escalate"', 'targetRef="Escalate  "'))
+      .replace(alternative, alternative.replace('sourceRef="Decision" targetRef="Escalate"',
+        'sourceRef=" &#9;Decision&#13; " targetRef="Escalate&#10;  "'));
+    const importedDefault = ' default="  ToEscalate  "';
+    const source = authored.replace('id="Decision"', 'id="Decision"' + importedDefault);
+    for (const xml of [authored, source]) {
+      const parsed = bpmn.parse(xml);
+      const editor = bpmn.createEditor(parsed);
+      try {
+        const before = editor.state();
+        assert.equal(before.xml, xml);
+        const isImported = xml === source;
+        const edge = () => editor.drawDetailed().drawing.edges.find(e => e.id === 'ToEscalate');
+        assert.equal(edge().source_id, 'Decision');
+        assert.equal(edge().target_id, 'Escalate');
+        assert.equal(edge().marker, isImported ? 'default' : '');
+        const refs = id => before.model.references
+          .filter(ref => before.model.elements[ref.owner].id === id)
+          .map(ref => [ref.property, ref.text, before.model.elements[ref.target]?.id]);
+        assert.deepEqual(refs('ToEscalate'), [
+          ['sourceRef', 'Decision', 'Decision'], ['targetRef', 'Escalate', 'Escalate'],
+        ]);
+        assert.deepEqual(refs('Other'), refs('ToEscalate'));
+        const options = editor.gatewayDefaultOptions('Decision');
+        assert.deepEqual(options.alternatives.map(flow => flow.id), isImported ? ['Other'] : ['ToEscalate', 'Other']);
+        if (!isImported) {
+          const updated = editor.apply(setDefault('ToEscalate'));
+          assert.equal(updated.xml, xml.replace('name="Approval decision"/>', 'name="Approval decision" default="ToEscalate"/>'));
+          assert.equal(edge().source_id, 'Decision');
+          assert.equal(edge().marker, 'default');
+          assert.equal(editor.undo().xml, xml);
+          continue;
+        }
+        assert.deepEqual(refs('Decision'), [['default', 'ToEscalate', 'ToEscalate']]);
+        assert.equal(options.reference, '  ToEscalate  ');
+        assert.equal(options.current?.id, 'ToEscalate');
+        reject(() => editor.apply(setDefault('ToEscalate')), 'unchanged-default-flow');
+        assert.deepEqual(editor.state(), before);
+        const changed = editor.apply(setDefault('Other'));
+        assert.equal(changed.xml, xml.replace(importedDefault, ' default="Other"'));
+        assert.deepEqual(editor.drawDetailed().drawing.edges.filter(e => e.marker === 'default').map(e => e.id), ['Other']);
+        assert.deepEqual(editor.undo(), { ...before, canRedo: true });
+        reject(() => editor.apply(setDefault('ToEscalate')), 'unchanged-default-flow');
+        assert.deepEqual(editor.state(), { ...before, canRedo: true });
+        assert.equal(edge().marker, 'default');
+        assert.equal(editor.redo().xml, changed.xml);
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
+  test(backend + ': leave non-XML whitespace unresolved in the scoped reference attributes', () => {
+    const authored = bpmn.layout(bpmn.parse(draft)).xml;
+    for (const [property, original, padded, owner, expectedTarget] of [
+      ['sourceRef', 'local:Decision', '&#xA0;Decision', 'ToEscalate', 'Decision'],
+      ['targetRef', 'local:Escalate', 'Escalate&#xA0;', 'ToEscalate', 'Escalate'],
+      ['default', 'ToEscalate', 'ToEscalate&#xA0;', 'Decision', 'ToEscalate'],
+    ]) {
+      const xml = property === 'default'
+        ? authored.replace('id="Decision"', `id="Decision" default="${padded}"`)
+        : authored.replace(fallback, fallback.replace(`${property}="${original}"`, `${property}="${padded}"`));
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        const before = editor.state();
+        const reference = before.model.references.find(ref => ref.property === property && before.model.elements[ref.owner].id === owner);
+        assert.equal(reference.text.trim(), expectedTarget);
+        assert.equal(reference.target, undefined);
+        assert.equal(editor.gatewayDefaultOptions('Decision').current, undefined);
+        const edge = editor.drawDetailed().drawing.edges.find(e => e.id === 'ToEscalate');
+        assert.equal(edge.marker, '');
+        if (property !== 'default') {
+          assert.equal(edge[property === 'sourceRef' ? 'source_id' : 'target_id'], undefined);
+          reject(() => editor.apply(setDefault('ToEscalate')), 'invalid-default-flow');
+          assert.deepEqual(editor.state(), before);
+        }
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
   test(backend + ': refuse wrong owners, unsafe references and conditioned flows atomically', () => {
     const cases = [
       [draft, setDefault('ToEscalate', 'Approve'), 'invalid-default-gateway'],

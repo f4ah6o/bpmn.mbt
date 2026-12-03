@@ -47,9 +47,9 @@ fn outgoing_default_flow(
   flow.node.name_part == "sequenceFlow" &&
   identified_entry(flow, duplicates) &&
   flow.parent == gateway.parent &&
-  doc.resolve(flow, attr(flow, "sourceRef").trim().to_owned()) is Some(source) &&
+  doc.resolve_ref_attribute(flow, "sourceRef") is Some(source) &&
   source.index == gateway.index &&
-  doc.resolve(flow, attr(flow, "targetRef").trim().to_owned()) is Some(target) &&
+  doc.resolve_ref_attribute(flow, "targetRef") is Some(target) &&
   target.parent == gateway.parent &&
   identified_entry(target, duplicates) &&
   target.node.uri == @model.bpmn &&
@@ -76,14 +76,10 @@ pub fn gateway_default_options(
     return None
   }
   let reference = gateway.node.get("default")
-  let current = match reference {
-    Some(raw) =>
-      match doc.resolve(gateway, raw.trim().to_owned()) {
-        Some(flow) if outgoing_default_flow(doc, gateway, flow, duplicates) =>
-          Some(default_flow_choice(flow))
-        _ => None
-      }
-    None => None
+  let current = match doc.resolve_ref_attribute(gateway, "default") {
+    Some(flow) if outgoing_default_flow(doc, gateway, flow, duplicates) =>
+      Some(default_flow_choice(flow))
+    _ => None
   }
   let alternatives = doc
     .children(scope)
@@ -141,8 +137,7 @@ pub fn set_gateway_default(
           id=flow_id,
         )
       }
-      guard !(reference is Some(raw) &&
-        doc.resolve(gateway, raw.trim().to_owned()) is Some(current) &&
+      guard !(doc.resolve_ref_attribute(gateway, "default") is Some(current) &&
         current.index == flow.index) else {
         raise fail(
           "unchanged-default-flow",

@@ -62,7 +62,7 @@ pub fn has_child(parent : @model.Entry, name : String) -> Bool {
 
 ///|
 pub fn node_ref(doc : Document, entry : @model.Entry, name : String) -> String {
-  doc.resolve(entry, attr(entry, name)).map(id).unwrap_or("")
+  doc.resolve_ref_attribute(entry, name).map(id).unwrap_or("")
 }
 
 ///|

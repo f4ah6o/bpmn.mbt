@@ -15,10 +15,12 @@ async function exportBpmn(page) {
 
 test('change and clear the default flow with the keyboard, undo and reimport', async ({ page }) => {
   const source = (await readFile(draft, 'utf8'))
-    .replace('id="Decision"', 'id="Decision" default="local:ToManual"')
     .replace('<bpmn:userTask id="Escalate"', '<bpmn:userTask id="Manual" name="Manual review"/><bpmn:userTask id="Escalate"')
     .replace('</bpmn:process>', '<bpmn:sequenceFlow id="ToManual" name="Manual fallback" sourceRef="Decision" targetRef="Manual"/></bpmn:process>');
-  const original = bpmn.layout(bpmn.parse(source)).xml;
+  const original = bpmn.stringifyInteroperable(bpmn.layout(bpmn.parse(source)))
+    .replace('id="Decision"', 'id="Decision" default="  ToManual  "')
+    .replace('sourceRef="Decision" targetRef="Escalate"', 'sourceRef="  Decision  " targetRef="Escalate  "')
+    .replace('sourceRef="Decision" targetRef="Manual"', 'sourceRef="  Decision  " targetRef="Manual  "');
   await page.goto('/');
   await load(page, 'gateway-default', original);
   const elements = page.getByRole('complementary', { name: 'Diagram elements' });
@@ -38,6 +40,7 @@ test('change and clear the default flow with the keyboard, undo and reimport', a
   await expectSlash('ToManual');
   await expect(choice.getByRole('option')).toHaveText(['Choose a flow', 'Escalate & review (ToEscalate)']);
   const before = await exportBpmn(page);
+  expect(before).toBe(original);
   const points = await route('ToEscalate').getAttribute('points');
   expect(points).toBeTruthy();
 
@@ -50,7 +53,13 @@ test('change and clear the default flow with the keyboard, undo and reimport', a
   await expect(slash).toHaveCount(1);
   await expect(route('ToEscalate')).toHaveAttribute('points', points);
   const authored = await exportBpmn(page);
-  expect(authored).toBe(before.replace('default="local:ToManual"', 'default="ToEscalate"'));
+  expect(authored).toBe(before.replace('default="  ToManual  "', 'default="ToEscalate"'));
+
+  await elements.getByRole('button', { name: /^Escalate & review/ }).click();
+  await inspector.getByRole('button', { name: 'Reconnect flow' }).click();
+  await expect(page.getByRole('combobox', { name: 'From', exact: true })).toHaveValue('Decision');
+  await expect(page.getByRole('combobox', { name: 'To', exact: true })).toHaveValue('Escalate');
+  await decision.press('Enter');
 
   await clear.press('Enter');
   await expect(current).toHaveText('Current default None');
@@ -59,6 +68,7 @@ test('change and clear the default flow with the keyboard, undo and reimport', a
   await expectSlash('ToEscalate');
   await undo.press('Enter');
   await expectSlash('ToManual');
+  expect(await exportBpmn(page)).toBe(before);
   await expect(undo).toBeDisabled();
   await redo.press('Enter');
   await expect(current).toHaveText('Current default Escalate & review (ToEscalate)');

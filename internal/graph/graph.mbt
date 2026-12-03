@@ -115,8 +115,8 @@ pub fn edge_endpoints(
     (doc.parent(edge), child_ref("targetRef"))
   } else if is_edge(edge) {
     (
-      doc.resolve(edge, attr(edge, "sourceRef")),
-      doc.resolve(edge, attr(edge, "targetRef")),
+      doc.resolve_ref_attribute(edge, "sourceRef"),
+      doc.resolve_ref_attribute(edge, "targetRef"),
     )
   } else {
     (None, None)
