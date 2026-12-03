@@ -4,12 +4,15 @@ package "f4ah6o/bpmn/internal/modeling"
 import {
   "f4ah6o/bpmn/bpmn_moddle",
   "f4ah6o/bpmn/internal/di",
+  "moonbitlang/core/json",
 }
 
 // Values
 pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, @di.Point?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn arrangement_positions(@bpmn_moddle.Document, String, Array[String], distribute~ : Bool, horizontal~ : Bool) -> Array[(String, @di.Point)] raise @bpmn_moddle.Failure
+
+pub fn bind_message(@bpmn_moddle.Document, @bpmn_moddle.Entry, MessageBinding) -> Unit raise @bpmn_moddle.Failure
 
 pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bool) -> String raise @bpmn_moddle.Failure
 
@@ -22,6 +25,8 @@ pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
 
 pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+
+pub fn message_binding_options(@bpmn_moddle.Document, String) -> Array[MessageChoice]?
 
 pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
@@ -42,6 +47,16 @@ pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) 
 // Errors
 
 // Types and methods
+pub(all) enum MessageBinding {
+  ExistingMessage(String)
+  CreateMessage(String)
+}
+
+#derive(@json.ToJson)
+pub struct MessageChoice {
+  id : String
+  name : String
+}
 
 // Type aliases
 

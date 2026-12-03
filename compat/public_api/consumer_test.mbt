@@ -447,3 +447,23 @@ test "consumer transfers a task between lanes as one edit" {
   assert_true(editor.redo())
   assert_eq(@bpmn.stringify(editor.document()), xml)
 }
+
+///|
+test "consumer binds a new local message to a blank intermediate catch" {
+  let (doc, _) = @bpmn.parse(
+    "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:x\"><process id=\"P\"><intermediateCatchEvent id=\"Catch\"/></process></definitions>",
+  )
+  let editor = @bpmn.Editor::new(doc)
+  assert_eq(editor.message_binding_options("Catch").unwrap().length(), 0)
+  let binding : @bpmn.MessageBinding = CreateMessage("Ready")
+  ignore(editor.apply(@bpmn.BindMessage(id="Catch", binding~)))
+  let after = @bpmn.stringify(editor.document())
+  assert_true(after.contains("messageRef=\"Message\""))
+  assert_true(after.contains("id=\"Message\" name=\"Ready\""))
+  assert_true(editor.message_binding_options("Catch") is None)
+  assert_true(editor.undo())
+  assert_false(editor.can_undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), after)
+}
