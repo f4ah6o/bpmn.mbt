@@ -452,7 +452,7 @@
         ]
       },
       "local": {
-        "behavior": "SetDataSource and indexed reconnect edit an explicit sourceRef occurrence. Each input edge uses its valid explicit DI source or falls back to the first source. Output sources must belong to the owner.",
+        "behavior": "SetDataSource and indexed reconnect edit an explicit sourceRef occurrence. Legacy input reconnect edits occurrence zero and retains the other sources. Each input edge uses its valid explicit DI source or falls back to the first source. Output sources must belong to the owner.",
         "paths": [
           "../internal/graph/graph.mbt",
           "../internal/modeling/modeling.mbt",
