@@ -331,6 +331,46 @@ fn tokens(value : String, many : Bool) -> Array[String] {
 }
 
 ///|
+fn xml_scalar_reference(entry : Entry, name : String) -> Bool {
+  entry.node.uri == bpmn &&
+  (
+    (
+      entry.kind == "bpmn:SequenceFlow" &&
+      entry.node.name_part == "sequenceFlow" &&
+      (name == "sourceRef" || name == "targetRef")
+    ) ||
+    (
+      entry.kind == "bpmn:ExclusiveGateway" &&
+      entry.node.name_part == "exclusiveGateway" &&
+      name == "default"
+    )
+  )
+}
+
+///|
+fn xml_reference_token(value : String) -> String {
+  value.trim(chars=" \t\r\n").to_owned()
+}
+
+///|
+fn attribute_tokens(
+  entry : Entry,
+  property : @moddle.Property,
+  value : String,
+) -> Array[String] {
+  if property.uri == bpmn && xml_scalar_reference(entry, property.name) {
+    let token = xml_reference_token(value)
+    if token == "" {
+      []
+    } else {
+      [token]
+    }
+  } else {
+    tokens(value, property.many)
+  }
+}
+
+///|
 fn attr_uri(
   registry : @moddle.Registry,
   owner : String,
@@ -376,7 +416,7 @@ fn Document::collect_references(
       let value = entry.node
         .get(property.name, uri=attr_uri(self.registry, entry.kind, property))
         .unwrap_or("")
-      for value in tokens(value, property.many) {
+      for value in attribute_tokens(entry, property, value) {
         result.push(Reference::{
           location: entry,
           descriptor: property,
@@ -654,14 +694,34 @@ pub fn Document::resolve(
 }
 
 ///|
+/// Resolve an unqualified reference attribute without modifying its authored value.
+pub fn Document::resolve_ref_attribute(
+  self : Document,
+  owner : Entry,
+  name : String,
+) -> Entry? {
+  owner.node
+  .get(name)
+  .bind(value => {
+    let token = if xml_scalar_reference(owner, name) {
+      xml_reference_token(value)
+    } else {
+      value
+    }
+    self.resolve(owner, token)
+  })
+}
+
+///|
 pub fn remove_reference(doc : Document, reference : Reference) -> Unit {
   let owner = reference.owner
   let property = reference.descriptor
   if property.attribute {
     let uri = doc.attribute_uri(owner, property)
-    let keep = tokens(
+    let keep = attribute_tokens(
+      owner,
+      property,
       owner.node.get(property.name, uri~).unwrap_or(""),
-      property.many,
     ).filter(fn(v) { v != reference.text })
     if keep.is_empty() {
       owner.node.unset(property.name, uri~)

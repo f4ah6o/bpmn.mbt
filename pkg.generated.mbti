@@ -108,6 +108,7 @@ pub(all) enum Command {
   SetDataSource(id~ : String, occurrence~ : Int32, source~ : String)
   ReconnectDataSource(id~ : String, occurrence~ : Int32, source~ : String, target~ : String)
   SetName(String, String)
+  SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : @json.Json, previous~ : @json.Json?)
@@ -178,6 +179,7 @@ pub fn Editor::can_undo(Self) -> Bool
 pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::cut_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
+pub fn Editor::gateway_default_options(Self, String) -> @modeling.GatewayDefaultOptions?
 pub fn Editor::message_binding_options(Self, String) -> Array[@modeling.MessageChoice]?
 pub fn Editor::message_rebinding_options(Self, String) -> @modeling.MessageRebindingOptions?
 pub fn Editor::move_task_growing_subprocess(Self, @di.DiAddress, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
@@ -296,6 +298,8 @@ pub struct Transition {
 }
 
 // Type aliases
+pub using @modeling {type DefaultFlowChoice}
+
 pub using @di {type DiAddress}
 
 pub using @bpmn_moddle {type Diagnostic}
@@ -303,6 +307,8 @@ pub using @bpmn_moddle {type Diagnostic}
 pub using @bpmn_moddle {type Document}
 
 pub using @bpmn_moddle {type Failure}
+
+pub using @modeling {type GatewayDefaultOptions}
 
 pub using @modeling {type MessageBinding}
 

@@ -229,6 +229,7 @@ pub fn Document::references_from(Self, Entry) -> Array[Reference]
 pub fn Document::reindex(Self) -> Unit
 pub fn Document::rename_id(Self, String, String) -> Unit raise Failure
 pub fn Document::resolve(Self, Entry, String) -> Entry?
+pub fn Document::resolve_ref_attribute(Self, Entry, String) -> Entry?
 pub fn Document::snapshot(Self) -> @json.Json
 
 pub struct Entry {

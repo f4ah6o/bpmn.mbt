@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
   ArrangeMode, Bounds, Command, DetailedDiff, DetailedDrawing, DiAddress, Diagnostic, Document,
-  Drawing, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
+  DefaultFlowChoice, Drawing, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -37,6 +37,7 @@ function templateFingerprint(value: Json): string {
 const value = (element: Element | undefined, name: string, uri = '') =>
   element?.attributes.find((attribute) => attribute.name === name && attribute.uri === uri)?.value ?? '';
 const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
+const flowChoiceLabel = ({ id, name }: DefaultFlowChoice) => name.trim() ? name + ' (' + id + ')' : id;
 const displayName = (element?: Element) => value(element, 'name') || element?.id || typeName(element);
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 // Boundary events dock to their host, and containers can carry children.
@@ -733,6 +734,11 @@ function App() {
   const representationCounts = new Map<string, number>();
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
+  const gatewayDefault = useMemo(
+    () => editable && tab === 'properties' && entry?.type_name === 'bpmn:ExclusiveGateway'
+      ? editor.gatewayDefaultOptions(selected) : null,
+    [editor, state, editable, tab, selected, entry?.type_name],
+  );
   const { currentMessage, messageOptions } = useMemo(() => {
     if (!editable || tab !== 'properties' || entry?.type_name !== 'bpmn:IntermediateCatchEvent') {
       return { currentMessage: null, messageOptions: null };
@@ -1310,6 +1316,32 @@ function App() {
             </details>}
             {entry ? <>
               <div class="selection-title"><h2 ref={selectionTitle} tabIndex={-1}>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
+              {gatewayDefault && <details open key={selected + '-default-flow'}>
+                <summary>Default sequence flow</summary>
+                <p>Current default {gatewayDefault.current
+                  ? flowChoiceLabel(gatewayDefault.current)
+                  : gatewayDefault.reference === undefined ? 'None' : `Unavailable reference (${gatewayDefault.reference || 'empty'})`}</p>
+                {gatewayDefault.alternatives.length > 0 && <form class="stack" key={state.xml} onSubmit={(event) => {
+                  event.preventDefault();
+                  const flowId = new FormData(event.currentTarget).get('flowId');
+                  if (typeof flowId === 'string' && flowId &&
+                    apply({ type: 'setGatewayDefault', id: selected, flowId }, 'Default flow saved')) {
+                    selectionTitle.current?.focus();
+                  }
+                }}>
+                  <label>Outgoing sequence flow<select name="flowId" required defaultValue="">
+                    <option value="">Choose a flow</option>
+                    {gatewayDefault.alternatives.map(flow =>
+                      <option key={flow.id} value={flow.id}>{flowChoiceLabel(flow)}</option>)}
+                  </select></label>
+                  <button type="submit">Save default flow</button>
+                </form>}
+                {gatewayDefault.reference !== undefined && <button type="button" onClick={() => {
+                  if (apply({ type: 'setGatewayDefault', id: selected, flowId: null }, 'Default flow cleared')) {
+                    selectionTitle.current?.focus();
+                  }
+                }}>Clear default flow</button>}
+              </details>}
               {currentMessage && <p class="current-message">
                 Current message <strong>{currentMessage.name}</strong> ({currentMessage.id})
               </p>}

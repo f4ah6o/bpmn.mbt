@@ -147,9 +147,12 @@ fn shape_kind(doc : Document, entry : @model.Entry) -> String {
 }
 
 ///|
-fn edge_marker(doc : Document, entry : @model.Entry) -> String {
+fn edge_marker(
+  doc : Document,
+  entry : @model.Entry,
+  source : @model.Entry?,
+) -> String {
   if kind(entry, "SequenceFlow") {
-    let source = doc.lookup(node_ref(doc, entry, "sourceRef"))
     if source
       .map(fn(e) { node_ref(doc, e, "default") == id(entry) })
       .unwrap_or(false) {
@@ -521,7 +524,7 @@ pub fn draw_detailed(
               active.resolve(target, attr(target, "messageRef")) is Some(_) {
               element.node.get("messageVisibleKind").unwrap_or("initiating")
             } else {
-              edge_marker(active, target)
+              edge_marker(active, target, source)
             },
           })
         }

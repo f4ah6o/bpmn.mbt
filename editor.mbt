@@ -12,6 +12,8 @@ using @extensions {apply_template, set_property}
 
 ///|
 pub using @modeling {
+  type DefaultFlowChoice,
+  type GatewayDefaultOptions,
   type MessageBinding,
   type MessageChoice,
   type MessageRebindingOptions,
@@ -63,6 +65,7 @@ pub(all) enum Command {
     target~ : String,
   )
   SetName(String, String)
+  SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
@@ -127,6 +130,15 @@ pub fn Editor::message_rebinding_options(
   id : String,
 ) -> MessageRebindingOptions? {
   @modeling.message_rebinding_options(self.current, id)
+}
+
+///|
+/// Return the current default reference and eligible replacements for an Exclusive Gateway.
+pub fn Editor::gateway_default_options(
+  self : Editor,
+  id : String,
+) -> GatewayDefaultOptions? {
+  @modeling.gateway_default_options(self.current, id)
 }
 
 ///|
@@ -496,6 +508,8 @@ fn edit_candidate(
       )
     SetName(id, name) => set_name(required(candidate, id), name)
     RenameId(before, after) => candidate.rename_id(before, after)
+    SetGatewayDefault(id~, flow_id~) =>
+      @modeling.set_gateway_default(candidate, id, flow_id)
     SetProperty(id~, property~, value~) =>
       set_property(candidate, required(candidate, id), property, value)
     ApplyTemplate(id~, template~, previous~) =>

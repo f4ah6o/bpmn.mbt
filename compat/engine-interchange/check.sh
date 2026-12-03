@@ -8,6 +8,7 @@ npm run build:bindings
 npm run build:cli
 dist/bin/bpmn normalize --interoperable "$fixture/fixture.bpmn" > "$result/exported.bpmn"
 dist/bin/bpmn normalize --interoperable "$fixture/approval-xor.bpmn" > "$result/exported-approval.bpmn"
+node "$fixture/export-approval.mjs" > "$result/exported-authored-approval.bpmn"
 mvn -B -q -f "$fixture/pom.xml" compile dependency:build-classpath -Dmdep.outputFile="$result/classpath"
 node "$fixture/export-message.mjs" | tee "$result/exported-message.bpmn" \
   | java -cp "$fixture/target/classes:$(cat "$result/classpath")" Interchange "$result"
