@@ -49,26 +49,41 @@ pub fn stringify_interoperable(document : Document) -> String raise Failure {
 }
 
 ///|
-fn local_prefix_length(
+fn interoperable_id(
   doc : Document,
   entry : Entry,
   token : String,
   duplicate_ids : Set[String],
-) -> Int32 {
-  guard token.split_once(":") is Some((prefix, suffix)) &&
-    !prefix.is_empty() &&
-    !suffix.contains(":") &&
-    reference_target(doc, entry, token) is Some(target) &&
-    target.id() is Some(id) &&
-    !duplicate_ids.contains(id) else {
-    return 0
+) -> String? {
+  if token.split_once(":") is Some((prefix, suffix)) &&
+    (prefix.is_empty() || suffix.contains(":")) {
+    return None
   }
-  prefix.to_owned().to_array().length() + 1
+  guard reference_target(doc, entry, token) is Some(target) &&
+    target.id() is Some(id) &&
+    valid_id(id) &&
+    !duplicate_ids.contains(id) else {
+    return None
+  }
+  Some(id)
 }
 
 ///|
 fn xml_space(ch : Char) -> Bool {
   ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r'
+}
+
+///|
+fn reference_span(chars : Array[Char]) -> (Int32, Int32) {
+  let mut start = 0
+  let mut end = chars.length()
+  while start < end && xml_space(chars[start]) {
+    start += 1
+  }
+  while end > start && xml_space(chars[end - 1]) {
+    end -= 1
+  }
+  (start, end)
 }
 
 ///|
@@ -82,16 +97,12 @@ fn interoperable_attribute(
   let chars = value.to_array()
   let out = StringBuilder()
   if !many {
-    let trimmed = value.trim().to_owned()
-    let drop = local_prefix_length(doc, entry, trimmed, duplicate_ids)
-    if drop == 0 {
-      return value
-    }
-    let start = chars.length() -
-      value.trim_start().to_owned().to_array().length()
-    return String::from_array(chars[:start]) +
-      String::from_array(chars[start + drop:])
+    let (start, end) = reference_span(chars)
+    let token = String::from_array(chars[start:end])
+    return interoperable_id(doc, entry, token, duplicate_ids).unwrap_or(value)
   }
+  let resolved = []
+  let mut all_resolved = true
   let mut start = 0
   while start < chars.length() {
     if xml_space(chars[start]) {
@@ -104,11 +115,23 @@ fn interoperable_attribute(
       end += 1
     }
     let token = String::from_array(chars[start:end])
-    let drop = local_prefix_length(doc, entry, token, duplicate_ids)
-    out.write_string(String::from_array(chars[start + drop:end]))
+    match interoperable_id(doc, entry, token, duplicate_ids) {
+      Some(id) => {
+        resolved.push(id)
+        out.write_string(id)
+      }
+      None => {
+        all_resolved = false
+        out.write_string(token)
+      }
+    }
     start = end
   }
-  out.to_string()
+  if all_resolved && !resolved.is_empty() {
+    resolved.join(" ")
+  } else {
+    out.to_string()
+  }
 }
 
 ///|
@@ -117,31 +140,31 @@ fn interoperable_child(
   entry : Entry,
   duplicate_ids : Set[String],
 ) -> Unit {
-  let body = entry.node.text()
-  let token = body.trim().to_owned()
-  let drop = local_prefix_length(doc, entry, token, duplicate_ids)
-  if drop == 0 {
+  let body = entry.node.text().to_array()
+  let (left, end) = reference_span(body)
+  let token = body[left:end]
+  guard interoperable_id(doc, entry, String::from_array(token), duplicate_ids)
+    is Some(id) else {
     return
   }
-  let start = body.to_array().length() -
-    body.trim_start().to_owned().to_array().length()
+  let start = end - id.to_array().length()
   let mut offset = 0
   for index, fragment in entry.node.content {
     let chars = match fragment {
       @tree.Text(text) | @tree.CData(text) => text.to_array()
       _ => continue
     }
-    let left = (start - offset).max(0)
-    let right = chars.length().min(start + drop - offset)
+    let left = (start - offset).max(0).min(chars.length())
+    let right = (end - offset).max(left).min(chars.length())
     offset += chars.length()
-    if left < right {
-      let text = String::from_array(chars[:left]) +
-        String::from_array(chars[right:])
-      entry.node.content[index] = if fragment is @tree.CData(_) {
-        @tree.CData(text)
-      } else {
-        @tree.Text(text)
-      }
+    if left == 0 && right == chars.length() {
+      continue
+    }
+    let text = String::from_array(chars[left:right])
+    entry.node.content[index] = if fragment is @tree.CData(_) {
+      @tree.CData(text)
+    } else {
+      @tree.Text(text)
     }
   }
 }

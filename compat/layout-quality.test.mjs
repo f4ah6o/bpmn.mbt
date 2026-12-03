@@ -26,7 +26,9 @@ test('bounded rerouting removes crossings while retaining coverage and docking',
     writeFileSync(path, xml);
     const base = bpmn.layout({ xml }, { regenerate: true, rootId: 'P' });
     const metrics = layoutMetrics(base, bpmn.draw(base));
-    assert.deepEqual(metrics, { shapes: 9, edges: 9, overlaps: 0, outside: 0, undocked: 0, crossings: 0 });
+    const { shapes, edges, overlaps, outside, undocked, crossings } = metrics;
+    assert.deepEqual({ shapes, edges, overlaps, outside, undocked, crossings },
+      { shapes: 9, edges: 9, overlaps: 0, outside: 0, undocked: 0, crossings: 0 });
     const cli = new URL('../dist/bin/bpmn', import.meta.url);
     assert.equal(execFileSync(cli.pathname, ['layout', path, '--regenerate', 'P'], { encoding: 'utf8' }), base.xml + '\n');
     for (const api of [bpmn, wasm]) {
@@ -55,4 +57,43 @@ test('generated annotation routes avoid an unrelated participant', () => {
     assert.equal(through, false);
   }
   assert.equal(layoutMetrics(doc, drawing).crossings, 0);
+});
+
+
+test('layout metrics distinguish crossings, touches and collinear overlaps', () => {
+  const points = (...pairs) => pairs.map(([x, y]) => ({ x, y }));
+  const drawing = { shapes: [], edges: [
+    { id: 'horizontal', points: points([0, 0], [12, 0]) },
+    { id: 'turn', points: points([2, 0], [6, 0], [6, 0], [6, 3]) },
+    { id: 'cross', points: points([8, -2], [8, 3]) },
+    { id: 'touch', points: points([12, 0], [15, 0]) },
+  ] };
+  const metrics = layoutMetrics({ model: { elements: [], references: [] } }, drawing);
+  assert.equal(metrics.crossings, 1);
+  assert.equal(metrics.overlappingSegments, 1);
+  assert.equal(metrics.touchingSegments, 2);
+  assert.equal(metrics.routeLength, 27);
+  assert.equal(metrics.bends, 1);
+  assert.equal(metrics.area, 75);
+});
+
+
+test('decimal DI uses roundoff-sized orientation without hiding real near misses', () => {
+  const doc = { model: { elements: [], references: [] } };
+  const line = [[0.1, 0.1], [0.7, 0.3]];
+  for (const [scale, offset] of [[1e-6, 0], [1, 0], [1e6, 0], [1, 1e6]]) {
+    const geometry = (...paths) => layoutMetrics(doc, { shapes: [], edges: paths.map((path, i) => ({
+      id: 'E' + i,
+      points: path.map(([x, y]) => ({ x: x * scale + offset, y: y * scale + offset })),
+    })) });
+    assert.equal(geometry([[0.1, 0.1], [0.4, 0.2], [0.7, 0.3]]).bends, 0);
+    assert.equal(geometry([[0.1, 0.1], [0.4, 0.2], [0.7, 0.30000008]]).bends, 1);
+    const overlap = geometry(line, [[0.4, 0.2], [1, 0.4]]);
+    assert.deepEqual([overlap.crossings, overlap.touchingSegments, overlap.overlappingSegments], [0, 0, 1]);
+    const touch = geometry(line, [[0.4, 0.2], [0.4, 0.5]]);
+    assert.deepEqual([touch.crossings, touch.touchingSegments, touch.overlappingSegments], [0, 1, 0]);
+    const miss = geometry(line, [[0.4, 0.20000008], [0.4, 0.5]]);
+    assert.deepEqual([miss.crossings, miss.touchingSegments, miss.overlappingSegments], [0, 0, 0]);
+    assert.equal(geometry(line, [[0.4, 0], [0.4, 0.4]]).crossings, 1);
+  }
 });

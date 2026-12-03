@@ -354,10 +354,12 @@ test('line diff preserves whitespace, insertions and the final newline', () => {
 test('layout quality on the branching intake process', async () => {
   const {layoutMetrics} = await import('./layout-metrics.mjs');
   const source = fixture('intake.bpmn');
-  for (const doc of [bpmn.layout({xml:source}),bpmn.parse(await layoutProcess(source))]) {
-    const quality = layoutMetrics(doc,bpmn.draw(doc));
-    assert.deepEqual(quality,{shapes:7,edges:6,overlaps:0,outside:0,undocked:0,crossings:0});
-  }
+  const local = bpmn.layout({ xml: source });
+  const upstream = bpmn.parse(await layoutProcess(source));
+  const common = { shapes: 7, edges: 6, overlaps: 0, outside: 0, undocked: 0, crossings: 0,
+    overlappingSegments: 0, touchingSegments: 0 };
+  assert.deepEqual(layoutMetrics(local, bpmn.draw(local)), { ...common, routeLength: 742, bends: 5, area: 174340 });
+  assert.deepEqual(layoutMetrics(upstream, bpmn.draw(upstream)), { ...common, routeLength: 611, bends: 1, area: 139920 });
 });
 
 test('reconnect updates local inverse and DI references and preserves rebinding', () => {
@@ -424,11 +426,15 @@ test('DI glyph variants remain distinguishable for instantiation, bands and coll
 });
 
 test('interoperable export preserves reference targets through pinned bpmn-moddle', async () => {
-  const input = fixture('qnames.bpmn');
+  const input = fixture('qnames.bpmn')
+    .replace('sourceRef="tns:A"', 'sourceRef="&#9;tns:A  "')
+    .replace('targetRef="tns:B"', 'targetRef=" B&#10;"')
+    .replace('<incoming>tns:F</incoming>', '<incoming> \nF\t </incoming>')
+    .replace('<outgoing>tns:F</outgoing>', '<outgoing> \ntns:F\t </outgoing>');
   const original = bpmn.parse(input);
   const output = bpmn.stringifyInteroperable(original);
   assert.equal(bpmn.stringify(original), original.xml);
-  assert.match(original.xml, /sourceRef="tns:A"/);
+  assert.match(original.xml, /sourceRef="[^"]*tns:A  "/);
   assert.deepEqual(localProjection(bpmn.parse(output)), localProjection(original));
   for (const api of [bpmn, wasm]) {
     assert.equal(api.stringifyInteroperable(original), output);
@@ -448,10 +454,10 @@ test('interoperable export preserves reference targets through pinned bpmn-moddl
   }
   const result = invokeCLI('normalize', '--interoperable', fixturePath('qnames.bpmn'));
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, output + '\n');
+  assert.equal(result.stdout, bpmn.stringifyInteroperable({ xml: fixture('qnames.bpmn') }) + '\n');
 });
 
-test('interoperable export retains scopes, ambiguity, whitespace and XML fragments', () => {
+test('interoperable export preserves unresolved spelling, scopes and XML fragments', () => {
   const input = fixture('qnames.bpmn')
     .replace('<process id="P">', '<process id="P" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:custom="urn:fixture:custom">')
     .replace('<task id="A"><outgoing>tns:F</outgoing></task>', '<task id="A"><extensionElements><custom:tracking target="tns:A"/></extensionElements><outgoing> \n<![CDATA[tn]]><!--keep--><?hint keep?>s:F\t </outgoing></task>')
@@ -460,10 +466,9 @@ test('interoperable export retains scopes, ambiguity, whitespace and XML fragmen
   for (const api of [bpmn, wasm]) {
     const doc = api.parse(input, [registered]);
     const expected = doc.xml
-      .replace('sourceRef="&#x9;tns:A  "', 'sourceRef="&#x9;A  "')
-      .replace(/sourceRef="(&#9;)tns:A  "/, 'sourceRef="$1A  "')
+      .replace(/sourceRef="(?:&#x9;|&#9;)tns:A  "/, 'sourceRef="A"')
       .replace('<flowNodeRef>tns:A</flowNodeRef>', '<flowNodeRef>A</flowNodeRef>')
-      .replace('<![CDATA[tn]]><!--keep--><?hint keep?>s:F', '<![CDATA[]]><!--keep--><?hint keep?>F')
+      .replace(/<outgoing>\s*<!\[CDATA\[tn\]\]><!--keep--><\?hint keep\?>s:F\s*<\/outgoing>/, '<outgoing><![CDATA[]]><!--keep--><?hint keep?>F</outgoing>')
       .replace('bpmnElement="tns:P"', 'bpmnElement="P"')
       .replace('bpmnElement="tns:A"', 'bpmnElement="A"');
     assert.notEqual(expected, doc.xml);

@@ -67,7 +67,7 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     }
   });
 
-  test(`reconnects both sides, changes only addressed references, and preserves subtree scope · ${backend}`, () => {
+  test(`legacy reconnect edits input occurrence zero and preserves the remaining sources and subtree scope · ${backend}`, () => {
     const editor = api.createEditor({ xml: qnames });
     try {
       const original = editor.state();

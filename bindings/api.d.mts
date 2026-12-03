@@ -81,6 +81,7 @@ export type Command =
   | ({ type: 'moveDi'; x: number; y: number } & DiAddress)
   | ({ type: 'resizeDi'; width: number; height: number } & DiAddress)
   | { type: 'connect'; id: string; source: string; target: string; elementType?: 'SequenceFlow' | 'MessageFlow' | 'Association' }
+  /** Input associations reconnect sourceRef occurrence 0. Use reconnectDataSource to select an occurrence. */
   | { type: 'reconnect'; id: string; source: string; target: string }
   | { type: 'setDataSource'; id: string; occurrence: number; source: string }
   | { type: 'reconnectDataSource'; id: string; occurrence: number; source: string; target: string }

@@ -35,3 +35,8 @@ The [generator](../scripts/unicode-layout-data.mjs) embeds the SHA-256 of each i
 Place `EastAsianWidth.txt`, `auxiliary/GraphemeBreakProperty.txt`, `emoji/emoji-data.txt`, and `DerivedCoreProperties.txt` in a temporary directory using their base filenames.
 Run `node scripts/unicode-layout-data.mjs DIRECTORY` to regenerate the MoonBit tables.
 The grapheme rules follow [UAX #29, revision 47](https://www.unicode.org/reports/tr29/tr29-47.html).
+
+The regular MoonBit tests run all 766 cases from [Unicode 17.0.0 GraphemeBreakTest.txt](https://www.unicode.org/Public/17.0.0/ucd/auxiliary/GraphemeBreakTest.txt) on Native, JS, and Wasm GC.
+To regenerate the test vectors, download that file and run
+`node scripts/unicode-grapheme-conformance.mjs GraphemeBreakTest.txt > internal/render/unicode_grapheme_cases_wbtest.mbt`, then run `moon fmt`.
+The generator verifies the source SHA-256 before emitting any cases.
