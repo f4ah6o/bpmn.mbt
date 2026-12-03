@@ -258,6 +258,25 @@ test('appends, replaces, and edits an expression and waypoints in the workbench'
   await expect(svg(page).locator('[data-element="ToReview"] polyline')).not.toHaveAttribute('points', /200,180/);
 });
 
+test('auto-places a task in the workbench without manual coordinates and undoes the complete edit', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'auto-placement.bpmn');
+  const select = page.getByRole('complementary', { name: 'Diagram elements' });
+  await select.getByRole('button', { name: /^Source task\b/ }).click();
+  await page.getByText('Append connected task', { exact: true }).click();
+  await page.getByLabel('New task name').fill('Automatically placed');
+  await page.getByLabel('Append X').fill('');
+  await page.getByLabel('Append Y').fill('');
+  await page.getByRole('button', { name: 'Auto-place task', exact: true }).press('Enter');
+  const task = item(page, 'Task_1');
+  await expect(select.getByRole('button', { name: /^Automatically placed\b/ })).toBeVisible();
+  await expect(task.locator('rect')).toHaveAttribute('y', '216');
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(task).toHaveCount(0);
+  await expect(item(page, 'SequenceFlow_1')).toHaveCount(0);
+});
+
 test('loads an exact session template catalog and resolves a reopened version', async ({ page }) => {
   await page.goto('/');
   await open(page, 'extensions.bpmn');
@@ -328,4 +347,214 @@ test('selects several outgoing flows at an inclusive gateway', async ({ page }) 
   const tokens = page.getByRole('combobox', { name: 'Token', exact: true });
   await expect(tokens).toContainText('Record approval');
   await expect(tokens).toContainText('Request changes');
+});
+
+test('adds to the selection, moves it as one edit, and deletes a lasso selection', async ({ page }) => {
+  await page.goto('/');
+  const stage = page.getByTestId('diagram');
+  const review = item(page, 'Review');
+  const decision = item(page, 'Decision');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await elements.getByRole('button', { name: /^Accept request/ }).click({ modifiers: ['Shift'] });
+  await expect(review).toHaveClass(/selected/);
+  await expect(decision).toHaveClass(/selected/);
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+  const original = await review.locator('rect').first().getAttribute('x');
+  const polygon = await decision.locator('polygon').getAttribute('points');
+  await stage.press('ArrowRight');
+  await expect(review.locator('rect').first()).toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).not.toHaveAttribute('points', polygon);
+  const movedPolygon = await decision.locator('polygon').getAttribute('points');
+  const drag = await review.locator('rect').first().boundingBox();
+  await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(drag.x + drag.width / 2 + 27, drag.y + drag.height / 2 + 12, { steps: 6 });
+  await page.mouse.up();
+  await expect(review.locator('rect').first()).not.toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).not.toHaveAttribute('points', movedPolygon);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(review.locator('rect').first()).toHaveAttribute('x', String(Number(original) + 4));
+  await expect(decision.locator('polygon')).toHaveAttribute('points', movedPolygon);
+  await undo.click();
+  await expect(review.locator('rect').first()).toHaveAttribute('x', original);
+  await expect(decision.locator('polygon')).toHaveAttribute('points', polygon);
+
+  await page.getByRole('button', { name: 'Select area', exact: true }).click();
+  const a = await review.locator('rect').first().boundingBox();
+  const b = await decision.locator('polygon').boundingBox();
+  await page.mouse.move(Math.min(a.x, b.x) - 4, Math.min(a.y, b.y) - 4);
+  await page.mouse.down();
+  await page.mouse.move(Math.max(a.x + a.width, b.x + b.width) + 4,
+    Math.max(a.y + a.height, b.y + b.height) + 4, { steps: 5 });
+  await page.mouse.up();
+  await expect(review).toHaveClass(/selected/);
+  await expect(decision).toHaveClass(/selected/);
+  await page.getByRole('button', { name: 'Delete selected elements' }).click();
+  await expect(review).toHaveCount(0);
+  await expect(decision).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(review).toBeVisible();
+  await expect(decision).toBeVisible();
+});
+
+test('cuts a selection into the session clipboard and pastes it as one edit', async ({ page }) => {
+  await page.goto('/');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await page.getByRole('button', { name: 'Copy selection', exact: true }).click();
+  await page.getByRole('button', { name: 'Paste selection', exact: true }).click();
+  await expect(item(page, 'Review_copy')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'Review_copy')).toHaveCount(0);
+  await elements.getByRole('button', { name: /^Review request/ }).click();
+  await page.getByRole('button', { name: 'Cut selection', exact: true }).click();
+  await expect(item(page, 'Review')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(item(page, 'Review')).toBeVisible();
+  await expect(item(page, 'ToReview')).toHaveCount(1);
+});
+
+test('a refused cut preserves the source and the previous session clipboard', async ({ page }) => {
+  await page.goto('/');
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    targetNamespace="urn:clipboard-regression">
+    <process id="P"><task id="Safe" name="Safe task"/><task id="Bad" name="Malformed label"/></process>
+    <d:BPMNDiagram id="D"><d:BPMNPlane id="Plane" bpmnElement="P">
+      <d:BPMNShape id="SafeShape" bpmnElement="Safe"><dc:Bounds x="20" y="20" width="120" height="76"/></d:BPMNShape>
+      <d:BPMNShape id="BadShape" bpmnElement="Bad"><dc:Bounds x="240" y="20" width="120" height="76"/>
+        <d:BPMNLabel><dc:Bounds x="250" y="NaN" width="14" height="12"/></d:BPMNLabel>
+      </d:BPMNShape>
+    </d:BPMNPlane></d:BPMNDiagram>
+  </definitions>`;
+  await page.getByLabel('Open BPMN').setInputFiles({ name: 'cut-check.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Safe task/ }).click();
+  await page.getByRole('button', { name: 'Copy selection', exact: true }).click();
+  await elements.getByRole('button', { name: /^Malformed label/ }).click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Cut selection', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Clipboard bounds require finite');
+  await expect(item(page, 'Bad')).toBeVisible();
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Paste selection', exact: true }).click();
+  await expect(item(page, 'Safe_copy')).toBeVisible();
+  await expect(item(page, 'Bad_copy')).toHaveCount(0);
+});
+
+test('moves a task and selected boundary timer once in either selection order', async ({ page }) => {
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:b="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    targetNamespace="urn:boundary-selection">
+    <process id="P">
+      <task id="Host" name="Host task"/>
+      <boundaryEvent id="Boundary" name="Boundary timer" attachedToRef="Host">
+        <timerEventDefinition><timeDuration>PT5M</timeDuration></timerEventDefinition>
+      </boundaryEvent>
+    </process>
+    <b:BPMNDiagram id="D"><b:BPMNPlane id="DP" bpmnElement="P">
+      <b:BPMNShape id="HostDi" bpmnElement="Host"><dc:Bounds x="100" y="100" width="120" height="76"/></b:BPMNShape>
+      <b:BPMNShape id="BoundaryDi" bpmnElement="Boundary"><dc:Bounds x="202" y="120" width="36" height="36"/></b:BPMNShape>
+    </b:BPMNPlane></b:BPMNDiagram>
+  </definitions>`;
+  for (const order of [['Boundary timer', 'Host task'], ['Host task', 'Boundary timer']]) {
+    await page.goto('/');
+    await page.getByLabel('Open BPMN').setInputFiles({
+      name: 'boundary-selection.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
+    });
+    const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+    await elements.getByRole('button', { name: new RegExp('^' + order[0]) }).click();
+    await elements.getByRole('button', { name: new RegExp('^' + order[1]) }).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+    const stage = page.getByTestId('diagram');
+    const host = item(page, 'Host').locator('rect').first();
+    const boundary = item(page, 'Boundary').locator('ellipse').first();
+    const y = Number(await host.getAttribute('y'));
+    const cy = Number(await boundary.getAttribute('cy'));
+    await stage.press('ArrowDown');
+    await expect(host).toHaveAttribute('y', String(y + 4));
+    await expect(boundary).toHaveAttribute('cy', String(cy + 4));
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await undo.click();
+    await expect(host).toHaveAttribute('y', String(y));
+    await expect(boundary).toHaveAttribute('cy', String(cy));
+    await expect(undo).toBeDisabled();
+  }
+});
+
+test('arranges a multi-selection with the keyboard and one undo per operation', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'arrange.bpmn');
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  const select = async () => {
+    await elements.getByRole('button', { name: /^Last task/ }).click();
+    await elements.getByRole('button', { name: /^First task/ }).click({ modifiers: ['Shift'] });
+    await elements.getByRole('button', { name: /^Middle task/ }).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('3 selected', { exact: true })).toBeVisible();
+    await page.getByText('Arrange selection', { exact: true }).press('Enter');
+  };
+  const shape = (id) => item(page, id).locator('rect').first();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await select();
+  await page.getByRole('button', { name: 'Align left', exact: true }).press('Enter');
+  for (const id of ['A', 'B', 'C']) await expect(shape(id)).toHaveAttribute('x', '80');
+  await expect(shape('D')).toHaveAttribute('x', '195');
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(shape('C')).toHaveAttribute('x', '380');
+  await expect(undo).toBeDisabled();
+
+  await select();
+  await page.getByRole('button', { name: 'Distribute horizontally', exact: true }).press('Enter');
+  await expect(shape('A')).toHaveAttribute('x', '80');
+  await expect(shape('B')).toHaveAttribute('x', '210');
+  await expect(shape('C')).toHaveAttribute('x', '380');
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(undo).toBeDisabled();
+});
+
+test('arranges lassoed tasks even when their sequence flow is also selected', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'arrange.bpmn');
+  const shape = (id) => item(page, id).locator('rect').first();
+  const lasso = async (ids, expected) => {
+    const area = page.getByRole('button', { name: 'Select area', exact: true });
+    await area.click();
+    await expect(area).toHaveAttribute('aria-pressed', 'true');
+    const bounds = await Promise.all(ids.map(id => shape(id).boundingBox()));
+    await page.mouse.move(Math.min(...bounds.map(b => b.x)) - 4, Math.min(...bounds.map(b => b.y)) - 4);
+    await page.mouse.down();
+    await page.mouse.move(
+      Math.max(...bounds.map(b => b.x + b.width)) + 4,
+      Math.max(...bounds.map(b => b.y + b.height)) + 4,
+      { steps: 5 },
+    );
+    await page.mouse.up();
+    await expect(page.getByText(expected + ' selected', { exact: true })).toBeVisible();
+    await expect(item(page, 'AB')).toHaveClass(/\bselected\b/);
+    await page.getByText('Arrange selection', { exact: true }).click();
+  };
+  const distribute = page.getByRole('button', { name: 'Distribute horizontally', exact: true });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await lasso(['A', 'B'], 3);
+  await expect(distribute).toBeDisabled();
+  await page.getByRole('button', { name: 'Align left', exact: true }).click();
+  await expect(shape('B')).toHaveAttribute('x', '80');
+  await expect(shape('C')).toHaveAttribute('x', '380');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(undo).toBeDisabled();
+
+  await lasso(['A', 'B', 'C'], 4);
+  await expect(distribute).toBeEnabled();
+  await distribute.click();
+  await expect(shape('B')).toHaveAttribute('x', '210');
+  await undo.click();
+  await expect(shape('B')).toHaveAttribute('x', '195');
+  await expect(undo).toBeDisabled();
 });

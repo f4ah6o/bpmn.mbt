@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:bpmn-mbt:arrange">
+  <bpmn:process id="Process">
+    <bpmn:laneSet id="Lanes">
+      <bpmn:lane id="LaneA" name="Primary lane">
+        <bpmn:flowNodeRef>A</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>B</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>C</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="LaneB" name="Other lane"><bpmn:flowNodeRef>D</bpmn:flowNodeRef></bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:task id="A" name="First task"/>
+    <bpmn:task id="B" name="Middle task"/>
+    <bpmn:task id="C" name="Last task"/>
+    <bpmn:task id="D" name="Other task"/>
+    <bpmn:sequenceFlow id="AB" sourceRef="A" targetRef="B"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Arrangement">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Process">
+      <bpmndi:BPMNShape id="LaneA_di" bpmnElement="LaneA" isHorizontal="true">
+        <dc:Bounds x="0" y="0" width="520" height="450"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LaneB_di" bpmnElement="LaneB" isHorizontal="true">
+        <dc:Bounds x="0" y="450" width="520" height="160"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="80" y="60" width="80" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="195" y="120" width="120" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="C_di" bpmnElement="C"><dc:Bounds x="380" y="330" width="90" height="60"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="D_di" bpmnElement="D"><dc:Bounds x="195" y="490" width="120" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="AB_di" bpmnElement="AB">
+        <di:waypoint x="160" y="85"/><di:waypoint x="195" y="160"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="Alternate">
+    <bpmndi:BPMNPlane id="Other" bpmnElement="Process">
+      <bpmndi:BPMNShape id="Other_B" bpmnElement="B"><dc:Bounds x="610" y="108" width="118" height="78"/></bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

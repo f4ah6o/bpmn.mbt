@@ -7,7 +7,11 @@ import {
 }
 
 // Values
-pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+pub fn append_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, String, String, String, String, @di.Point?) -> Unit raise @bpmn_moddle.Failure
+
+pub fn arrangement_positions(@bpmn_moddle.Document, String, Array[String], distribute~ : Bool, horizontal~ : Bool) -> Array[(String, @di.Point)] raise @bpmn_moddle.Failure
+
+pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bool) -> String raise @bpmn_moddle.Failure
 
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure
 
@@ -17,9 +21,13 @@ pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
 
+pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+
 pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
+
+pub fn move_task_growing_subprocess(@bpmn_moddle.Document, @di.DiAddress, Double, Double) -> Bool raise @bpmn_moddle.Failure
 
 pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, source_occurrence? : Int32) -> Unit raise @bpmn_moddle.Failure
 
