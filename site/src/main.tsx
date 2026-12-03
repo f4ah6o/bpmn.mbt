@@ -69,6 +69,7 @@ type DiagramPointer = {
 };
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
+const xorFlowOrderRule = 'xor-unconditional-flow-order';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
 type TaskType = typeof taskTypes[number][0];
 type CanvasAppend = {
@@ -703,6 +704,7 @@ function App() {
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   const nameInput = useRef<HTMLInputElement>(null);
   const selectionTitle = useRef<HTMLHeadingElement>(null);
+  const findingFocus = useRef('');
   const importRequest = useRef(0);
   const [simulationProcess, setSimulationProcess] = useState('');
   const [simulationStart, setSimulationStart] = useState('');
@@ -716,7 +718,7 @@ function App() {
     return index >= 0 ? [details.shape_keys[index]] : [];
   }))], [details, selection]);
   const svg = useMemo(() => editor.renderSvgDetailed(diagramKey || undefined), [editor, state, diagramKey]);
-  const lint = useMemo(() => editor.lint(), [editor, state]);
+  const lint = useMemo(() => editor.lint({ rules: { [xorFlowOrderRule]: 'warning' } }), [editor, state]);
   const issues = [...state.diagnostics, ...drawing.diagnostics, ...lint];
   const lintIds = new Set(showLint ? issues.flatMap((issue) => issue.element_id ? [issue.element_id] : []) : []);
   const tokenIds = new Set(simulation?.tokens.map((token) => token.at));
@@ -839,6 +841,12 @@ function App() {
   const boundaryTargets = simulation ? simulator.current?.boundaryTargets() ?? [] : [];
 
   useLayoutEffect(() => { if (editLabel) nameInput.current?.focus(); }, [editLabel]);
+  useLayoutEffect(() => {
+    if (tab === 'properties' && selected && findingFocus.current === selected) {
+      findingFocus.current = '';
+      selectionTitle.current?.focus();
+    }
+  }, [selected, tab]);
 
   function stopSimulation() {
     simulator.current?.dispose();
@@ -1202,7 +1210,13 @@ function App() {
 
   function diagnosticList(items: Diagnostic[]) {
     return <ul class="diagnostics">{items.map((issue, index) => <li key={index}>
-      <button class={issue.severity} disabled={!issue.element_id} onClick={() => select(issue.element_id ?? '')}>
+      <button class={issue.severity} disabled={!issue.element_id} onClick={() => {
+        select(issue.element_id ?? '');
+        if (issue.code === xorFlowOrderRule && issue.element_id) {
+          findingFocus.current = issue.element_id;
+          setTab('properties');
+        }
+      }}>
         <span>{issue.message}</span><small>{issue.element_id || issue.code}</small>
       </button>
     </li>)}</ul>;

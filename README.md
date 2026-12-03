@@ -59,6 +59,10 @@ For an Exclusive Gateway, open **Default sequence flow** in the Modeler inspecto
 
 Change or clear an Exclusive Gateway’s default flow before adding or editing a condition on that flow. Imported expressions remain visible; plain conditions can be cleared without removing decorated expression content.
 
+In executable processes, Workbench **Lint** warns when an Exclusive Gateway’s earlier unconditional flow can take precedence over a later conditional flow. Activate the finding to select the flow and focus its properties. Add a condition or set that flow as the default to resolve the warning. You can still export the diagram with the warning present.
+
+The check follows the order of sequence flow elements in the XML and skips gateways with conflicting explicit outgoing order or uncertain references or conditions. It does not evaluate expressions. Enable `xor-unconditional-flow-order` with `rules` in the MoonBit, JS, or Wasm GC lint API to run the same check outside the Workbench.
+
 Use `validate_simulation(doc, process_id, start_id?)` or `validateSimulation(doc, processId, startId?)` to get all preflight diagnostics for a process. The start API applies the same checks before creating the first token. The browser lists the affected elements and disables Start while diagnostics are present.
 
 The Compare view accepts two source files and offers semantic, geometry, and XML views. Geometry includes DI bounds, waypoints and style properties. For a lexical comparison, pass the original strings to `diff_xml(before, after)` or `diffXml(before, after)`. Each returned line starts with a space for context, a minus for removal, or a plus for insertion.

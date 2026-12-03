@@ -4,6 +4,8 @@
 
 ### Added
 
+- Workbench Lint warns when an earlier unconditional flow can take precedence over a later conditional flow at an Exclusive Gateway. Activate the warning to select the affected flow and focus its properties. Exports remain available.
+
 - Set, change, or clear an exclusive gateway’s default outgoing sequence flow in the Modeler Inspector and the MoonBit, JS, and Wasm GC editor APIs. Assignments require an outgoing flow without a condition expression and preserve the diagram layout.
 
 - Change a selected task’s type directly on the Modeler canvas. Compatible changes keep connections and layout and undo in one step.
