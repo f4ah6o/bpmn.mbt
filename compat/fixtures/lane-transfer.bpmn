@@ -6,9 +6,9 @@
   targetNamespace="urn:lane-transfer">
   <bpmn:process id="Process">
     <bpmn:laneSet id="Lanes">
-      <bpmn:lane id="Lane_A" name="Intake" xmlns:local="urn:lane-transfer">
+      <bpmn:lane id="Lane_A" name="Intake">
         <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>local:Task</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_B" name="Review">
         <bpmn:flowNodeRef>End</bpmn:flowNodeRef>
