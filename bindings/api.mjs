@@ -52,6 +52,7 @@ export function createApi(invoke) {
       const state = (name, args) => ({ ...op(name, args), extensions: doc.extensions ?? [] });
       return {
         state: () => state('editorState'),
+        messageBindingOptions: (id) => op('messageBindingOptions', { id }),
         apply: (command, diagramId) => state('apply', { command: withGeneratedValues(command), diagramId }),
         applyOnDiagram: (command, diagramKey) => state('apply', { command: withGeneratedValues(command), diagramKey }),
         applyBatch: (commands, diagramId) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramId }),

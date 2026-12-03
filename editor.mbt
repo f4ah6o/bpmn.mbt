@@ -11,6 +11,9 @@ using @modeling {create, diagram_plane, move_shapes, connect, delete, set_name}
 using @extensions {apply_template, set_property}
 
 ///|
+pub using @modeling {type MessageBinding, type MessageChoice}
+
+///|
 pub(all) enum Command {
   Create(
     parent~ : String,
@@ -38,6 +41,7 @@ pub(all) enum Command {
     name~ : String,
   )
   ReplaceTask(id~ : String, type_name~ : String)
+  BindMessage(id~ : String, binding~ : MessageBinding)
   UpdateWaypoints(address~ : DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
@@ -98,6 +102,16 @@ pub fn Editor::new(
 ///|
 pub fn Editor::document(self : Editor) -> Document raise Failure {
   self.current.copy()
+}
+
+///|
+/// Return named local messages for a blank Intermediate Catch event.
+/// An absent result means message binding is unavailable for the element.
+pub fn Editor::message_binding_options(
+  self : Editor,
+  id : String,
+) -> Array[MessageChoice]? {
+  @modeling.message_binding_options(self.current, id)
 }
 
 ///|
@@ -401,6 +415,8 @@ fn edit_candidate(
       )
     ReplaceTask(id~, type_name~) =>
       @extensions.replace_task(candidate, required(candidate, id), type_name)
+    BindMessage(id~, binding~) =>
+      @modeling.bind_message(candidate, required(candidate, id), binding)
     UpdateWaypoints(address~, points~) =>
       @modeling.update_waypoints(
         candidate,

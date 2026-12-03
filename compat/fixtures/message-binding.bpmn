@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:local="urn:bpmn-mbt:interchange:message" xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  id="MessageInterchange" targetNamespace="urn:bpmn-mbt:interchange:message">
+  <bpmn:message id="Notification" name="Existing notification"/>
+  <bpmn:process id="NotificationProcess" isExecutable="true" camunda:historyTimeToLive="1">
+    <bpmn:startEvent id="Received"/>
+    <bpmn:intermediateCatchEvent id="WaitForNotification" name="Wait for notification"/>
+    <bpmn:userTask id="ReviewNotification" name="Review notification"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="ToWait" sourceRef="local:Received" targetRef="local:WaitForNotification"/>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="local:WaitForNotification" targetRef="local:ReviewNotification"/>
+    <bpmn:sequenceFlow id="ToDone" sourceRef="local:ReviewNotification" targetRef="local:Done"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="NotificationDiagram">
+    <bpmndi:BPMNPlane id="NotificationPlane" bpmnElement="NotificationProcess">
+      <bpmndi:BPMNShape id="Received_DI" bpmnElement="Received"><dc:Bounds x="40" y="72" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Wait_DI" bpmnElement="WaitForNotification"><dc:Bounds x="130" y="72" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Review_DI" bpmnElement="ReviewNotification"><dc:Bounds x="230" y="50" width="120" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Done_DI" bpmnElement="Done"><dc:Bounds x="410" y="72" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ToWait_DI" bpmnElement="ToWait"><di:waypoint x="76" y="90"/><di:waypoint x="130" y="90"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ToReview_DI" bpmnElement="ToReview"><di:waypoint x="166" y="90"/><di:waypoint x="230" y="90"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ToDone_DI" bpmnElement="ToDone"><di:waypoint x="350" y="90"/><di:waypoint x="410" y="90"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

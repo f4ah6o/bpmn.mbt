@@ -407,6 +407,7 @@ function App() {
   const simulator = useRef<Simulator | null>(null);
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   const nameInput = useRef<HTMLInputElement>(null);
+  const selectionTitle = useRef<HTMLHeadingElement>(null);
   const importRequest = useRef(0);
   const [simulationProcess, setSimulationProcess] = useState('');
   const [simulationStart, setSimulationStart] = useState('');
@@ -438,6 +439,10 @@ function App() {
   const representationCounts = new Map<string, number>();
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
+  const messageOptions = useMemo(() =>
+    editable && tab === 'properties' && entry?.type_name === 'bpmn:IntermediateCatchEvent'
+      ? editor.messageBindingOptions(selected) : null,
+    [editor, state, editable, tab, selected, entry?.type_name]);
   const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
   const semanticParent = entry?.parent === undefined ? undefined : elements[entry.parent];
   const canGrowSubprocess = Boolean(selectedDi && selectionShape && semanticParent?.id &&
@@ -995,7 +1000,7 @@ function App() {
               </div>
             </details>}
             {entry ? <>
-              <div class="selection-title"><h2>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
+              <div class="selection-title"><h2 ref={selectionTitle} tabIndex={-1}>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
               {editable && <>
                 <form class="stack" key={'name-' + selected + state.xml} onSubmit={(event) => {
                   event.preventDefault();
@@ -1083,6 +1088,33 @@ function App() {
                         <button type="submit">Append task</button>
                         <button type="submit" value="auto" formNoValidate>Auto-place task</button>
                       </div>
+                    </form>
+                  </details>}
+                {messageOptions !== null &&
+                  <details key={selected + '-message'}>
+                    <summary>Bind message</summary>
+                    {messageOptions.length > 0 && <form class="stack" onSubmit={(event) => {
+                      event.preventDefault();
+                      const id = String(new FormData(event.currentTarget).get('messageId'));
+                      if (apply({ type: 'bindMessage', id: selected, binding: { kind: 'existing', id } }, 'Message bound')) {
+                        selectionTitle.current?.focus();
+                      }
+                    }}>
+                      <label>Existing message<select name="messageId" required defaultValue="">
+                        <option value="">Choose a message</option>
+                        {messageOptions.map(({ id, name }) => <option key={id} value={id}>{name} ({id})</option>)}
+                      </select></label>
+                      <button type="submit">Use existing message</button>
+                    </form>}
+                    <form class="stack" onSubmit={(event) => {
+                      event.preventDefault();
+                      const name = String(new FormData(event.currentTarget).get('messageName'));
+                      if (apply({ type: 'bindMessage', id: selected, binding: { kind: 'create', name } }, 'Message created and bound')) {
+                        selectionTitle.current?.focus();
+                      }
+                    }}>
+                      <label>New message name<input name="messageName" required /></label>
+                      <button type="submit">Create and bind message</button>
                     </form>
                   </details>}
                 {taskTypes.some(([type]) => 'bpmn:' + type === entry.type_name) &&
