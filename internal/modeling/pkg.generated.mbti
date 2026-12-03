@@ -28,6 +28,8 @@ pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -
 
 pub fn message_binding_options(@bpmn_moddle.Document, String) -> Array[MessageChoice]?
 
+pub fn message_rebinding_options(@bpmn_moddle.Document, String) -> MessageRebindingOptions?
+
 pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
@@ -35,6 +37,8 @@ pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, D
 pub fn move_task_growing_subprocess(@bpmn_moddle.Document, @di.DiAddress, Double, Double) -> Bool raise @bpmn_moddle.Failure
 
 pub fn move_task_to_lane(@bpmn_moddle.Document, @di.DiAddress, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+
+pub fn rebind_message(@bpmn_moddle.Document, @bpmn_moddle.Entry, MessageBinding) -> Unit raise @bpmn_moddle.Failure
 
 pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, source_occurrence? : Int32) -> Unit raise @bpmn_moddle.Failure
 
@@ -56,6 +60,12 @@ pub(all) enum MessageBinding {
 pub struct MessageChoice {
   id : String
   name : String
+}
+
+#derive(@json.ToJson)
+pub struct MessageRebindingOptions {
+  current : MessageChoice
+  alternatives : Array[MessageChoice]
 }
 
 // Type aliases

@@ -439,10 +439,16 @@ function App() {
   const representationCounts = new Map<string, number>();
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
-  const messageOptions = useMemo(() =>
-    editable && tab === 'properties' && entry?.type_name === 'bpmn:IntermediateCatchEvent'
-      ? editor.messageBindingOptions(selected) : null,
-    [editor, state, editable, tab, selected, entry?.type_name]);
+  const { currentMessage, messageOptions } = useMemo(() => {
+    if (!editable || tab !== 'properties' || entry?.type_name !== 'bpmn:IntermediateCatchEvent') {
+      return { currentMessage: null, messageOptions: null };
+    }
+    const rebinding = editor.messageRebindingOptions(selected);
+    return {
+      currentMessage: rebinding?.current ?? null,
+      messageOptions: rebinding?.alternatives ?? editor.messageBindingOptions(selected),
+    };
+  }, [editor, state, editable, tab, selected, entry?.type_name]);
   const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
   const semanticParent = entry?.parent === undefined ? undefined : elements[entry.parent];
   const canGrowSubprocess = Boolean(selectedDi && selectionShape && semanticParent?.id &&
@@ -1001,6 +1007,9 @@ function App() {
             </details>}
             {entry ? <>
               <div class="selection-title"><h2 ref={selectionTitle} tabIndex={-1}>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
+              {currentMessage && <p class="current-message">
+                Current message <strong>{currentMessage.name}</strong> ({currentMessage.id})
+              </p>}
               {editable && <>
                 <form class="stack" key={'name-' + selected + state.xml} onSubmit={(event) => {
                   event.preventDefault();
@@ -1092,11 +1101,12 @@ function App() {
                   </details>}
                 {messageOptions !== null &&
                   <details key={selected + '-message'}>
-                    <summary>Bind message</summary>
-                    {messageOptions.length > 0 && <form class="stack" onSubmit={(event) => {
+                    <summary>{currentMessage ? 'Rebind message' : 'Bind message'}</summary>
+                    {messageOptions.length > 0 && <form class="stack" key={'existing-' + (currentMessage?.id ?? '')} onSubmit={(event) => {
                       event.preventDefault();
                       const id = String(new FormData(event.currentTarget).get('messageId'));
-                      if (apply({ type: 'bindMessage', id: selected, binding: { kind: 'existing', id } }, 'Message bound')) {
+                      if (apply({ type: currentMessage ? 'rebindMessage' : 'bindMessage', id: selected, binding: { kind: 'existing', id } },
+                        currentMessage ? 'Message rebound' : 'Message bound')) {
                         selectionTitle.current?.focus();
                       }
                     }}>
@@ -1104,17 +1114,18 @@ function App() {
                         <option value="">Choose a message</option>
                         {messageOptions.map(({ id, name }) => <option key={id} value={id}>{name} ({id})</option>)}
                       </select></label>
-                      <button type="submit">Use existing message</button>
+                      <button type="submit">{currentMessage ? 'Rebind to existing message' : 'Use existing message'}</button>
                     </form>}
-                    <form class="stack" onSubmit={(event) => {
+                    <form class="stack" key={'new-' + (currentMessage?.id ?? '')} onSubmit={(event) => {
                       event.preventDefault();
                       const name = String(new FormData(event.currentTarget).get('messageName'));
-                      if (apply({ type: 'bindMessage', id: selected, binding: { kind: 'create', name } }, 'Message created and bound')) {
+                      if (apply({ type: currentMessage ? 'rebindMessage' : 'bindMessage', id: selected, binding: { kind: 'create', name } },
+                        currentMessage ? 'Message created and rebound' : 'Message created and bound')) {
                         selectionTitle.current?.focus();
                       }
                     }}>
                       <label>New message name<input name="messageName" required /></label>
-                      <button type="submit">Create and bind message</button>
+                      <button type="submit">{currentMessage ? 'Create and rebind message' : 'Create and bind message'}</button>
                     </form>
                   </details>}
                 {taskTypes.some(([type]) => 'bpmn:' + type === entry.type_name) &&

@@ -89,6 +89,7 @@ small { font-size: .78rem; color: var(--muted); }
 .inspect-content { display: grid; align-content: start; gap: 13px; }
 .selection-title { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .selection-title span { color: var(--muted); font-size: .83rem; }
+.current-message { margin: 0; overflow-wrap: anywhere; }
 .stack, label:not(.file-button, .checkbox) { display: grid; gap: 5px; min-width: 0; }
 .stack { gap: 9px; }
 label:not(.file-button, .checkbox) { font-size: .83rem; color: #405871; font-weight: 650; }

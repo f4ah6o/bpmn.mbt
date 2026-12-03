@@ -11,8 +11,13 @@ const id = 'WaitForNotification';
 const existing = (id) => ({ kind: 'existing', id });
 const create = (name) => ({ kind: 'create', name });
 const bind = (binding, eventId = id) => ({ type: 'bindMessage', id: eventId, binding });
+const rebind = (binding, eventId = id) => ({ type: 'rebindMessage', id: eventId, binding });
 const value = (entry, key) => entry.attributes.find(attr => attr.name === key && attr.uri === '')?.value;
 const di = (xml) => xml.slice(xml.indexOf('<bpmndi:BPMNDiagram'));
+const boundXml = readFileSync(new URL('./fixtures/message-rebinding.bpmn', import.meta.url), 'utf8');
+const originalRef = 'messageRef="local:Notification"';
+const originalMessage = { id: 'Notification', name: 'Existing notification' };
+const approval = { id: 'Approval', name: 'Approval received' };
 
 for (const [backend, bpmn] of [['JS', js], ['Wasm', wasm]]) {
   test(backend + ': create or reuse a named message with one undo and stable graph and DI', () => {
@@ -120,6 +125,120 @@ for (const [backend, bpmn] of [['JS', js], ['Wasm', wasm]]) {
       assert.equal(model.elements[refs[1].target].id, 'Message_2');
     } finally {
       editor.dispose();
+    }
+  });
+
+  test(backend + ': rebind updates only the selected inline reference and optional new declaration', () => {
+    for (const [binding, next] of [
+      [existing(approval.id), approval],
+      [create('  Review & approve  '), { id: 'Message', name: 'Review & approve' }],
+    ]) {
+      const editor = bpmn.createEditor(bpmn.parse(boundXml));
+      try {
+        const before = editor.state();
+        assert.deepEqual(editor.messageRebindingOptions(id), { current: originalMessage, alternatives: [approval] });
+        assert.equal(editor.messageBindingOptions(id), null);
+        const after = editor.applyOnDiagram(rebind(binding), 'NotificationDiagram');
+        const expected = before.xml.replace(originalRef, `messageRef="${next.id}"`);
+        const withoutNewMessage = after.xml.replace(/<bpmn:message xmlns:bpmn="[^"]+" id="Message" name="Review &amp; approve"\/>/, '');
+        assert.equal(binding.kind === 'create' ? withoutNewMessage : after.xml, expected);
+        assert.deepEqual(bpmn.drawDetailed(after), bpmn.drawDetailed(before));
+        assert.deepEqual(editor.messageRebindingOptions('WaitSibling').current, originalMessage);
+        assert.equal(after.canUndo, true);
+        const undone = editor.undo();
+        assert.equal(undone.xml, before.xml);
+        assert.equal(undone.canUndo, false);
+        assert.equal(editor.redo().xml, after.xml);
+        const reloaded = bpmn.createEditor(bpmn.parse(after.xml));
+        try {
+          assert.equal(reloaded.state().xml, after.xml);
+          assert.deepEqual(reloaded.messageRebindingOptions(id).current, next);
+          assert.deepEqual(reloaded.messageRebindingOptions('WaitSibling').current, originalMessage);
+        } finally {
+          reloaded.dispose();
+        }
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
+  test(backend + ': unsupported catch definitions and current references have no rebind action', () => {
+    const invalidSources = [
+      xml,
+      boundXml.replace(originalRef, ''),
+      boundXml.replace(originalRef, 'messageRef=" "'),
+      boundXml.replace(originalRef, 'messageRef="Missing"'),
+      boundXml.replace(originalRef, 'messageRef="ReviewNotification"'),
+      boundXml.replace(originalRef, 'messageRef="external:Notification"').replace('xmlns:local=', 'xmlns:external="urn:test:foreign" xmlns:local='),
+      boundXml.replace(originalRef, 'messageRef="unknown:Notification"'),
+      boundXml.replace(originalRef, 'messageRef=":Notification"'),
+      boundXml.replace(originalRef, 'messageRef="Notification Approval"'),
+      boundXml.replace(originalRef, 'messageRef="Notification" bpmn:messageRef="Approval"'),
+      boundXml.replace('id="WaitDefinition"', 'xmlns:local="urn:test:shadowed" id="WaitDefinition"'),
+      boundXml.replace('name="Existing notification"', 'name="  "'),
+      boundXml.replace('id="Done"', 'id="Notification"'),
+      boundXml.replace('id="Done"', 'id="WaitForNotification"'),
+      boundXml.replace('id="Done"', 'id="WaitDefinition"'),
+      boundXml.replace('<bpmn:messageEventDefinition id="SiblingDefinition" messageRef="Notification"/>',
+        '<bpmn:eventDefinitionRef>local:WaitDefinition</bpmn:eventDefinitionRef>'),
+      boundXml.replace('id="Notification"', 'id="9Notification"').replace(originalRef, 'messageRef="9Notification"'),
+      boundXml.replace('  <bpmn:message id="Notification" name="Existing notification"/>\n', '')
+        .replace('<bpmn:startEvent', '<bpmn:message id="Notification" name="Nested"/><bpmn:startEvent'),
+      boundXml.replace('bpmn:message id="Notification"', 'vendor:message id="Notification"'),
+      boundXml.replaceAll('bpmn:messageEventDefinition', 'vendor:messageEventDefinition'),
+      boundXml.replace('id="WaitDefinition"', 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="vendor:OtherDefinition" id="WaitDefinition"'),
+      boundXml.replace('name="Wait for notification"', 'name="Wait for notification" eventDefinitionRef="WaitDefinition"'),
+      ...[
+        '<bpmn:messageEventDefinition messageRef="Approval"/>',
+        '<bpmn:timerEventDefinition/>',
+        '<bpmn:eventDefinitionRef>WaitDefinition</bpmn:eventDefinitionRef>',
+        '<bpmn:eventDefinitionRef/>',
+        '<vendor:externalEventDefinition/>',
+      ].map(extra => boundXml.replace('</bpmn:messageEventDefinition>', '</bpmn:messageEventDefinition>' + extra)),
+      boundXml.replace('</bpmn:messageEventDefinition>', '<bpmn:messageRef>Approval</bpmn:messageRef></bpmn:messageEventDefinition>'),
+      boundXml.replace('</bpmn:messageEventDefinition>', '<bpmn:messageRef/></bpmn:messageEventDefinition>'),
+    ];
+    for (const [index, source] of invalidSources.entries()) {
+      const editor = bpmn.createEditor(bpmn.parse(source));
+      try {
+        const before = editor.state();
+        assert.equal(editor.messageRebindingOptions(id), null, `source ${index}`);
+        assert.throws(() => editor.apply(rebind(create('New'))), error =>
+          ['unsupported-message-catch', 'duplicate-id'].includes(error.diagnostic?.code), `source ${index}`);
+        assert.deepEqual(editor.state(), before, `source ${index}`);
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
+  test(backend + ': semantic no-op and invalid destinations preserve undo and redo', () => {
+    for (const source of [
+      boundXml,
+      boundXml.replace(originalRef, 'messageRef="Notification"'),
+      boundXml.replace('id="WaitDefinition"', 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tMessageEventDefinition" id="WaitDefinition"'),
+    ]) {
+      const editor = bpmn.createEditor(bpmn.parse(source));
+      try {
+        editor.apply({ type: 'setName', id: 'Received', name: 'First edit' });
+        const redo = editor.apply({ type: 'setName', id: 'Received', name: 'Second edit' });
+        const before = editor.undo();
+        for (const [binding, code] of [
+          [existing('Notification'), 'unchanged-message'],
+          [existing('local:Notification'), 'invalid-message-id'],
+          [existing('ReviewNotification'), 'invalid-message-id'],
+          [existing('Missing'), 'invalid-message-id'],
+          [create('   '), 'invalid-message-name'],
+          [create('bad\u0000name'), 'invalid-xml-output'],
+        ]) {
+          assert.throws(() => editor.apply(rebind(binding)), error => error.diagnostic?.code === code);
+          assert.deepEqual(editor.state(), before);
+        }
+        assert.equal(editor.redo().xml, redo.xml);
+      } finally {
+        editor.dispose();
+      }
     }
   });
 }

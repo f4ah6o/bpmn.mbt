@@ -105,6 +105,20 @@ fn source_occurrence(args : Json) -> Int32 raise @model.Failure {
 }
 
 ///|
+fn message_binding(args : Json) -> @bpmn.MessageBinding raise @model.Failure {
+  if @schema.get(args, "binding") is Object(binding) {
+    match (binding.get("kind"), binding.get("id"), binding.get("name")) {
+      (Some(String("existing")), Some(String(id)), None) =>
+        return ExistingMessage(id)
+      (Some(String("create")), None, Some(String(name))) =>
+        return CreateMessage(name)
+      _ => ()
+    }
+  }
+  raise issue("invalid-message-binding", "Select or create a BPMN Message")
+}
+
+///|
 fn command(args : Json) -> @bpmn.Command raise @model.Failure {
   let id = string(args, "id")
   match string(args, "type") {
@@ -137,18 +151,8 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         name=string(args, "name"),
       )
     "replaceTask" => ReplaceTask(id~, type_name=string(args, "elementType"))
-    "bindMessage" => {
-      if @schema.get(args, "binding") is Object(binding) {
-        match (binding.get("kind"), binding.get("id"), binding.get("name")) {
-          (Some(String("existing")), Some(String(message_id)), None) =>
-            return BindMessage(id~, binding=ExistingMessage(message_id))
-          (Some(String("create")), None, Some(String(name))) =>
-            return BindMessage(id~, binding=CreateMessage(name))
-          _ => ()
-        }
-      }
-      raise issue("invalid-message-binding", "Select or create a BPMN Message")
-    }
+    "bindMessage" => BindMessage(id~, binding=message_binding(args))
+    "rebindMessage" => RebindMessage(id~, binding=message_binding(args))
     "updateWaypoints" =>
       UpdateWaypoints(
         address=di_address(args),
@@ -393,6 +397,11 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
     "editorState" => editor_state(require_editor(args))
     "messageBindingOptions" =>
       match require_editor(args).message_binding_options(string(args, "id")) {
+        Some(options) => json(options)
+        None => Json::null()
+      }
+    "messageRebindingOptions" =>
+      match require_editor(args).message_rebinding_options(string(args, "id")) {
         Some(options) => json(options)
         None => Json::null()
       }

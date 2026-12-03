@@ -96,6 +96,7 @@ pub(all) enum Command {
   AppendAuto(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String)
   ReplaceTask(id~ : String, type_name~ : String)
   BindMessage(id~ : String, binding~ : @modeling.MessageBinding)
+  RebindMessage(id~ : String, binding~ : @modeling.MessageBinding)
   UpdateWaypoints(address~ : @di.DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
@@ -178,6 +179,7 @@ pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn
 pub fn Editor::cut_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
 pub fn Editor::message_binding_options(Self, String) -> Array[@modeling.MessageChoice]?
+pub fn Editor::message_rebinding_options(Self, String) -> @modeling.MessageRebindingOptions?
 pub fn Editor::move_task_growing_subprocess(Self, @di.DiAddress, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::move_task_to_lane(Self, @di.DiAddress, String, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure
@@ -305,6 +307,8 @@ pub using @bpmn_moddle {type Failure}
 pub using @modeling {type MessageBinding}
 
 pub using @modeling {type MessageChoice}
+
+pub using @modeling {type MessageRebindingOptions}
 
 pub using @extensions {type TemplateField}
 
