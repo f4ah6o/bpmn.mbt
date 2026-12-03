@@ -16,7 +16,7 @@ npm run dev
 
 The workbench has a Modeler, a Viewer, and a two-file Compare view. Open a BPMN file or start with the included example. Select elements from the canvas or the element list. In the Modeler, **F2** edits the selected name, **Delete** deletes the selection, arrow keys move a selected shape, and **Ctrl/Cmd+Z** undoes an edit. The inspector exposes connection, position, size, property, and template controls. Use the lint findings to locate elements and the simulation controls to step a token or trigger a waiting catch.
 
-Use **Interoperable BPMN ↓**, CLI `normalize --interoperable`, MoonBit `stringify_interoperable`, or JS and Wasm GC `stringifyInteroperable` to export resolved, unambiguous BPMN and DI references as bare IDs. The regular BPMN download and `stringify` preserve the authored reference spelling.
+Use **Interoperable BPMN ↓**, CLI `normalize --interoperable`, MoonBit `stringify_interoperable`, or JS and Wasm GC `stringifyInteroperable` to export resolved, unambiguous BPMN and DI references as bare IDs, trimming surrounding XML whitespace. The regular BPMN download and `stringify` preserve the authored reference spelling.
 
 ## Native CLI
 
