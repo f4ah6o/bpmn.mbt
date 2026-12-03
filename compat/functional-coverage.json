@@ -188,7 +188,7 @@
           "../internal/render/unicode_data.mbt"
         ]
       },
-      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), and [Unicode 17.0 provenance](../upstream/README.md).",
+      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), [all 766 Unicode grapheme conformance cases](../internal/render/unicode_wbtest.mbt), and [Unicode 17.0 provenance](../upstream/README.md).",
       "issues": [
         "../issues/done/20261202-label-extents-viewport.md"
       ]
@@ -215,7 +215,7 @@
           "../internal/render/unicode_data.mbt"
         ]
       },
-      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), and [Unicode 17.0 provenance](../upstream/README.md).",
+      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), [all 766 Unicode grapheme conformance cases](../internal/render/unicode_wbtest.mbt), and [Unicode 17.0 provenance](../upstream/README.md).",
       "issues": [
         "../issues/done/20261202-unicode-text-measurement.md"
       ]
