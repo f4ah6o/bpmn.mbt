@@ -283,18 +283,16 @@ function Diagram({
         ...Array.from(edges, node => node.getBoundingClientRect())];
       const appendArea = anchor && new DOMRect(anchor.x, anchor.y, size.width, size.height);
       if (appendArea) hitAreas.push(appendArea);
-      // Maintain 24 diagram units of clearance, with a minimum for focus rings.
-      const safety = Math.max(clearance, 24 * scale);
       const overlaps = ({ x, y, width, height }: DOMRect, rect: DOMRect) =>
-        x - safety < rect.right && x + width + safety > rect.left &&
-        y - safety < rect.bottom && y + height + safety > rect.top;
+        x - clearance < rect.right && x + width + clearance > rect.left &&
+        y - clearance < rect.bottom && y + height + clearance > rect.top;
       const safe = (area: DOMRect) =>
         area.left >= frame.left + gap && area.right <= frame.right - gap &&
         area.top >= frame.top + gap && area.bottom <= frame.bottom - gap &&
         !hitAreas.some(rect => overlaps(area, rect));
       const kindSize = kindButton.getBoundingClientRect();
       const menuSize = options.getBoundingClientRect();
-      const spacing = safety + 1;
+      const spacing = clearance + 1;
       const near = ({ width, height }: DOMRect, origin: DOMRect, alignToFrame: boolean) => {
         const left = origin.left - width - spacing;
         const right = origin.right + spacing;

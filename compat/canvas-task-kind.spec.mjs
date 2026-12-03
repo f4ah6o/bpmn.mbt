@@ -174,24 +174,43 @@ test('the open panel leaves shape, route and label clicks available through zoom
   expect(await exportedXml(page)).toBe(before);
 });
 
-test('a task in its own lane offers replacement alongside Append', async ({ page }) => {
-  await page.goto('/');
-  const fixture = await readFile(new URL('./fixtures/auto-placement.bpmn', import.meta.url), 'utf8');
-  await open(page, fixture, 'replace-lane');
-  const before = await exportedXml(page);
-  await item(page, /^Source task/).click();
-  const appendBox = await append(page).boundingBox();
-  await trigger(page).click();
-  await expect(options(page)).toBeVisible();
-  await expect(append(page)).toBeVisible();
-  expect(await append(page).boundingBox()).toEqual(appendBox);
-  await options(page).getByRole('button', { name: 'User task', exact: true }).click();
-  await expect(item(page, /Source task.*User Task/)).toHaveAttribute('aria-pressed', 'true');
-  await expect(stage(page)).toBeFocused();
-  await undo(page).click();
-  await expect(undo(page)).toBeDisabled();
-  expect(await exportedXml(page)).toBe(before);
-});
+for (const widePanel of [false, true]) {
+  const suffix = widePanel ? ' with a wider panel' : '';
+  test('a task in its own lane offers replacement alongside Append' + suffix, async ({ page }) => {
+    await page.goto('/');
+    const fixture = await readFile(new URL('./fixtures/auto-placement.bpmn', import.meta.url), 'utf8');
+    await open(page, fixture, 'replace-lane');
+    if (widePanel) {
+      // Reproduce the width pressure of wider system fonts with a fixed CSS footprint.
+      await page.addStyleTag({ content: '.canvas-kind-options { width: 280px; }' });
+    }
+    const before = await exportedXml(page);
+    await item(page, /^Source task/).click();
+    await expect(append(page)).toBeVisible();
+    const appendBox = await append(page).boundingBox();
+    await trigger(page).click();
+    await expect(options(page)).toBeVisible();
+    await expect(append(page)).toBeVisible();
+    expect(await append(page).boundingBox()).toEqual(appendBox);
+    if (widePanel) {
+      expect((await options(page).boundingBox()).width).toBe(280);
+      const neighbor = element(page, 'Occupied').locator('tspan').first();
+      await neighbor.hover();
+      await expect(neighbor.and(page.locator(':hover'))).toHaveCount(1);
+      await neighbor.click();
+      await expect(element(page, 'Occupied')).toHaveClass(/selected/);
+      await expect(options(page)).toHaveCount(0);
+      await item(page, /^Source task/).click();
+      await trigger(page).click();
+    }
+    await options(page).getByRole('button', { name: 'User task', exact: true }).click();
+    await expect(item(page, /Source task.*User Task/)).toHaveAttribute('aria-pressed', 'true');
+    await expect(stage(page)).toBeFocused();
+    await undo(page).click();
+    await expect(undo(page)).toBeDisabled();
+    expect(await exportedXml(page)).toBe(before);
+  });
+}
 
 test('a dense lane keeps the existing Append button and neighboring task available', async ({ page }) => {
   await page.goto('/');
