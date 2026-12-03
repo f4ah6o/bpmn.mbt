@@ -128,6 +128,15 @@ pub fn move_task_growing_subprocess(
   }
   let task_id = id(task)
   validate_extent(x, y, old.width, old.height, task_id)
+  let drilldown_root = match doc.resolve(plane, attr(plane, "bpmnElement")) {
+    Some(root) if is_a(doc, root, "SubProcess") => {
+      guard descendant(doc, task, root) else {
+        raise growth_error("Choose a task inside the addressed plane", task_id)
+      }
+      Some(root.index)
+    }
+    _ => None
+  }
   let shapes = doc.children(plane).filter(e => e.kind == "bpmndi:BPMNShape")
   let (container, frame) = expanded_growth_frame(
     doc, shapes, parent, old, task_id,
@@ -135,7 +144,18 @@ pub fn move_task_growing_subprocess(
   let mut enclosing = None
   let mut child = parent
   let mut child_frame = frame
-  while doc.parent(child) is Some(ancestor) && is_a(doc, ancestor, "SubProcess") {
+  while Some(child.index) != drilldown_root &&
+        doc.parent(child) is Some(ancestor) &&
+        is_a(doc, ancestor, "SubProcess") {
+    // The plane itself can represent its root without a separate frame.
+    // If a root frame is present, validate it like any other in-plane frame.
+    if Some(ancestor.index) == drilldown_root &&
+      !shapes.any(shape => {
+        doc.resolve(shape, attr(shape, "bpmnElement")).map(e => e.index) ==
+        Some(ancestor.index)
+      }) {
+      break
+    }
     let (ancestor_shape, ancestor_frame) = expanded_growth_frame(
       doc,
       shapes,

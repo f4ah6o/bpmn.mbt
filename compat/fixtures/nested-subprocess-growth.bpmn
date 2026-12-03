@@ -54,4 +54,11 @@
       <bpmndi:BPMNShape id="A_other" bpmnElement="A"><dc:Bounds x="730" y="120" width="80" height="42"/></bpmndi:BPMNShape>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="Drilldown">
+    <bpmndi:BPMNPlane id="DrilldownPlane" bpmnElement="Outer">
+      <bpmndi:BPMNShape id="S_detail" bpmnElement="S" isExpanded="true"><dc:Bounds x="80" y="80" width="240" height="190"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_detail" bpmnElement="A"><dc:Bounds x="110" y="120" width="80" height="42"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Stationary_detail" bpmnElement="Stationary"><dc:Bounds x="320" y="35" width="40" height="35"/></bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
 </bpmn:definitions>

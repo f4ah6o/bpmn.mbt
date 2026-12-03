@@ -117,6 +117,11 @@ for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
 }
 
 const nestedXml = readFileSync(new URL('./fixtures/nested-subprocess-growth.bpmn', import.meta.url), 'utf8');
+const drilldownAddress = { diagramKey: 'Drilldown', diKey: 'A_detail' };
+const drilldownPoint = { x: 248, y: 120 };
+const drilldownPlane = '<bpmndi:BPMNPlane id="DrilldownPlane" bpmnElement="Outer">';
+const inDrilldown = (source, shape) => source.replace(drilldownPlane, drilldownPlane + shape);
+const outerDetail = '<bpmndi:BPMNShape id="Outer_detail" bpmnElement="Outer" isExpanded="true"><dc:Bounds x="45" y="30" width="320" height="255"/></bpmndi:BPMNShape>';
 const both = { x: 290, y: 240 };
 const withThirdFrame = (width) => nestedXml
   .replace('<bpmn:flowNodeRef>Outer</bpmn:flowNodeRef>', '<bpmn:flowNodeRef>Third</bpmn:flowNodeRef>')
@@ -126,6 +131,79 @@ const withThirdFrame = (width) => nestedXml
   .replace('<bpmndi:BPMNShape id="Outer_di"', `<bpmndi:BPMNShape id="Third_di" bpmnElement="Third" isExpanded="true"><dc:Bounds x="30" y="20" width="${width}" height="340"/></bpmndi:BPMNShape><bpmndi:BPMNShape id="Outer_di"`);
 
 for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  test('grows in the addressed drilldown without creating its plane-root frame · ' + name, () => {
+    const editor = api.createEditor({ xml: nestedXml });
+    try {
+      const before = editor.state();
+      const detail = editor.draw('Drilldown');
+      const main = editor.draw('D');
+      const alternate = editor.draw('Alternate');
+      const moved = editor.moveTaskGrowingSubprocess(drilldownAddress, drilldownPoint);
+      const grown = editor.draw('Drilldown');
+      assert.deepEqual(grown.shapes, detail.shapes.map(shape => {
+        if (shape.id === 'S') return { ...shape, bounds: { ...shape.bounds, width: 272 } };
+        if (shape.id === 'A') return { ...shape, bounds: { ...shape.bounds, ...drilldownPoint } };
+        return shape;
+      }));
+      assert.deepEqual(editor.draw('D'), main);
+      assert.deepEqual(editor.draw('Alternate'), alternate);
+      const maskBounds = xml => xml.replace(
+        /(<bpmndi:BPMNShape id="(?:A|S)_detail"[^>]*>)\s*<dc:Bounds[^>]*\/>/g, '$1',
+      );
+      assert.equal(maskBounds(moved.xml), maskBounds(before.xml));
+      assert.equal(editor.undo().xml, before.xml);
+      assert.equal(editor.state().canUndo, false);
+      assert.equal(editor.redo().xml, moved.xml);
+      assert.deepEqual(editor.draw('Drilldown'), grown);
+      assert.equal(editor.state().canRedo, false);
+    } finally { editor.dispose(); }
+  });
+
+  test('stops frame growth at the addressed drilldown root · ' + name, () => {
+    const editor = api.createEditor({ xml: inDrilldown(withThirdFrame(450), outerDetail) });
+    try {
+      const main = editor.draw('D');
+      editor.moveTaskGrowingSubprocess(drilldownAddress, both);
+      const detail = editor.draw('Drilldown').shapes;
+      assert.deepEqual(detail.find(shape => shape.id === 'Outer').bounds,
+        { x: 45, y: 30, width: 373, height: 300 });
+      assert.equal(detail.some(shape => shape.id === 'Third'), false);
+      assert.deepEqual(editor.draw('D'), main);
+    } finally { editor.dispose(); }
+  });
+
+  test('rejects missing in-plane frames, invalid visible roots and fixed drilldown limits · ' + name, () => {
+    const planeFor = root => drilldownPlane.replace('bpmnElement="Outer"', `bpmnElement="${root}"`);
+    const cases = [
+      ['missing frame in process plane', nestedXml.replace(drilldownPlane, planeFor('Process'))],
+      ['missing frame in collaboration plane', nestedXml.replace(drilldownPlane, planeFor('Collaboration'))],
+      ['missing intermediate frame', withThirdFrame(450).replace(drilldownPlane, planeFor('Third'))],
+      ['task outside the selected root', inDrilldown(nestedXml, outerDetail).replace(drilldownPlane, planeFor('S')),
+        'invalid-container-growth', { x: 325, y: 35 }, { ...drilldownAddress, diKey: 'Stationary_detail' }],
+      ['collapsed visible plane root', inDrilldown(nestedXml, outerDetail.replace('true', 'false'))],
+      ['ambiguous visible plane root', inDrilldown(nestedXml, outerDetail + outerDetail.replace('Outer_detail', 'Outer_duplicate')), 'ambiguous-container'],
+      ['added-band overlap', nestedXml.replace('id="Stationary_detail" bpmnElement="Stationary"><dc:Bounds x="320" y="35"',
+        'id="Stationary_detail" bpmnElement="Stationary"><dc:Bounds x="325" y="200"')],
+      ['fixed lane with omitted root', inDrilldown(nestedXml,
+        '<bpmndi:BPMNShape id="Lane_detail" bpmnElement="Lane" isHorizontal="true"><dc:Bounds x="0" y="0" width="340" height="500"/></bpmndi:BPMNShape>')],
+      ['fixed frame above visible root', inDrilldown(withThirdFrame(370), outerDetail +
+        '<bpmndi:BPMNShape id="Third_detail" bpmnElement="Third" isExpanded="true"><dc:Bounds x="30" y="20" width="370" height="340"/></bpmndi:BPMNShape>'),
+      'invalid-container-growth', both],
+    ];
+    for (const [label, xml, code = 'invalid-container-growth', point = drilldownPoint, task = drilldownAddress] of cases) {
+      const editor = api.createEditor({ xml });
+      try {
+        const before = editor.state();
+        const renamed = editor.apply({ type: 'setName', id: 'A', name: 'Renamed task' });
+        assert.equal(editor.undo().xml, before.xml);
+        const checkpoint = editor.state();
+        assert.throws(() => editor.moveTaskGrowingSubprocess(task, point), hasCode(code), label);
+        assert.deepEqual(editor.state(), checkpoint, label);
+        assert.equal(editor.redo().xml, renamed.xml, label);
+      } finally { editor.dispose(); }
+    }
+  });
+
   test('grows nested frames only on overflowing axes and preserves authored DI · ' + name, () => {
     const editor = api.createEditor({ xml: nestedXml });
     try {
