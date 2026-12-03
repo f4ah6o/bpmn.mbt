@@ -39,6 +39,103 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     } finally { editor.dispose(); }
   });
 
+  test('auto-place appends into free space in the source lane, deterministically · ' + backend, async () => {
+    const xml = fixture('auto-placement.bpmn');
+    const command = { type: 'appendAuto', source: 'Source', id: 'First', flowId: 'FirstFlow' };
+    const editor = api.createEditor({ xml });
+    try {
+      const before = editor.state();
+      const first = editor.applyOnDiagram(command, 'PlacementDiagram');
+      const second = editor.apply({ ...command, id: 'Second', flowId: 'SecondFlow' });
+      const { elementsById: e } = await new BpmnModdle().fromXML(second.xml);
+      assert.deepEqual(e.SourceLane.flowNodeRef, [e.Source, e.Occupied, e.First, e.Second]);
+      assert.equal(e.FirstFlow.sourceRef, e.Source);
+      assert.equal(e.SecondFlow.targetRef, e.Second);
+      const shapes = new Map(editor.draw().shapes.map(({ id, bounds }) => [id, bounds]));
+      const lane = shapes.get('SourceLane');
+      assert.notDeepEqual(shapes.get('First'), shapes.get('Second'));
+      for (const id of ['First', 'Second']) {
+        const a = shapes.get(id);
+        assert(a && a.x >= lane.x && a.y >= lane.y &&
+          a.x + a.width <= lane.x + lane.width && a.y + a.height <= lane.y + lane.height);
+        for (const other of ['Source', 'Occupied', id === 'First' ? 'Second' : 'First']) {
+          const b = shapes.get(other);
+          assert(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+            a.y + a.height <= b.y || b.y + b.height <= a.y, id + ' overlaps ' + other);
+        }
+      }
+      assert.equal(editor.undo().xml, first.xml);
+      assert.equal(editor.undo().xml, before.xml);
+      assert.equal(editor.apply(command).xml, first.xml);
+      assert.equal(editor.apply({ ...command, id: 'Second', flowId: 'SecondFlow' }).xml, second.xml);
+    } finally { editor.dispose(); }
+  });
+
+  test('auto-place treats missing lane orientation as horizontal, but respects explicit vertical · ' + backend, () => {
+    const xml = fixture('auto-placement.bpmn').replace('x="260" y="100"', 'x="390" y="100"');
+    const command = { type: 'appendAuto', source: 'Source', id: 'Next', flowId: 'NextFlow' };
+    for (const [orientation, expected] of [
+      ['', { x: 260, y: 100 }],
+      [' isHorizontal="true"', { x: 260, y: 100 }],
+      [' isHorizontal="false"', { x: 100, y: 216 }],
+    ]) {
+      const source = xml.replace('bpmnElement="SourceLane" isHorizontal="true"', 'bpmnElement="SourceLane"' + orientation);
+      const editor = api.createEditor({ xml: source });
+      try {
+        editor.apply(command);
+        const { x, y } = editor.draw().shapes.find((shape) => shape.id === 'Next').bounds;
+        assert.deepEqual({ x, y }, expected);
+      } finally { editor.dispose(); }
+    }
+  });
+
+  test('manual and automatic append preserve ordering before trailing process properties · ' + backend, () => {
+    const base = fixture('auto-placement.bpmn')
+      .replace('<bpmn:process id="Placement">', '<bpmn:resource id="R" name="Example resource"/><bpmn:process id="Placement">');
+    const trailers = [
+      '<bpmn:resourceRole id="Role"><bpmn:resourceRef>R</bpmn:resourceRef></bpmn:resourceRole>',
+      '<bpmn:correlationSubscription id="Subscription" correlationKeyRef="Key"/>',
+      '<bpmn:supports>Other</bpmn:supports>',
+    ];
+    const common = { source: 'Source', id: 'Next', flowId: 'NextFlow' };
+    for (const trailer of trailers) {
+      const xml = base.replace('</bpmn:process>', trailer + '</bpmn:process>');
+      const tag = '<bpmn:' + trailer.split(':')[1].split(/[ >]/)[0];
+      for (const command of [{ type: 'appendAuto', ...common }, { type: 'append', ...common, x: 100, y: 220 }]) {
+        const editor = api.createEditor({ xml });
+        try {
+          const result = editor.apply(command).xml;
+          const following = result.indexOf(tag);
+          assert(following >= 0);
+          for (const id of ['Next', 'NextFlow']) {
+            const index = result.indexOf('id="' + id + '"');
+            assert(index >= 0 && index < following);
+          }
+        } finally { editor.dispose(); }
+      }
+    }
+  });
+
+  test('auto-place fails atomically if a lane is full or source DI is ambiguous · ' + backend, () => {
+    const xml = fixture('auto-placement.bpmn');
+    const command = { type: 'appendAuto', source: 'Source', id: 'Next', flowId: 'NextFlow' };
+    const cases = [
+      [xml.replace('x="0" y="0" width="540" height="330"', 'x="72" y="100" width="148" height="76"'),
+        'no-auto-placement'],
+      [xml.replace('    </bpmndi:BPMNPlane>',
+        '      <bpmndi:BPMNShape id="DuplicateSourceShape" bpmnElement="Source"><dc:Bounds x="120" y="110" width="120" height="76"/></bpmndi:BPMNShape>\n    </bpmndi:BPMNPlane>'),
+        'ambiguous-auto-placement'],
+    ];
+    for (const [input, diagnostic] of cases) {
+      const editor = api.createEditor({ xml: input });
+      try {
+        const before = editor.state();
+        assert.throws(() => editor.apply(command), code(diagnostic));
+        assert.deepEqual(editor.state(), before);
+      } finally { editor.dispose(); }
+    }
+  });
+
   test('compatible task replacement keeps semantic ID, extension and DI · ' + backend, async () => {
     const original = api.layout({ xml: intake.replace('<bpmn:incoming>ToReview</bpmn:incoming>', '<bpmn:extensionElements><vendor:tag xmlns:vendor="urn:fixture" keep="yes"/></bpmn:extensionElements><bpmn:incoming>ToReview</bpmn:incoming>') });
     const editor = api.createEditor(original);
