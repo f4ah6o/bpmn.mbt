@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 final class MessageInterchange {
   private static final String PROCESS = "NotificationProcess";
   private static final String MESSAGE = "review-ready";
+  private static final String OLD_MESSAGE = "review-pending";
   private static final String WRONG_MESSAGE = "wrong-notification";
   private static final String TASK = "ReviewNotification";
 
@@ -80,9 +81,11 @@ final class MessageInterchange {
     assertWaiting(first, engine + " initial A");
     assertWaiting(second, engine + " initial B");
 
-    first.reject().accept(WRONG_MESSAGE);
-    assertWaiting(first, engine + " A after wrong message");
-    assertWaiting(second, engine + " B after wrong message to A");
+    for (var rejected : List.of(OLD_MESSAGE, WRONG_MESSAGE)) {
+      first.reject().accept(rejected);
+      assertWaiting(first, engine + " A after " + rejected);
+      assertWaiting(second, engine + " B after " + rejected + " to A");
+    }
 
     first.deliver().accept(MESSAGE);
     var firstTask = onlyReview(first, engine + " A");
@@ -106,7 +109,7 @@ final class MessageInterchange {
     second.complete().accept(secondTask.id());
     assertFinished(second, engine + " completed B");
     System.out.println(engine + " targeted each valid message to one waiting case;"
-        + " rejected the wrong name and duplicate; completed both");
+        + " rejected review-pending, the wrong name and the duplicate; completed both");
     return first.definitionId();
   }
 

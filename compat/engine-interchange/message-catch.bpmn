@@ -5,9 +5,7 @@
   <bpmn:message id="Notification" name="review-ready"/>
   <bpmn:process id="NotificationProcess" isExecutable="true" camunda:historyTimeToLive="1">
     <bpmn:startEvent id="Received"/>
-    <bpmn:intermediateCatchEvent id="WaitForNotification">
-      <bpmn:messageEventDefinition id="WaitDefinition" messageRef="local:Notification"/>
-    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="WaitForNotification"/>
     <bpmn:userTask id="ReviewNotification" name="Review notification"/>
     <bpmn:endEvent id="Done"/>
     <bpmn:sequenceFlow id="ToWait" sourceRef="local:Received" targetRef="local:WaitForNotification"/>
