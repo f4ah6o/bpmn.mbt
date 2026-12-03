@@ -343,6 +343,11 @@ fn xml_scalar_reference(entry : Entry, name : String) -> Bool {
       entry.kind == "bpmn:ExclusiveGateway" &&
       entry.node.name_part == "exclusiveGateway" &&
       name == "default"
+    ) ||
+    (
+      entry.kind == "bpmn:BoundaryEvent" &&
+      entry.node.name_part == "boundaryEvent" &&
+      name == "attachedToRef"
     )
   )
 }

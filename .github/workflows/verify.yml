@@ -32,6 +32,8 @@ jobs:
           cp -R compat/viewer-snapshots.spec.mjs-snapshots test-results/viewer-baselines
       - if: '!inputs.update-viewer-snapshots'
         run: npm test
+        env:
+          BOUNDARY_TIMER_BROWSER_XML: ${{ runner.temp }}/boundary-timer.bpmn
       - if: '!inputs.update-viewer-snapshots'
         uses: actions/setup-java@v4
         with:
@@ -42,6 +44,8 @@ jobs:
       - if: '!inputs.update-viewer-snapshots'
         name: Verify executable BPMN with Camunda and Flowable
         run: bash compat/engine-interchange/check.sh
+        env:
+          BOUNDARY_TIMER_BROWSER_XML: ${{ runner.temp }}/boundary-timer.bpmn
       - if: '!inputs.update-viewer-snapshots'
         name: Repeat Viewer snapshots and verify mismatch artifacts
         run: VERIFY_VIEWER_DIFF=1 npx playwright test compat/viewer-snapshots.spec.mjs --output test-results/viewer-recheck --update-snapshots=none
