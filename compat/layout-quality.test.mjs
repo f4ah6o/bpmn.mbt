@@ -76,3 +76,24 @@ test('layout metrics distinguish crossings, touches and collinear overlaps', () 
   assert.equal(metrics.bends, 1);
   assert.equal(metrics.area, 75);
 });
+
+
+test('decimal DI uses roundoff-sized orientation without hiding real near misses', () => {
+  const doc = { model: { elements: [], references: [] } };
+  const line = [[0.1, 0.1], [0.7, 0.3]];
+  for (const [scale, offset] of [[1e-6, 0], [1, 0], [1e6, 0], [1, 1e6]]) {
+    const geometry = (...paths) => layoutMetrics(doc, { shapes: [], edges: paths.map((path, i) => ({
+      id: 'E' + i,
+      points: path.map(([x, y]) => ({ x: x * scale + offset, y: y * scale + offset })),
+    })) });
+    assert.equal(geometry([[0.1, 0.1], [0.4, 0.2], [0.7, 0.3]]).bends, 0);
+    assert.equal(geometry([[0.1, 0.1], [0.4, 0.2], [0.7, 0.30000008]]).bends, 1);
+    const overlap = geometry(line, [[0.4, 0.2], [1, 0.4]]);
+    assert.deepEqual([overlap.crossings, overlap.touchingSegments, overlap.overlappingSegments], [0, 0, 1]);
+    const touch = geometry(line, [[0.4, 0.2], [0.4, 0.5]]);
+    assert.deepEqual([touch.crossings, touch.touchingSegments, touch.overlappingSegments], [0, 1, 0]);
+    const miss = geometry(line, [[0.4, 0.20000008], [0.4, 0.5]]);
+    assert.deepEqual([miss.crossings, miss.touchingSegments, miss.overlappingSegments], [0, 0, 0]);
+    assert.equal(geometry(line, [[0.4, 0], [0.4, 0.4]]).crossings, 1);
+  }
+});
