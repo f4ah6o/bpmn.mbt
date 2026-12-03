@@ -62,6 +62,12 @@ export interface DetailedDiff extends Diff { geometry: GeometryChange[] }
 export interface TemplateField { id: string; label: string; kind: string; value: Json; choices: Json[] }
 export interface Property { key: string; kind: string; value: string }
 export interface DiAddress { diagramKey: string; diKey: string }
+export interface DefaultFlowChoice { id: string; name: string }
+export interface GatewayDefaultOptions {
+  reference?: string;
+  current?: DefaultFlowChoice;
+  alternatives: DefaultFlowChoice[];
+}
 export interface MessageChoice { id: string; name: string }
 export interface MessageRebindingOptions { current: MessageChoice; alternatives: MessageChoice[] }
 export type MessageBinding =
@@ -94,6 +100,7 @@ export type Command =
   | { type: 'reconnectDataSource'; id: string; occurrence: number; source: string; target: string }
   | { type: 'setName'; id: string; name: string }
   | { type: 'renameId'; id: string; newId: string }
+  | { type: 'setGatewayDefault'; id: string; flowId: string | null }
   | { type: 'setProperty'; id: string; property: string; value: string }
   | { type: 'applyTemplate'; id: string; template: Json; previous?: Json }
   | { type: 'unlinkTemplate'; id: string }
@@ -103,6 +110,7 @@ export type ArrangeMode = 'alignLeft' | 'alignTop' | 'distributeHorizontal' | 'd
 export interface EditorState extends Document { canUndo: boolean; canRedo: boolean }
 export interface Editor {
   state(): EditorState;
+  gatewayDefaultOptions(id: string): GatewayDefaultOptions | null;
   messageBindingOptions(id: string): MessageChoice[] | null;
   messageRebindingOptions(id: string): MessageRebindingOptions | null;
   apply(command: Command, diagramId?: string): EditorState;

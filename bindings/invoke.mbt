@@ -201,6 +201,24 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       )
     "setName" => SetName(id, string(args, "name"))
     "renameId" => RenameId(id, string(args, "newId"))
+    "setGatewayDefault" => {
+      let flow_id = match args {
+        Object(fields) =>
+          match fields.get("flowId") {
+            Some(Null) => None
+            Some(String(value)) => Some(value)
+            _ =>
+              raise issue(
+                "invalid-default-flow", "Provide a flow ID or null to clear the default",
+              )
+          }
+        _ =>
+          raise issue(
+            "invalid-default-flow", "Provide a flow ID or null to clear the default",
+          )
+      }
+      SetGatewayDefault(id~, flow_id~)
+    }
     "setProperty" =>
       SetProperty(
         id~,
@@ -395,6 +413,11 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       Json::object(value)
     }
     "editorState" => editor_state(require_editor(args))
+    "gatewayDefaultOptions" =>
+      match require_editor(args).gateway_default_options(string(args, "id")) {
+        Some(options) => json(options)
+        None => Json::null()
+      }
     "messageBindingOptions" =>
       match require_editor(args).message_binding_options(string(args, "id")) {
         Some(options) => json(options)

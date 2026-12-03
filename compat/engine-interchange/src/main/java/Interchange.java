@@ -10,12 +10,14 @@ public final class Interchange {
     var output = Path.of(args[0]);
     var straight = Files.readAllBytes(output.resolve("exported.bpmn"));
     var approval = Files.readAllBytes(output.resolve("exported-approval.bpmn"));
+    var authoredApproval = Files.readAllBytes(output.resolve("exported-authored-approval.bpmn"));
     var message = System.in.readAllBytes();
-    testCamunda(straight, approval, message, output);
-    testFlowable(straight, approval, message, output);
+    testCamunda(straight, approval, authoredApproval, message, output);
+    testFlowable(straight, approval, authoredApproval, message, output);
   }
 
-  private static void testCamunda(byte[] straight, byte[] approval, byte[] message, Path output) throws Exception {
+  private static void testCamunda(byte[] straight, byte[] approval, byte[] authoredApproval,
+      byte[] message, Path output) throws Exception {
     var configuration = org.camunda.bpm.engine.ProcessEngineConfiguration
         .createStandaloneInMemProcessEngineConfiguration()
         .setJdbcUrl("jdbc:h2:mem:camunda-interchange")
@@ -27,15 +29,20 @@ public final class Interchange {
       repository.createDeployment()
           .addInputStream("straight.bpmn", new ByteArrayInputStream(straight))
           .addInputStream("approval.bpmn", new ByteArrayInputStream(approval))
+          .addInputStream("authored-approval.bpmn", new ByteArrayInputStream(authoredApproval))
           .addInputStream("message.bpmn", new ByteArrayInputStream(message)).deploy();
       var straightId = runCamunda(engine, "InterchangeProcess", Map.of(), "Review");
       var approvalId = runCamunda(engine, "ApprovalProcess", Map.of("approved", true), "Approve");
       runCamunda(engine, "ApprovalProcess", Map.of("approved", false), "Rework");
+      var authoredId = runCamunda(engine, "AuthoredApprovalProcess", Map.of("approved", true), "Approve");
+      runCamunda(engine, "AuthoredApprovalProcess", Map.of("approved", false), "Escalate");
       var messageId = MessageInterchange.camunda(engine);
       Files.writeString(output.resolve("camunda-message.bpmn"),
           org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(messageId)));
       Files.writeString(output.resolve("camunda.bpmn"),
           org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(straightId)));
+      Files.writeString(output.resolve("camunda-authored-approval.bpmn"),
+          org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(authoredId)));
       Files.writeString(output.resolve("camunda-approval.bpmn"),
           org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(approvalId)));
     } finally {
@@ -60,7 +67,8 @@ public final class Interchange {
     return instance.getProcessDefinitionId();
   }
 
-  private static void testFlowable(byte[] straight, byte[] approval, byte[] message, Path output) throws Exception {
+  private static void testFlowable(byte[] straight, byte[] approval, byte[] authoredApproval,
+      byte[] message, Path output) throws Exception {
     var configuration = org.flowable.engine.ProcessEngineConfiguration
         .createStandaloneInMemProcessEngineConfiguration()
         .setJdbcUrl("jdbc:h2:mem:flowable-interchange")
@@ -71,14 +79,19 @@ public final class Interchange {
       var repository = engine.getRepositoryService();
       repository.createDeployment()
           .addBytes("straight.bpmn", straight).addBytes("approval.bpmn", approval)
+          .addBytes("authored-approval.bpmn", authoredApproval)
           .addBytes("message.bpmn", message).deploy();
       var straightId = runFlowable(engine, "InterchangeProcess", Map.of(), "Review");
       var approvalId = runFlowable(engine, "ApprovalProcess", Map.of("approved", true), "Approve");
       runFlowable(engine, "ApprovalProcess", Map.of("approved", false), "Rework");
+      var authoredId = runFlowable(engine, "AuthoredApprovalProcess", Map.of("approved", true), "Approve");
+      runFlowable(engine, "AuthoredApprovalProcess", Map.of("approved", false), "Escalate");
       var messageId = MessageInterchange.flowable(engine);
       var converter = new org.flowable.bpmn.converter.BpmnXMLConverter();
       Files.write(output.resolve("flowable-message.bpmn"), converter.convertToXML(repository.getBpmnModel(messageId)));
       Files.write(output.resolve("flowable.bpmn"), converter.convertToXML(repository.getBpmnModel(straightId)));
+      Files.write(output.resolve("flowable-authored-approval.bpmn"),
+          converter.convertToXML(repository.getBpmnModel(authoredId)));
       Files.write(output.resolve("flowable-approval.bpmn"),
           converter.convertToXML(repository.getBpmnModel(approvalId)));
     } finally {

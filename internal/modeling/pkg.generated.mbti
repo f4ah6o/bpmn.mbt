@@ -24,6 +24,8 @@ pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
 
+pub fn gateway_default_options(@bpmn_moddle.Document, String) -> GatewayDefaultOptions?
+
 pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
 
 pub fn message_binding_options(@bpmn_moddle.Document, String) -> Array[MessageChoice]?
@@ -44,6 +46,8 @@ pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bp
 
 pub fn set_data_source(@bpmn_moddle.Document, @bpmn_moddle.Entry, Int32, String) -> Unit raise @bpmn_moddle.Failure
 
+pub fn set_gateway_default(@bpmn_moddle.Document, String, String?) -> Unit raise @bpmn_moddle.Failure
+
 pub fn set_name(@bpmn_moddle.Entry, String) -> Unit
 
 pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) -> Unit raise @bpmn_moddle.Failure
@@ -51,6 +55,19 @@ pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) 
 // Errors
 
 // Types and methods
+#derive(@json.ToJson)
+pub struct DefaultFlowChoice {
+  id : String
+  name : String
+}
+
+#derive(@json.ToJson)
+pub struct GatewayDefaultOptions {
+  reference : String?
+  current : DefaultFlowChoice?
+  alternatives : Array[DefaultFlowChoice]
+}
+
 pub(all) enum MessageBinding {
   ExistingMessage(String)
   CreateMessage(String)

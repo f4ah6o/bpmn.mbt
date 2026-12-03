@@ -91,6 +91,19 @@ verify('-approval', expectedGraph([
   ['ToApprove', '${approved}'],
 ]));
 
+verify('-authored-approval', expectedGraph([
+  ['AuthoredApprovalProcess', 'Process'], ['Submitted', 'StartEvent'], ['Decision', 'ExclusiveGateway'],
+  ['Approve', 'UserTask'], ['Escalate', 'UserTask'], ['Approved', 'EndEvent'], ['Returned', 'EndEvent'],
+], [
+  ['ToDecision', 'Submitted', 'Decision'], ['ToApprove', 'Decision', 'Approve'],
+  ['ToEscalate', 'Decision', 'Escalate'], ['ToApproved', 'Approve', 'Approved'],
+  ['ToReturned', 'Escalate', 'Returned'],
+], [
+  ['Decision', 'ToEscalate'],
+], [
+  ['ToApprove', '${approved}'],
+]));
+
 verify('-message', expectedGraph([
   ['NotificationProcess', 'Process'], ['Received', 'StartEvent'],
   ['WaitForNotification', 'IntermediateCatchEvent'], ['ReviewNotification', 'UserTask'], ['Done', 'EndEvent'],

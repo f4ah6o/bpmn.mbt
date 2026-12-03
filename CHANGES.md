@@ -4,6 +4,8 @@
 
 ### Added
 
+- Set, change, or clear an exclusive gateway’s default outgoing sequence flow in the Modeler Inspector and the MoonBit, JS, and Wasm GC editor APIs. Assignments require an outgoing flow without a condition expression and preserve the diagram layout.
+
 - Change a selected task’s type directly on the Modeler canvas. Compatible changes keep connections and layout and undo in one step.
 
 - Change the lane of an existing task without changing its sequence flows. The workbench moves the task and updates lane membership in one undoable edit.
