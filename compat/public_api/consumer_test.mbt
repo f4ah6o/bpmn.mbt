@@ -399,6 +399,49 @@ test "consumer grows one expanded subprocess and moves a task in one edit" {
 }
 
 ///|
+test "consumer grows nested subprocesses in one edit and preserves history on overflow" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      #| xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+      #| targetNamespace="urn:nested-growth"><process id="P"><subProcess id="Fixed"><subProcess id="Outer"><subProcess id="Inner"><task id="A"/></subProcess></subProcess></subProcess></process>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      #|<d:BPMNShape id="Fixed_di" bpmnElement="Fixed" isExpanded="true"><dc:Bounds x="0" y="0" width="340" height="330"/></d:BPMNShape>
+      #|<d:BPMNShape id="Outer_di" bpmnElement="Outer" isExpanded="true"><dc:Bounds x="10" y="20" width="220" height="190"/></d:BPMNShape>
+      #|<d:BPMNShape id="Inner_di" bpmnElement="Inner" isExpanded="true"><dc:Bounds x="20" y="40" width="180" height="150"/></d:BPMNShape>
+      #|<d:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="60" y="90" width="80" height="50"/></d:BPMNShape>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  let address : @bpmn.DiAddress = { diagram_key: "D", di_key: "A_di", }
+  ignore(editor.move_task_growing_subprocess(address, 160.0, 155.0))
+  let grown = @bpmn.stringify(editor.document())
+  let shapes = @bpmn.draw(editor.document()).shapes
+  let outer = shapes.iter().find_first(s => s.id == "Outer").unwrap().bounds
+  let inner = shapes.iter().find_first(s => s.id == "Inner").unwrap().bounds
+  let fixed = shapes.iter().find_first(s => s.id == "Fixed").unwrap().bounds
+  assert_eq((inner.width, inner.height), (244.0, 189.0))
+  assert_eq((outer.width, outer.height), (278.0, 233.0))
+  assert_eq((fixed.width, fixed.height), (340.0, 330.0))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+  let rejected = try {
+    ignore(editor.move_task_growing_subprocess(address, 250.0, 155.0))
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(rejected)
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), grown)
+  assert_false(editor.can_redo())
+}
+
+///|
 test "consumer transfers a task between lanes as one edit" {
   let (doc, _) = @bpmn.parse(
     (

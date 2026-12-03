@@ -21,9 +21,94 @@ fn has_attached_boundary(doc : Document, host : @model.Entry) -> Bool {
 }
 
 ///|
-/// Enlarge one expanded subprocess to the right/bottom and move the addressed
-/// task. The caller must use a disposable editor candidate: growth and move are
-/// validated with the same containment/routing rules and committed together.
+fn expanded_growth_frame(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  owner : @model.Entry,
+  child : Bounds,
+  child_id : String,
+) -> (@model.Entry, Bounds) raise Failure {
+  guard containing_representation(
+      doc,
+      shapes,
+      Set([owner.index]),
+      child,
+      child_id,
+    )
+    is Some(shape) &&
+    is_true(doc, shape, "isExpanded") &&
+    bounds_node(shape).bind(read_bounds) is Some(frame) else {
+    raise growth_error(
+      "Choose a task inside expanded subprocess representations", child_id,
+    )
+  }
+  validate_extent(frame.x, frame.y, frame.width, frame.height, id(owner))
+  (shape, frame)
+}
+
+///|
+fn validate_growth(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  owner : @model.Entry,
+  shape : @model.Entry,
+  old : Bounds,
+  next : Bounds,
+  grown_enclosing : (@model.Entry, Bounds)?,
+) -> Unit raise Failure {
+  let owner_id = id(owner)
+  validate_extent(next.x, next.y, next.width, next.height, owner_id)
+  if has_attached_boundary(doc, owner) {
+    raise growth_error(
+      "Growth is not available with a boundary event on the subprocess", owner_id,
+    )
+  }
+
+  // Test only the added bands. Authored shapes can already overlap the old frame.
+  let right : Bounds = {
+    x: old.x + old.width,
+    y: old.y,
+    width: next.width - old.width,
+    height: next.height,
+  }
+  let bottom : Bounds = {
+    x: old.x,
+    y: old.y + old.height,
+    width: old.width,
+    height: next.height - old.height,
+  }
+  let (_, enclosing) = arrangement_context(
+    doc,
+    shapes,
+    doc.references(),
+    owner,
+    old,
+  )
+  let message = "Growing the subprocess would overlap another shape or leave its container"
+  for other in shapes {
+    guard other.index != shape.index &&
+      bounds_node(other).bind(read_bounds) is Some(bounds) else {
+      continue
+    }
+    if enclosing.contains(other.index) {
+      let limit = match grown_enclosing {
+        Some((grown, final_bounds)) if grown.index == other.index =>
+          final_bounds
+        _ => bounds
+      }
+      if !encloses(limit, next) {
+        raise growth_error(message, owner_id)
+      }
+    } else if (right.width > 0.0 && visual_overlap(right, bounds)) ||
+      (bottom.height > 0.0 && visual_overlap(bottom, bounds)) {
+      raise growth_error(message, owner_id)
+    }
+  }
+}
+
+///|
+/// Grow the direct subprocess and, if needed, its immediate enclosing
+/// subprocess. The caller commits the disposable candidate as one edit.
 pub fn move_task_growing_subprocess(
   doc : Document,
   address : @di.DiAddress,
@@ -44,19 +129,25 @@ pub fn move_task_growing_subprocess(
   let task_id = id(task)
   validate_extent(x, y, old.width, old.height, task_id)
   let shapes = doc.children(plane).filter(e => e.kind == "bpmndi:BPMNShape")
-  guard containing_representation(
+  let (container, frame) = expanded_growth_frame(
+    doc, shapes, parent, old, task_id,
+  )
+  let mut enclosing = None
+  let mut child = parent
+  let mut child_frame = frame
+  while doc.parent(child) is Some(ancestor) && is_a(doc, ancestor, "SubProcess") {
+    let (ancestor_shape, ancestor_frame) = expanded_growth_frame(
       doc,
       shapes,
-      Set([parent.index]),
-      old,
-      task_id,
+      ancestor,
+      child_frame,
+      id(child),
     )
-    is Some(container) &&
-    is_true(doc, container, "isExpanded") &&
-    bounds_node(container).bind(read_bounds) is Some(frame) else {
-    raise growth_error(
-      "Choose a task directly inside an expanded subprocess", task_id,
-    )
+    if child.index == parent.index {
+      enclosing = Some((ancestor, ancestor_shape, ancestor_frame))
+    }
+    child = ancestor
+    child_frame = ancestor_frame
   }
   if x == old.x && y == old.y {
     return false
@@ -64,54 +155,62 @@ pub fn move_task_growing_subprocess(
   if x < frame.x || y < frame.y {
     raise growth_error("A subprocess can only grow right or down", task_id)
   }
-  let right = x + old.width
-  let bottom = y + old.height
-  let width = @cmp.maximum(frame.width, right + 24.0 - frame.x)
-  let height = @cmp.maximum(frame.height, bottom + 24.0 - frame.y)
+  let width = @cmp.maximum(frame.width, x + old.width + 24.0 - frame.x)
+  let height = @cmp.maximum(frame.height, y + old.height + 24.0 - frame.y)
   if width > frame.width || height > frame.height {
-    if has_attached_boundary(doc, task) || has_attached_boundary(doc, parent) {
+    if has_attached_boundary(doc, task) {
       raise growth_error(
-        "Growth is not available with a boundary event on the task or subprocess",
-        task_id,
+        "Growth is not available with a boundary event on the task", task_id,
       )
     }
     let next = { ..frame, width, height, }
-    // Compare the added area, not the entire grown frame. An authored shape
-    // may already overlap the untouched frame (e.g. a child's boundary event).
-    let added_right : Bounds = {
-      x: frame.x + frame.width,
-      y: frame.y,
-      width: width - frame.width,
-      height,
+    let outer_growth = match enclosing {
+      Some((owner, outer, bounds)) if !encloses(bounds, next) => {
+        let right = next.x + next.width - bounds.x
+        let bottom = next.y + next.height - bounds.y
+        let outer_next = {
+          ..bounds,
+          width: if right > bounds.width {
+            right + 24.0
+          } else {
+            bounds.width
+          },
+          height: if bottom > bounds.height {
+            bottom + 24.0
+          } else {
+            bounds.height
+          },
+        }
+        validate_growth(doc, shapes, owner, outer, bounds, outer_next, None)
+        Some((owner, outer, outer_next))
+      }
+      _ => None
     }
-    let added_bottom : Bounds = {
-      x: frame.x,
-      y: frame.y + frame.height,
-      width: frame.width,
-      height: height - frame.height,
-    }
-    let (_, enclosing) = arrangement_context(
+    validate_growth(
       doc,
       shapes,
-      doc.references(),
-      task,
-      old,
+      parent,
+      container,
+      frame,
+      next,
+      outer_growth.map(growth => {
+        let (_, outer, bounds) = growth
+        (outer, bounds)
+      }),
     )
-    for other in shapes {
-      guard other.index != container.index &&
-        bounds_node(other).bind(read_bounds) is Some(bounds) else {
-        continue
-      }
-      if enclosing.contains(other.index) && encloses(bounds, next) {
-        continue
-      }
-      if (added_right.width > 0.0 && visual_overlap(added_right, bounds)) ||
-        (added_bottom.height > 0.0 && visual_overlap(added_bottom, bounds)) {
-        raise growth_error(
-          "Growing the subprocess would overlap another shape or leave its container",
-          task_id,
-        )
-      }
+    if outer_growth is Some((owner, outer, bounds)) {
+      move_shape(
+        doc,
+        plane,
+        outer,
+        owner,
+        None,
+        None,
+        Some(bounds.width),
+        Some(bounds.height),
+        addressed=true,
+        preserve_static_children=true,
+      )
     }
     move_shape(
       doc,

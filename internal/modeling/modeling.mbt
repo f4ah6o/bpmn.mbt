@@ -1520,7 +1520,14 @@ fn move_shape(
           if !encloses(old, b) {
             continue
           }
-          validate_addressed_containment(doc, plane_shapes, child, b, b)
+          // A stationary boundary event can straddle a nested frame. The
+          // growth command has already checked it against the added bands.
+          if !(preserve_static_children &&
+            dx == 0.0 &&
+            dy == 0.0 &&
+            kind(child, "BoundaryEvent")) {
+            validate_addressed_containment(doc, plane_shapes, child, b, b)
+          }
           ignore(
             containing_representation(
               doc,
