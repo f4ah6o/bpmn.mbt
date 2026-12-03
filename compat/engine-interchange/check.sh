@@ -7,6 +7,7 @@ trap 'rm -rf "$result"' EXIT
 npm run build:bindings
 npm run build:cli
 dist/bin/bpmn normalize --interoperable "$fixture/fixture.bpmn" > "$result/exported.bpmn"
+dist/bin/bpmn normalize --interoperable "$fixture/approval-xor.bpmn" > "$result/exported-approval.bpmn"
 mvn -B -q -f "$fixture/pom.xml" compile dependency:build-classpath -Dmdep.outputFile="$result/classpath"
-java -cp "$fixture/target/classes:$(cat "$result/classpath")" Interchange "$result/exported.bpmn" "$result"
+java -cp "$fixture/target/classes:$(cat "$result/classpath")" Interchange "$result"
 node "$fixture/check-reimport.mjs" "$result"
