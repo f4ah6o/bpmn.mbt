@@ -92,12 +92,11 @@ test('mouse appends once in the active diagram and source lane, with one Undo an
     expect(point.y).toBeLessThanOrEqual(lane.y + lane.height);
   }
 
-  // The new route crosses the original spot above Source. Keep the action
-  // near Source without covering that part of the route.
+  // The new route and neighboring shapes leave no collision-free anchor near Source.
+  // Suppress the action rather than covering an existing hit target.
   await item(page, /^Source task/).click();
-  await expect(action(page)).toBeVisible();
-  const movedButton = await action(page).boundingBox();
-  expect(movedButton.y).toBeGreaterThan(button.y);
+  await expect(shape(page, 'Source')).toHaveClass(/selected/);
+  await expect(action(page)).toHaveCount(0);
 
   await undo(page).click();
   await expect(undo(page)).toBeDisabled();
@@ -105,6 +104,37 @@ test('mouse appends once in the active diagram and source lane, with one Undo an
   await redo(page).click();
   await expect(redo(page)).toBeDisabled();
   expect(await exportedXml(page)).toBe(after);
+});
+
+test('clicking the neighboring task where the first anchor would overlap selects it without editing', async ({ page }) => {
+  await page.goto('/');
+  await open(page, placement.replace('x="260" y="100" width="120" height="76"', 'x="100" y="25" width="120" height="65"'));
+  const before = await exportedXml(page);
+  await shape(page, 'Source').click();
+  await expect(shape(page, 'Source')).toHaveClass(/selected/);
+  await action(page).click({ trial: true });
+  await stage(page).focus();
+
+  const source = await shape(page, 'Source').locator('rect').first().boundingBox();
+  const neighbor = await shape(page, 'Occupied').locator('rect').first().boundingBox();
+  const button = await action(page).boundingBox();
+  const svg = stage(page).locator('svg');
+  const viewBox = await svg.getAttribute('viewBox');
+  // This point struck the button's original above-source anchor in Chromium.
+  await page.mouse.click(neighbor.x + 24, neighbor.y + neighbor.height - 12);
+  await expect(shape(page, 'Occupied')).toHaveClass(/selected/);
+  await expect(shape(page, 'Source')).not.toHaveClass(/selected/);
+  await expect(shape(page, 'UserTask_1')).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+  await expect(stage(page).locator('[data-element][transform]')).toHaveCount(0);
+  await expect(svg).toHaveAttribute('viewBox', viewBox);
+  await expect(undo(page)).toBeDisabled();
+  await expect(redo(page)).toBeDisabled();
+  expect(await exportedXml(page)).toBe(before);
+
+  // The nearest remaining anchor puts the native button below the source.
+  expect(button.y).toBeGreaterThan(source.y + source.height + 7);
+  expect(button.y).toBeGreaterThan(neighbor.y + neighbor.height + 4);
 });
 
 test('Tab and Enter append from a StartEvent and return focus to the Canvas', async ({ page }) => {

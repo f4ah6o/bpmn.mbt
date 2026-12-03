@@ -69,7 +69,7 @@ type DiagramPointer = {
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
-type CanvasAppend = { source: string; bounds: Bounds; shapeKey: string; diagramKey: string };
+type CanvasAppend = { source: string; bounds: Bounds; shapeKey: string; diagramKey: string; backgroundKeys: Set<string> };
 
 function canvasAppendSource(
   selected: Element, shape: Shape, selectedKey: string, document: Document, details: DetailedDrawing,
@@ -81,7 +81,8 @@ function canvasAppendSource(
   if (details.diagram_keys.indexOf(diagramKey) !== details.diagram_keys.lastIndexOf(diagramKey)) return;
 
   const { elements, references } = document.model;
-  if (elements.filter(element => element.id === source).length !== 1) return;
+  const sourceEntries = elements.filter(element => element.id === source);
+  if (sourceEntries.length !== 1) return;
   const planes = elements.filter(element => element.type_name === 'bpmndi:BPMNPlane');
   const diagrams = elements.filter((element, index) => element.type_name === 'bpmndi:BPMNDiagram' &&
     (element.id || planes.some(plane => plane.parent === index)));
@@ -101,7 +102,34 @@ function canvasAppendSource(
   if (di.id && elements.some(element => element !== di && element.id === di.id &&
     (element.parent === planeIndex ||
       (element.parent === diagramIndex && element.type_name === 'bpmndi:BPMNLabelStyle')))) return;
-  return { source, bounds: shape.bounds, shapeKey, diagramKey };
+  // Match the source's structural containers, including inherited lane membership
+  // when the lane references the source's enclosing subprocess.
+  function ancestors(index: number): number[] {
+    const result: number[] = [];
+    for (let current: number | undefined = index; current !== undefined; current = elements[current].parent) {
+      result.push(current);
+    }
+    return result;
+  }
+  const sourceAncestors = new Set(ancestors(elements.indexOf(sourceEntries[0])));
+  const containerIds = new Set([...sourceAncestors].map(index => elements[index].id));
+  for (const { owner, target, property } of references) {
+    if (target === undefined || !sourceAncestors.has(target)) continue;
+    if (property === 'flowNodeRef' && elements[owner].type_name === 'bpmn:Lane') {
+      for (const index of ancestors(owner)) {
+        if (elements[index].type_name === 'bpmn:Lane') containerIds.add(elements[index].id);
+      }
+    } else if (property === 'processRef' && elements[owner].type_name === 'bpmn:Participant') {
+      containerIds.add(elements[owner].id);
+    }
+  }
+  const sourceBounds = shape.bounds;
+  const backgroundKeys = new Set(details.drawing.shapes.flatMap(({ id, kind, expanded, bounds }, index) =>
+    containerIds.has(id) && (kind === 'pool' || kind === 'lane' || (kind === 'subprocess' && expanded)) &&
+    bounds.x <= sourceBounds.x && bounds.y <= sourceBounds.y &&
+    bounds.x + bounds.width >= sourceBounds.x + sourceBounds.width &&
+    bounds.y + bounds.height >= sourceBounds.y + sourceBounds.height ? [details.shape_keys[index]] : []));
+  return { source, bounds: sourceBounds, shapeKey, diagramKey, backgroundKeys };
 }
 
 function segmentOverlaps(a: Point, b: Point, left: number, top: number, right: number, bottom: number) {
@@ -157,13 +185,17 @@ function Diagram({
     const button = appendButton.current;
     if (!append || !viewport || !button) return;
     const root = viewport.querySelector('svg');
-    const group = Array.from(root?.querySelectorAll<SVGGElement>('[data-di-key]') ?? [])
-      .find(group => group.dataset.diKey === append.shapeKey);
+    const shapes = Array.from(root?.querySelectorAll<SVGGElement>('[data-element]:not([data-kind="edge"])') ?? []);
+    const group = shapes.find(group => group.dataset.diKey === append.shapeKey);
     if (!root || !group) {
       button.removeAttribute('data-positioned');
       return;
     }
     const { x, y, width, height } = append.bounds;
+    const neighbors = shapes.filter(shape => shape !== group).flatMap(shape =>
+      // The renderer draws the enclosing fill first. Keep its label and other
+      // foreground details as obstacles, along with every unrelated shape.
+      Array.from(shape.children).slice(append.backgroundKeys.has(shape.dataset.diKey ?? '') ? 1 : 0));
     const position = () => {
       const matrix = group.getScreenCTM();
       const rootMatrix = root.getScreenCTM();
@@ -193,8 +225,15 @@ function Diagram({
       ];
       const routes = drawing.edges.map(edge => edge.points.map(point =>
         new DOMPoint(point.x, point.y).matrixTransform(rootMatrix)));
+      // DOM bounds include rendered geometry and labels. Allow for the 4px
+      // focus outline, subpixel rounding, and up to 2 SVG units of half-stroke.
+      const clearance = 5 + 2 * Math.max(Math.hypot(rootMatrix.a, rootMatrix.b), Math.hypot(rootMatrix.c, rootMatrix.d));
+      const obstacles = neighbors.map(neighbor => neighbor.getBoundingClientRect());
       const anchor = candidates.find(({ x, y }) =>
         x >= frame.left + gap && x <= right && y >= frame.top + gap && y <= bottom &&
+        !obstacles.some(rect =>
+          x - clearance < rect.right && x + size.width + clearance > rect.left &&
+          y - clearance < rect.bottom && y + size.height + clearance > rect.top) &&
         !routes.some(points => points.some((point, index) => index > 0 &&
           segmentOverlaps(points[index - 1], point, x - 3, y - 3, x + size.width + 3, y + size.height + 3))));
       button.toggleAttribute('data-positioned', Boolean(anchor));
