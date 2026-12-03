@@ -193,7 +193,7 @@ pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
   guard kind(boundary, "BoundaryEvent") &&
     event_defs(doc, boundary) is [timer] &&
     kind(timer, "TimerEventDefinition") &&
-    doc.resolve(boundary, attr(boundary, "attachedToRef")) is Some(host) &&
+    doc.resolve_ref_attribute(boundary, "attachedToRef") is Some(host) &&
     host.parent == boundary.parent &&
     (is_a(doc, host, "Task") || kind(host, "SubProcess")) else {
     return None

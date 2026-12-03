@@ -6,7 +6,7 @@ import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const draft = readFileSync(new URL('./engine-interchange/boundary-timer-draft.bpmn', import.meta.url), 'utf8');
-const boundary = '<bpmn:boundaryEvent id="Timer" name="Timeout" attachedToRef=" local:Review " cancelActivity="1" ext:note="keep">';
+const boundary = '<bpmn:boundaryEvent id="Timer" name="Timeout" attachedToRef=" local:Review " cancelActivity="true" ext:note="keep">';
 const closing = '</bpmn:boundaryEvent>';
 const outgoing = '<bpmn:sequenceFlow id="Expired" sourceRef="local:Timer" targetRef="local:Escalate"/>';
 const withBoundary = (children = '', start = boundary) => draft
@@ -56,6 +56,43 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
     }
   });
 
+  test(name + ': boundary timer routes ignore opaque BPMN extension descendants', () => {
+    const metadata = '<ext:route><ext:sequenceFlow sourceRef="local:Timer" targetRef="Timer">'
+      + '<ext:sourceRef>Timer</ext:sourceRef><ext:targetRef>local:Timer</ext:targetRef>'
+      + '</ext:sequenceFlow></ext:route>';
+    const extensions = `<bpmn:extensionElements>${metadata}</bpmn:extensionElements>`;
+    const xml = withBoundary(extensions + '<bpmn:outgoing>local:Expired</bpmn:outgoing>');
+    const editor = bpmn.createEditor(bpmn.parse(xml));
+    try {
+      const before = editor.state();
+      assert.equal(editor.canAddBoundaryTimer('Timer'), true);
+      const after = editor.apply(add('15'));
+      const insertion = /<bpmn:timerEventDefinition(?: xmlns:bpmn="[^"]+")?>\s*<bpmn:timeDuration(?: xmlns:bpmn="[^"]+")?>PT15M<\/bpmn:timeDuration>\s*<\/bpmn:timerEventDefinition>/;
+      assert.match(after.xml, insertion);
+      assert.equal(after.xml.replace(insertion, ''), before.xml);
+      assert.ok(after.xml.includes(extensions));
+      assert.ok(after.xml.includes(outgoing));
+    } finally {
+      editor.dispose();
+    }
+
+    for (const [label, invalid] of [
+      ['real incoming flow', xml.replace('targetRef="Review"', 'targetRef="Timer"')],
+      ['foreign flow outside BPMN extensions', xml.replace('</bpmn:process>',
+        `<ext:extensionElements>${metadata}</ext:extensionElements></bpmn:process>`)],
+    ]) {
+      const rejected = bpmn.createEditor(bpmn.parse(invalid));
+      try {
+        const before = rejected.state();
+        assert.equal(rejected.canAddBoundaryTimer('Timer'), false, label);
+        reject(rejected, '15', 'unsupported-boundary-timer');
+        assert.deepEqual(rejected.state(), before, label);
+      } finally {
+        rejected.dispose();
+      }
+    }
+  });
+
   test(name + ': unavailable boundary timers reject without changing the document or history', () => {
     const unsupported = [
       ['inline timer', withBoundary('<bpmn:timerEventDefinition><bpmn:timeDuration>PT2M</bpmn:timeDuration></bpmn:timerEventDefinition>')],
@@ -68,9 +105,15 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
       ['malformed incoming route', withBoundary().replace('targetRef="Review"/>', '><bpmn:targetRef>Timer</bpmn:targetRef></bpmn:sequenceFlow>')],
       ['unsupported content', withBoundary('<bpmn:dataOutput id="Data"/>')],
       ['mixed text', withBoundary('opaque')],
-      ['noninterrupting', withBoundary('', boundary.replace('cancelActivity="1"', 'cancelActivity="0"'))],
-      ['malformed Boolean', withBoundary('', boundary.replace('cancelActivity="1"', 'cancelActivity="yes"'))],
-      ['parallel multiple', withBoundary('', boundary.replace('cancelActivity="1"', 'parallelMultiple="true"'))],
+      ['noninterrupting', withBoundary('', boundary.replace('cancelActivity="true"', 'cancelActivity="0"'))],
+      ['numeric interrupting', withBoundary('', boundary.replace('cancelActivity="true"', 'cancelActivity="1"'))],
+      ['padded interrupting', withBoundary('', boundary.replace('cancelActivity="true"', 'cancelActivity=" true "'))],
+      ['padded numeric interrupting', withBoundary('', boundary.replace('cancelActivity="true"', 'cancelActivity=" 1 "'))],
+      ['padded noninterrupting', withBoundary('', boundary.replace('cancelActivity="true"', 'cancelActivity=" false "'))],
+      ['malformed Boolean', withBoundary('', boundary.replace('cancelActivity="true"', 'cancelActivity="yes"'))],
+      ['foreign interrupting attribute', withBoundary('', boundary.replace('cancelActivity=', 'ext:cancelActivity='))],
+      ['competing interrupting attribute', withBoundary('', boundary.replace('ext:note=', 'ext:cancelActivity='))],
+      ['parallel multiple', withBoundary('', boundary.replace('cancelActivity="true"', 'parallelMultiple="true"'))],
       ['external attachment', withBoundary('', boundary.replace('local:Review', 'foreign:Review'))],
       ['unknown prefix', withBoundary('', boundary.replace('local:Review', 'unbound:Review'))],
       ['noncanonical QName', withBoundary('', boundary.replace('local:Review', ':Review'))],
@@ -100,8 +143,75 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
     }
   });
 
+  test(name + ': validates triggeredByEvent on a boundary timer route target', () => {
+    const cases = [
+      ['', true],
+      ['triggeredByEvent="false"', true],
+      ['triggeredByEvent="0"', true],
+      ['triggeredByEvent="&#x9;false&#xA;"', true],
+      ['triggeredByEvent="&#xD;0 "', true],
+      ['triggeredByEvent="true"', false],
+      ['triggeredByEvent="1"', false],
+      ['triggeredByEvent="&#x9;true&#xA;"', false],
+      ['triggeredByEvent=" 1 "', false],
+      ['triggeredByEvent="yes"', false],
+      ['triggeredByEvent=" yes "', false],
+      ['triggeredByEvent="&#xA0;false&#xA0;"', false],
+      ['ext:triggeredByEvent="false"', false],
+      ['triggeredByEvent="false" ext:triggeredByEvent="false"', false],
+    ];
+    for (const [attrs, allowed] of cases) {
+      const xml = withBoundary().replace('<bpmn:userTask id="Escalate" name="Escalate"/>',
+        `<bpmn:subProcess id="Escalate" ${attrs}/>`);
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        const before = editor.state();
+        assert.equal(editor.canAddBoundaryTimer('Timer'), allowed, attrs);
+        if (allowed) {
+          assert.match(editor.apply(add('15')).xml, />PT15M<\/bpmn:timeDuration>/);
+          assert.equal(editor.undo().xml, before.xml);
+        } else {
+          reject(editor, '15', 'unsupported-boundary-timer');
+          assert.deepEqual(editor.state(), before, attrs);
+        }
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
+  test(name + ': manually triggers an authored timer with a padded attachment', () => {
+    for (const attachment of [' Review ', ' local:Review ']) {
+      const xml = withBoundary('', boundary.replace(' local:Review ', attachment).replace(' cancelActivity="true"', ''));
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        const before = editor.state();
+        assert.equal(editor.canAddBoundaryTimer('Timer'), true);
+        const authored = editor.apply(add('15'));
+        assert.ok(authored.xml.includes(`attachedToRef="${attachment}"`));
+        assert.deepEqual(bpmn.validateSimulation(authored, 'BoundaryTimerProcess'), []);
+        const sim = bpmn.createSimulator(authored, 'BoundaryTimerProcess');
+        try {
+          assert.deepEqual(sim.step().tokens.map(token => token.at), ['Review']);
+          assert.deepEqual(sim.boundaryTargets().map(target => target.host_id), ['Review']);
+          const fired = sim.triggerBoundary('Timer');
+          assert.deepEqual(fired.tokens.map(token => token.at), ['Escalate']);
+          assert.ok(fired.transitions.some(transition => transition.action === 'cancel' && transition.from === 'Review'));
+        } finally {
+          sim.dispose();
+        }
+        assert.deepEqual(editor.state(), authored);
+        assert.equal(editor.undo().xml, before.xml);
+        assert.equal(editor.state().canUndo, false);
+        assert.equal(editor.redo().xml, authored.xml);
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
   test(name + ': accepts explicitly interrupting bare attachments in a standard subprocess', () => {
-    const xml = withBoundary('', boundary.replace(' local:Review ', 'Review').replace('cancelActivity="1"', 'cancelActivity="true"'))
+    const xml = withBoundary('', boundary.replace(' local:Review ', 'Review'))
       .replace('<bpmn:startEvent', '<bpmn:subProcess id="Nested"><bpmn:startEvent')
       .replace('</bpmn:process>', '</bpmn:subProcess></bpmn:process>');
     const editor = bpmn.createEditor(bpmn.parse(xml));

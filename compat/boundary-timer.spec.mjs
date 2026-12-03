@@ -125,6 +125,8 @@ test('keeps timer authoring in Modeler and rejects non-decimal minutes', async (
 
 for (const [name, original, replacement] of [
   ['noninterrupting', 'attachedToRef="Review"', 'attachedToRef="Review" cancelActivity="false"'],
+  ['numeric interrupting', 'attachedToRef="Review"', 'attachedToRef="Review" cancelActivity="1"'],
+  ['padded interrupting', 'attachedToRef="Review"', 'attachedToRef="Review" cancelActivity=" true "'],
   ['ambiguous', 'id="Escalate"', 'id="Review"'],
 ]) {
   test('hides timer authoring for the ' + name + ' boundary event', async ({ page }) => {
@@ -140,6 +142,7 @@ for (const [name, original, replacement] of [
     await expect(item).toHaveAttribute('aria-pressed', 'true');
     await expect(durationInput(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
     expect(await download(page)).toEqual(baseline);
   });
 }

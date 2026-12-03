@@ -86,11 +86,27 @@ fn has_timer_endpoint(
 }
 
 ///|
+fn inside_bpmn_extension_elements(doc : Document, entry : @model.Entry) -> Bool {
+  for ancestor = doc.parent(entry) {
+    guard ancestor is Some(parent) else { return false }
+    if standard_timer_element(
+        doc, parent, "extensionElements", "ExtensionElements",
+      ) {
+      return true
+    }
+    continue doc.parent(parent)
+  }
+}
+
+///|
 fn valid_timer_routes(doc : Document, boundary : @model.Entry) -> Bool {
   let boundary_id = id(boundary)
   let outgoing : Set[String] = Set([])
   for flow in doc.entries {
     guard flow.node.name_part == "sequenceFlow" || kind(flow, "SequenceFlow") else {
+      continue
+    }
+    if inside_bpmn_extension_elements(doc, flow) {
       continue
     }
     // Inspect the spelling too so ambiguous or unresolved endpoints cannot
@@ -123,7 +139,7 @@ fn valid_timer_routes(doc : Document, boundary : @model.Entry) -> Bool {
       is_a(doc, target, "FlowNode") &&
       !kind(target, "StartEvent") &&
       !kind(target, "BoundaryEvent") &&
-      !is_true(doc, target, "triggeredByEvent") else {
+      timer_boolean(target, "triggeredByEvent", false) else {
       return false
     }
     outgoing.insert(id(flow))
@@ -161,7 +177,14 @@ fn timer_boolean(entry : @model.Entry, name : String, expected : Bool) -> Bool {
 
 ///|
 fn plain_timer_catch(doc : Document, event : @model.Entry) -> Bool {
-  guard timer_boolean(event, "cancelActivity", true) &&
+  // Keep authoring to the interrupting spelling shared by both engines and the renderer.
+  let interrupting = match
+    event.node.attributes.filter(a => a.name_part == "cancelActivity") {
+    [] => true
+    [a] => a.uri == "" && a.value == "true"
+    _ => false
+  }
+  guard interrupting &&
     timer_boolean(event, "parallelMultiple", false) &&
     event.node.text().trim(chars=" \t\r\n").is_empty() &&
     !event.node.attributes.any(a => {
