@@ -10,6 +10,13 @@ dist/bin/bpmn normalize --interoperable "$fixture/fixture.bpmn" > "$result/non-e
 node "$fixture/export-executable.mjs" "$result/non-executable.bpmn" > "$result/exported.bpmn"
 dist/bin/bpmn normalize --interoperable "$fixture/approval-xor.bpmn" > "$result/exported-approval.bpmn"
 node "$fixture/export-approval.mjs" > "$result/exported-authored-approval.bpmn"
+if [[ -n ${BOUNDARY_TIMER_BROWSER_XML:-} ]]; then
+  cp -- "$BOUNDARY_TIMER_BROWSER_XML" "$result/exported-boundary-timer.bpmn"
+  echo "Boundary timer source: Workbench Playwright download"
+else
+  node "$fixture/export-boundary-timer.mjs" > "$result/exported-boundary-timer.bpmn"
+  echo "Boundary timer source: JS editor"
+fi
 mvn -B -q -f "$fixture/pom.xml" compile dependency:build-classpath -Dmdep.outputFile="$result/classpath"
 node "$fixture/export-message.mjs" | tee "$result/exported-message.bpmn" \
   | java -cp "$fixture/target/classes:$(cat "$result/classpath")" Interchange "$result"

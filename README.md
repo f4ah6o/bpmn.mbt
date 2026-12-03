@@ -18,6 +18,8 @@ The workbench has a Modeler, a Viewer, and a two-file Compare view. Open a BPMN 
 
 In the Modeler, open **Process settings** to set `isExecutable` to **Yes**, **No**, or **Unspecified**. The entry appears when the active diagram plane directly resolves to a single top-level BPMN Process. A document without authored DI can use an unambiguous generated preview, as **New** does. Saving **Unspecified** removes the attribute. Engines may require additional deployment settings.
 
+In the Modeler, select a User Task and choose **Boundary event** to dock the event to the task. Use **Connect elements** to route the event to the timeout path. Select the boundary event, enter **Timer duration (minutes)** as an ASCII integer from 1 to 1440 with no leading zeros, and choose **Add boundary timer**. The timer interrupts the attached task and stores one duration such as `PT1M`. The edit preserves the attachment, connections and diagram geometry and takes one Undo step. The control is available only for a plain interrupting Boundary Event with an unambiguous local User Task attachment in the same flow scope. The `cancelActivity` attribute must be absent (the interrupting default) or written exactly as `cancelActivity="true"`. Imported event definitions stay read-only in this control.
+
 Use **Interoperable BPMN ↓**, CLI `normalize --interoperable`, MoonBit `stringify_interoperable`, or JS and Wasm GC `stringifyInteroperable` to export resolved, unambiguous BPMN and DI references as bare IDs, trimming surrounding XML whitespace. The regular BPMN download and `stringify` preserve the authored reference spelling.
 
 ## Native CLI
@@ -58,6 +60,8 @@ editor.dispose();
 The editor retains up to 50 undo and redo snapshots in total. Set the limit with `Editor::new(doc, history_limit=20)` or `createEditor(doc, { historyLimit: 20 })`. A limit of zero disables history. A failed edit preserves the current document and both history stacks.
 
 For an Exclusive Gateway, open **Default sequence flow** in the Modeler inspector to choose an outgoing flow or clear the current default. Eligible flows have resolved endpoints in the gateway’s immediate scope and no condition expression. The edit preserves diagram geometry and is undoable. Use MoonBit `SetGatewayDefault(id=..., flow_id=...)` or JS and Wasm GC `editor.apply({ type: 'setGatewayDefault', id, flowId })`. Pass `None` or `null` to clear. The corresponding `gateway_default_options` and `gatewayDefaultOptions` editor methods report the imported reference, its resolved choice when available, and eligible replacements.
+
+Use MoonBit `Editor::can_add_boundary_timer(id)` or JS and Wasm GC `editor.canAddBoundaryTimer(id)` to check the same eligibility as the Inspector. Apply MoonBit `AddBoundaryTimer(id=..., minutes="1")` or JS and Wasm GC `editor.apply({ type: 'addBoundaryTimer', id, minutes: '1' })`. The string input follows the same minute syntax as the Inspector.
 
 Change or clear an Exclusive Gateway’s default flow before adding or editing a condition on that flow. Imported expressions remain visible; plain conditions can be cleared without removing decorated expression content.
 

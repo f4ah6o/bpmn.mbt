@@ -97,6 +97,7 @@ pub(all) enum Command {
   ReplaceTask(id~ : String, type_name~ : String)
   BindMessage(id~ : String, binding~ : @modeling.MessageBinding)
   RebindMessage(id~ : String, binding~ : @modeling.MessageBinding)
+  AddBoundaryTimer(id~ : String, minutes~ : String)
   UpdateWaypoints(address~ : @di.DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
@@ -174,6 +175,7 @@ pub fn Editor::apply_batch(Self, Array[Command], diagram_id? : String) -> Array[
 pub fn Editor::apply_batch_on_diagram(Self, Array[Command], String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::apply_on_diagram(Self, Command, String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::arrange_selection(Self, Array[String], String, ArrangeMode) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::can_add_boundary_timer(Self, String) -> Bool
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
 pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure

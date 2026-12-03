@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add a one-shot interrupting timer to a plain Boundary Event attached to a User Task from the Modeler Inspector. Enter 1–1440 whole minutes and use Undo to restore the original event and its connections.
+
 - Open **Process settings** in the Modeler when the active diagram directly identifies a top-level BPMN Process. Set or clear its executable flag in the Inspector and undo the edit in one step.
 
 - Workbench Lint warns when an earlier unconditional flow can take precedence over a later conditional flow at an Exclusive Gateway. Activate the warning to select the affected flow and focus its properties. Exports remain available.

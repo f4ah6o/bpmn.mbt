@@ -49,6 +49,7 @@ pub(all) enum Command {
   ReplaceTask(id~ : String, type_name~ : String)
   BindMessage(id~ : String, binding~ : MessageBinding)
   RebindMessage(id~ : String, binding~ : MessageBinding)
+  AddBoundaryTimer(id~ : String, minutes~ : String)
   UpdateWaypoints(address~ : DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
@@ -130,6 +131,12 @@ pub fn Editor::message_rebinding_options(
   id : String,
 ) -> MessageRebindingOptions? {
   @modeling.message_rebinding_options(self.current, id)
+}
+
+///|
+/// Report whether a plain interrupting Boundary Event can receive a timer.
+pub fn Editor::can_add_boundary_timer(self : Editor, id : String) -> Bool {
+  @modeling.can_add_boundary_timer(self.current, id)
 }
 
 ///|
@@ -446,6 +453,8 @@ fn edit_candidate(
       @modeling.bind_message(candidate, required(candidate, id), binding)
     RebindMessage(id~, binding~) =>
       @modeling.rebind_message(candidate, required(candidate, id), binding)
+    AddBoundaryTimer(id~, minutes~) =>
+      @modeling.add_boundary_timer(candidate, id, minutes)
     UpdateWaypoints(address~, points~) =>
       @modeling.update_waypoints(
         candidate,

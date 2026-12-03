@@ -2,10 +2,33 @@
 using @graph {type Connections, connections, event_defs, has_condition}
 
 ///|
-using @model_ops {attr, children_of, id, is_a, is_true, kind, node_ref}
+using @model_ops {children_of, id, is_a, is_true, kind, node_ref}
 
 ///|
 using @model {type Diagnostic, type Document}
+
+///|
+fn inside_bpmn_metadata(doc : Document, entry : @model.Entry) -> Bool {
+  @model_ops.inside_bpmn_metadata(doc, entry, (parent, name, type_name) => {
+    parent.node.uri == @model.bpmn &&
+    parent.node.name_part == name &&
+    kind(parent, type_name)
+  })
+}
+
+///|
+fn execution_connections(doc : Document) -> Connections {
+  // BPMN-looking metadata stays in the XML index but has no execution edges.
+  let references = doc
+    .references()
+    .filter(reference => {
+      kind(reference.owner, "SequenceFlow") &&
+      reference.target is Some(target) &&
+      !inside_bpmn_metadata(doc, reference.owner) &&
+      !inside_bpmn_metadata(doc, target)
+    })
+  connections(references, from_endpoints=true)
+}
 
 ///|
 pub fn validate_simulation(
@@ -13,12 +36,8 @@ pub fn validate_simulation(
   process_id : String,
   start_id? : String,
 ) -> Array[Diagnostic] {
-  validate_graph(
-    doc,
-    process_id,
-    start_id,
-    connections(doc.references(), from_endpoints=true),
-  )
+  let (_, issues) = validate_graph(doc, process_id, start_id)
+  issues
 }
 
 ///|
@@ -26,17 +45,22 @@ pub fn validate_graph(
   doc : Document,
   process_id : String,
   start_id : String?,
-  graph : Connections,
-) -> Array[Diagnostic] {
+) -> (Connections, Array[Diagnostic]) {
+  let graph = execution_connections(doc)
   let issues = []
-  guard doc.lookup(process_id) is Some(process) && kind(process, "Process") else {
-    return [
-      @model.diagnostic(
-        "invalid-process",
-        "Simulation requires a BPMN process",
-        element_id=process_id,
-      ),
-    ]
+  guard doc.lookup(process_id) is Some(process) &&
+    kind(process, "Process") &&
+    !inside_bpmn_metadata(doc, process) else {
+    return (
+      graph,
+      [
+        @model.diagnostic(
+          "invalid-process",
+          "Simulation requires a BPMN process",
+          element_id=process_id,
+        ),
+      ],
+    )
   }
   if doc.diagnostics.any(fn(d) {
       d.code == "duplicate-id" && d.element_id == Some(process_id)
@@ -76,7 +100,7 @@ pub fn validate_graph(
       }
       if kind(e, "SequenceFlow") {
         for endpoint in ["sourceRef", "targetRef"] {
-          let target = doc.resolve(e, attr(e, endpoint))
+          let target = doc.resolve_ref_attribute(e, endpoint)
           if !(target is Some(node) &&
             node.parent == e.parent &&
             is_a(doc, node, "FlowNode")) {
@@ -157,7 +181,7 @@ pub fn validate_graph(
     }
   }
   inspect_scope(process, start_id)
-  issues
+  (graph, issues)
 }
 
 ///|
@@ -191,9 +215,10 @@ pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
 ///|
 pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
   guard kind(boundary, "BoundaryEvent") &&
+    !inside_bpmn_metadata(doc, boundary) &&
     event_defs(doc, boundary) is [timer] &&
     kind(timer, "TimerEventDefinition") &&
-    doc.resolve(boundary, attr(boundary, "attachedToRef")) is Some(host) &&
+    doc.resolve_ref_attribute(boundary, "attachedToRef") is Some(host) &&
     host.parent == boundary.parent &&
     (is_a(doc, host, "Task") || kind(host, "SubProcess")) else {
     return None

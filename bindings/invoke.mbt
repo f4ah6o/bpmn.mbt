@@ -153,6 +153,8 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
     "replaceTask" => ReplaceTask(id~, type_name=string(args, "elementType"))
     "bindMessage" => BindMessage(id~, binding=message_binding(args))
     "rebindMessage" => RebindMessage(id~, binding=message_binding(args))
+    "addBoundaryTimer" =>
+      AddBoundaryTimer(id~, minutes=optional(args, "minutes").unwrap_or(""))
     "updateWaypoints" =>
       UpdateWaypoints(
         address=di_address(args),
@@ -413,6 +415,8 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       Json::object(value)
     }
     "editorState" => editor_state(require_editor(args))
+    "canAddBoundaryTimer" =>
+      json(require_editor(args).can_add_boundary_timer(string(args, "id")))
     "gatewayDefaultOptions" =>
       match require_editor(args).gateway_default_options(string(args, "id")) {
         Some(options) => json(options)

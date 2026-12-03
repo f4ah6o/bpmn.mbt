@@ -52,6 +52,7 @@ export function createApi(invoke) {
       const state = (name, args) => ({ ...op(name, args), extensions: doc.extensions ?? [] });
       return {
         state: () => state('editorState'),
+        canAddBoundaryTimer: (id) => op('canAddBoundaryTimer', { id }),
         gatewayDefaultOptions: (id) => op('gatewayDefaultOptions', { id }),
         messageBindingOptions: (id) => op('messageBindingOptions', { id }),
         messageRebindingOptions: (id) => op('messageRebindingOptions', { id }),
