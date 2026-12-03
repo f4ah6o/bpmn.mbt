@@ -11,6 +11,9 @@ import './styles.css';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI';
+const COLLABORATION_ROOT_TYPES = new Set([
+  'bpmn:Collaboration', 'bpmn:Choreography', 'bpmn:GlobalChoreographyTask', 'bpmn:GlobalConversation',
+]);
 const EMPTY = `<bpmn:definitions xmlns:bpmn="${MODEL}" id="Definitions" targetNamespace="urn:bpmn-mbt:local"><bpmn:process id="Process_1" name="Untitled process"/></bpmn:definitions>`;
 const palette = [
   ['StartEvent', 'Start event', '○'], ['EndEvent', 'End event', '◎'],
@@ -123,6 +126,42 @@ function activeProcess(state: Document, preview: Document, details: DetailedDraw
   const source = state.model.elements[target];
   if (source?.id === process.id && source.type_name === process.type_name && source.uri === MODEL &&
       source.tag === 'process' && source.parent === 0) return process.id;
+}
+
+function canSavePreviewLayout(state: Document, preview: Document, details: DetailedDrawing, activeProcessId?: string) {
+  const { drawing, diagram_keys } = details;
+  if (!activeProcessId || preview === state || diagram_keys.length !== 1 || !drawing.shapes.length ||
+      state.diagnostics.length || preview.diagnostics.length || drawing.diagnostics.length) return false;
+
+  const { elements } = state.model;
+  const processes = elements.filter(element => element.type_name === 'bpmn:Process');
+  if (processes.length !== 1 || elements.some(element =>
+    element.uri === BPMNDI || element.type_name.startsWith('bpmndi:') ||
+    element.type_name === 'bpmn:Participant' ||
+    (element.parent === 0 && element.uri === MODEL && COLLABORATION_ROOT_TYPES.has(element.type_name)) ||
+    // Layout appends DI, but BPMN definitions require relationships after diagrams.
+    (element.parent === 0 && element.uri === MODEL && element.tag === 'relationship'))) return false;
+
+  const [process] = processes;
+  if (process.id !== activeProcessId) return false;
+
+  // Each visible element must identify a unique descendant of the same process.
+  const ids = new Set<string>();
+  const scopedIds = new Set<string>();
+  const scope = new Set<number>();
+  for (const [index, element] of elements.entries()) {
+    const inScope = element.parent !== undefined && scope.has(element.parent);
+    if (element === process || inScope) scope.add(index);
+    if (!element.id) continue;
+    if (ids.has(element.id)) return false;
+    ids.add(element.id);
+    if (inScope) scopedIds.add(element.id);
+  }
+  const shapes = new Set(drawing.shapes.map(shape => shape.id));
+  return drawing.shapes.every(shape => scopedIds.delete(shape.id)) &&
+    drawing.edges.every(edge => scopedIds.delete(edge.id) &&
+      edge.source_id !== undefined && shapes.has(edge.source_id) &&
+      edge.target_id !== undefined && shapes.has(edge.target_id));
 }
 
 function canvasAppendSource(
@@ -802,6 +841,8 @@ function App() {
   const drawing = details.drawing;
   const processSettingsId = useMemo(() => editable ? activeProcess(state, preview, details, diagramKey) : undefined,
     [editable, state, preview, details, diagramKey]);
+  const savePreviewLayout = useMemo(() => canSavePreviewLayout(state, preview, details, processSettingsId),
+    [state, preview, details, processSettingsId]);
   const settingsProcess = processSettingsSelection === processSettingsId ? processSettingsId : undefined;
   const selected = settingsProcess ?? (selection.length === 1 ? selection[0].id : '');
   const arrangeShapeKeys = useMemo(() => [...new Set(selection.flatMap(item => {
@@ -1391,6 +1432,13 @@ function App() {
               setError(errorText(error));
             }
           }}>Interoperable BPMN ↓</button>
+          {savePreviewLayout && <button onClick={() => {
+            try {
+              download(filename + '.preview-layout.bpmn', bpmn.stringifyInteroperable(preview), 'application/xml');
+            } catch (error) {
+              setError(errorText(error));
+            }
+          }}>Save BPMN with preview layout</button>}
           <button onClick={() => download(filename + '.svg', svg, 'image/svg+xml')}>SVG ↓</button>
         </div>
       </div>

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Use **Save BPMN with preview layout** in the Modeler to download a BPMN file with the displayed layout for an eligible single process without diagram information. The open document keeps its original layout state.
+
 - Update a supported interrupting boundary timer in the Modeler Inspector, including after reopening a BPMN file. The Inspector shows the current whole-minute duration and a change takes one Undo step.
 
 - Add a one-shot interrupting timer to a plain Boundary Event attached to a User Task from the Modeler Inspector. Enter 1–1440 whole minutes and use Undo to restore the original event and its connections.
