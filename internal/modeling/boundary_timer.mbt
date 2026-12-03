@@ -304,9 +304,22 @@ fn editable_timer_duration(
   doc : Document,
   id : String,
 ) -> (@tree.Element, String)? {
+  guard boundary_timer_target(doc, id, updating=true) is Some(event) else {
+    return None
+  }
+  // The shared check already validates the QName's scope and moddle type.
+  // Updating an existing timer also requires the schema's exact local name.
+  if event.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(value) {
+    let value = value.trim(chars=" \t\r\n")
+    let local_name = match value.split_once(":") {
+      Some((_, local_name)) => local_name
+      None => value
+    }
+    guard local_name == "tBoundaryEvent"[:] else { return None }
+  }
   // Namespace declarations are stored separately from attributes.
-  guard boundary_timer_target(doc, id, updating=true) is Some(event) &&
-    event.node.children().last() is Some(definition) &&
+  guard event.node.children().last() is Some(definition) &&
     definition.attributes.is_empty() &&
     definition.content.all(part => {
       match part {

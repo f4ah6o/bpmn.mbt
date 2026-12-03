@@ -7,6 +7,7 @@ import { loadBpmn } from '../dist/bindings/wasm.mjs';
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const draft = readFileSync(new URL('./engine-interchange/boundary-timer-draft.bpmn', import.meta.url), 'utf8');
 const documentationDraft = readFileSync(new URL('./fixtures/boundary-timer-documentation.bpmn', import.meta.url), 'utf8');
+const bpmnNamespace = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const boundary = '<bpmn:boundaryEvent id="Timer" name="Timeout" attachedToRef=" local:Review " cancelActivity="true" ext:note="keep">';
 const closing = '</bpmn:boundaryEvent>';
 const outgoing = '<bpmn:sequenceFlow id="Expired" sourceRef="local:Timer" targetRef="local:Escalate"/>';
@@ -81,28 +82,45 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
     }
   });
 
-  test(name + ': authors and edits a timer on an explicitly typed standard Boundary Event', () => {
-    const type = 'xsi:type="bpmn:tBoundaryEvent"';
-    const xml = withBoundary('', boundary.replace('id="Timer"', `id="Timer" ${type}`));
-    const draftEditor = bpmn.createEditor(bpmn.parse(xml));
-    let authored;
-    try {
-      assert.equal(draftEditor.canAddBoundaryTimer('Timer'), true);
-      authored = draftEditor.apply(add('15'));
-      assert.ok(authored.xml.includes(type));
-      assert.ok(authored.xml.includes('>PT15M</bpmn:timeDuration>'));
-    } finally {
-      draftEditor.dispose();
-    }
+  for (const [type, declarations] of [
+    ['xsi:type="bpmn:tBoundaryEvent"', ''],
+    ['schema:type="foreign:tBoundaryEvent"',
+      `xmlns:schema="http://www.w3.org/2001/XMLSchema-instance" xmlns:foreign="${bpmnNamespace}"`],
+    ['xsi:type="tBoundaryEvent"', `xmlns="${bpmnNamespace}"`],
+  ]) {
+    test(name + ': authors and edits a timer with ' + type, () => {
+      const xml = withBoundary('', boundary.replace('id="Timer"', `id="Timer" ${type} ${declarations}`));
+      const draftEditor = bpmn.createEditor(bpmn.parse(xml));
+      let authored;
+      try {
+        assert.equal(draftEditor.canAddBoundaryTimer('Timer'), true);
+        authored = draftEditor.apply(add('15'));
+        assert.ok(authored.xml.includes(type));
+        assert.ok(authored.xml.includes('>PT15M</bpmn:timeDuration>'));
+      } finally {
+        draftEditor.dispose();
+      }
 
-    const editor = bpmn.createEditor(bpmn.parse(authored.xml));
+      const editor = bpmn.createEditor(bpmn.parse(authored.xml));
+      try {
+        const before = editor.state();
+        assert.equal(editor.boundaryTimerMinutes('Timer'), '15');
+        const after = editor.apply(update('30'));
+        assert.equal(after.xml, before.xml.replace('>PT15M<', '>PT30M<'));
+        assert.ok(after.xml.includes(type));
+        assert.equal(editor.boundaryTimerMinutes('Timer'), '30');
+      } finally {
+        editor.dispose();
+      }
+    });
+  }
+
+  test(name + ': retains timer creation on a Boundary Event with a registry type alias', () => {
+    const xml = withBoundary('', boundary.replace('id="Timer"', 'id="Timer" xsi:type="bpmn:BoundaryEvent"'));
+    const editor = bpmn.createEditor(bpmn.parse(xml));
     try {
-      const before = editor.state();
-      assert.equal(editor.boundaryTimerMinutes('Timer'), '15');
-      const after = editor.apply(update('30'));
-      assert.equal(after.xml, before.xml.replace('>PT15M<', '>PT30M<'));
-      assert.ok(after.xml.includes(type));
-      assert.equal(editor.boundaryTimerMinutes('Timer'), '30');
+      assert.equal(editor.canAddBoundaryTimer('Timer'), true);
+      assert.ok(editor.apply(add('15')).xml.includes('>PT15M</bpmn:timeDuration>'));
     } finally {
       editor.dispose();
     }
@@ -123,6 +141,18 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
       ['definition type alias', withBoundary(timer(duration, ' xsi:type="bpmn:tTimerEventDefinition"'))],
       ['foreign type on event', withTimer.replace('id="Timer"', 'id="Timer" xsi:type="foreign:tBoundaryEvent"')],
       ['wrong standard type on event', withTimer.replace('id="Timer"', 'id="Timer" xsi:type="bpmn:tStartEvent"')],
+      ...[
+        ['registry type alias', 'xsi:type="bpmn:BoundaryEvent"'],
+        ['registry type with alternate prefixes',
+          `xmlns:schema="http://www.w3.org/2001/XMLSchema-instance" xmlns:foreign="${bpmnNamespace}" schema:type="foreign:BoundaryEvent"`],
+        ['unprefixed registry type', `xmlns="${bpmnNamespace}" xsi:type="BoundaryEvent"`],
+        ['unprefixed type with foreign default namespace', 'xmlns="urn:foreign" xsi:type="tBoundaryEvent"'],
+        ['undeclared type prefix', 'xsi:type="unbound:tBoundaryEvent"'],
+        ['empty type prefix', `xmlns="${bpmnNamespace}" xsi:type=":tBoundaryEvent"`],
+      ].map(([label, attrs]) => [label, withTimer.replace('id="Timer"', `id="Timer" ${attrs}`)]),
+      ['locally shadowed type prefix', withTimer
+        .replace('xmlns:foreign="urn:foreign"', `xmlns:foreign="${bpmnNamespace}"`)
+        .replace('id="Timer"', 'id="Timer" xmlns:foreign="urn:shadow" xsi:type="foreign:tBoundaryEvent"')],
       ['vendor definition attribute', withBoundary(timer(duration, ' ext:note="keep"'))],
       ['definition comment', withBoundary(timer('<!-- keep -->' + duration))],
       ['definition CDATA', withBoundary(timer('<![CDATA[ ]]>' + duration))],
