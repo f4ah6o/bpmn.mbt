@@ -4,6 +4,8 @@
 
 ### Added
 
+- Open **Process settings** in the Modeler when the active diagram directly identifies a top-level BPMN Process. Set or clear its executable flag in the Inspector and undo the edit in one step.
+
 - Workbench Lint warns when an earlier unconditional flow can take precedence over a later conditional flow at an Exclusive Gateway. Activate the warning to select the affected flow and focus its properties. Exports remain available.
 
 - Set, change, or clear an exclusive gateway’s default outgoing sequence flow in the Modeler Inspector and the MoonBit, JS, and Wasm GC editor APIs. Assignments require an outgoing flow without a condition expression and preserve the diagram layout.
