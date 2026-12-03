@@ -132,9 +132,9 @@ fn bound_message_catch(
       duplicates.contains(definition_id) ||
       doc
       .references()
-      .any(ref => {
-        ref.property == "eventDefinitionRef" &&
-        ref.target is Some(target) &&
+      .any(reference => {
+        reference.property == "eventDefinitionRef" &&
+        reference.target is Some(target) &&
         target.index == definition.index
       })
     ) {
@@ -167,15 +167,15 @@ fn standard_message_definition_type(
     return true
   }
   let name = value.trim(chars=" \t\r\n").to_owned()
-  let (prefix, local) = match name.split_once(":") {
-    Some((prefix, local)) => {
+  let (prefix, local_name) = match name.split_once(":") {
+    Some((prefix, local_name)) => {
       guard @model.valid_id(prefix.to_owned()) else { return false }
-      (prefix.to_owned(), local.to_owned())
+      (prefix.to_owned(), local_name.to_owned())
     }
     None => ("", name)
   }
   definition.scope.get(prefix) == Some(@model.bpmn) &&
-  doc.registry.xsi_type(@model.bpmn, local) ==
+  doc.registry.xsi_type(@model.bpmn, local_name) ==
   Some("bpmn:MessageEventDefinition")
 }
 
