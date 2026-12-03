@@ -86,19 +86,6 @@ fn has_timer_endpoint(
 }
 
 ///|
-fn inside_bpmn_extension_elements(doc : Document, entry : @model.Entry) -> Bool {
-  for ancestor = doc.parent(entry) {
-    guard ancestor is Some(parent) else { return false }
-    if standard_timer_element(
-        doc, parent, "extensionElements", "ExtensionElements",
-      ) {
-      return true
-    }
-    continue doc.parent(parent)
-  }
-}
-
-///|
 fn valid_timer_routes(doc : Document, boundary : @model.Entry) -> Bool {
   let boundary_id = id(boundary)
   let outgoing : Set[String] = Set([])
@@ -106,7 +93,9 @@ fn valid_timer_routes(doc : Document, boundary : @model.Entry) -> Bool {
     guard flow.node.name_part == "sequenceFlow" || kind(flow, "SequenceFlow") else {
       continue
     }
-    if inside_bpmn_extension_elements(doc, flow) {
+    if @model_ops.inside_bpmn_metadata(doc, flow, (entry, name, type_name) => {
+        standard_timer_element(doc, entry, name, type_name)
+      }) {
       continue
     }
     // Inspect the spelling too so ambiguous or unresolved endpoints cannot

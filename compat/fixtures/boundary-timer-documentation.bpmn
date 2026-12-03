@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  id="BoundaryTimerDefinitions" targetNamespace="urn:bpmn-mbt:boundary-timer">
+  <bpmn:process id="BoundaryTimerProcess" isExecutable="true">
+    <bpmn:startEvent id="Start"/>
+    <bpmn:userTask id="Review" name="Review">
+      <bpmn:documentation>Example routes only.
+        <ext:meta xmlns:ext="urn:extension">
+          <bpmn:sequenceFlow id="DocumentedIncoming" sourceRef="Review" targetRef="Timer"/>
+          <bpmn:sequenceFlow id="DocumentedOutgoing" sourceRef="Timer" targetRef="NormalEnd"/>
+        </ext:meta>
+      </bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:endEvent id="NormalEnd"/>
+    <bpmn:userTask id="Escalate" name="Escalate"/>
+    <bpmn:endEvent id="TimeoutEnd"/>
+    <bpmn:boundaryEvent id="Timer" attachedToRef="Review" cancelActivity="true">
+      <bpmn:outgoing>Expired</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="Start" targetRef="Review"/>
+    <bpmn:sequenceFlow id="ToNormalEnd" sourceRef="Review" targetRef="NormalEnd"/>
+    <bpmn:sequenceFlow id="Expired" sourceRef="Timer" targetRef="Escalate"/>
+    <bpmn:sequenceFlow id="ToTimeoutEnd" sourceRef="Escalate" targetRef="TimeoutEnd"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -22,6 +22,23 @@ pub fn kind(entry : @model.Entry, name : String) -> Bool {
 }
 
 ///|
+pub fn inside_bpmn_metadata(
+  doc : Document,
+  entry : @model.Entry,
+  matches_element : (@model.Entry, String, String) -> Bool,
+) -> Bool {
+  // Callers keep their own namespace and xsi:type checks.
+  for ancestor = doc.parent(entry) {
+    guard ancestor is Some(parent) else { return false }
+    if matches_element(parent, "extensionElements", "ExtensionElements") ||
+      matches_element(parent, "documentation", "Documentation") {
+      return true
+    }
+    continue doc.parent(parent)
+  }
+}
+
+///|
 pub fn is_a(doc : Document, entry : @model.Entry, name : String) -> Bool {
   doc.is_a(entry, "bpmn:" + name)
 }

@@ -8,16 +8,12 @@ using @model_ops {children_of, id, is_a, is_true, kind, node_ref}
 using @model {type Diagnostic, type Document}
 
 ///|
-fn inside_extension_elements(doc : Document, entry : @model.Entry) -> Bool {
-  for ancestor = doc.parent(entry) {
-    guard ancestor is Some(parent) else { return false }
-    if parent.node.uri == @model.bpmn &&
-      parent.node.name_part == "extensionElements" &&
-      kind(parent, "ExtensionElements") {
-      return true
-    }
-    continue doc.parent(parent)
-  }
+fn inside_bpmn_metadata(doc : Document, entry : @model.Entry) -> Bool {
+  @model_ops.inside_bpmn_metadata(doc, entry, (parent, name, type_name) => {
+    parent.node.uri == @model.bpmn &&
+    parent.node.name_part == name &&
+    kind(parent, type_name)
+  })
 }
 
 ///|
@@ -28,8 +24,8 @@ fn execution_connections(doc : Document) -> Connections {
     .filter(reference => {
       kind(reference.owner, "SequenceFlow") &&
       reference.target is Some(target) &&
-      !inside_extension_elements(doc, reference.owner) &&
-      !inside_extension_elements(doc, target)
+      !inside_bpmn_metadata(doc, reference.owner) &&
+      !inside_bpmn_metadata(doc, target)
     })
   connections(references, from_endpoints=true)
 }
@@ -54,7 +50,7 @@ pub fn validate_graph(
   let issues = []
   guard doc.lookup(process_id) is Some(process) &&
     kind(process, "Process") &&
-    !inside_extension_elements(doc, process) else {
+    !inside_bpmn_metadata(doc, process) else {
     return (
       graph,
       [
@@ -219,7 +215,7 @@ pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
 ///|
 pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
   guard kind(boundary, "BoundaryEvent") &&
-    !inside_extension_elements(doc, boundary) &&
+    !inside_bpmn_metadata(doc, boundary) &&
     event_defs(doc, boundary) is [timer] &&
     kind(timer, "TimerEventDefinition") &&
     doc.resolve_ref_attribute(boundary, "attachedToRef") is Some(host) &&

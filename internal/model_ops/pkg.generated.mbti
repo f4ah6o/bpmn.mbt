@@ -21,6 +21,8 @@ pub fn has_child(@bpmn_moddle.Entry, String) -> Bool
 
 pub fn id(@bpmn_moddle.Entry) -> String
 
+pub fn inside_bpmn_metadata(@bpmn_moddle.Document, @bpmn_moddle.Entry, (@bpmn_moddle.Entry, String, String) -> Bool) -> Bool
+
 pub fn is_a(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Bool
 
 pub fn is_true(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Bool

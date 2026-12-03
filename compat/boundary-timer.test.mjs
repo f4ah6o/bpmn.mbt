@@ -6,6 +6,7 @@ import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const draft = readFileSync(new URL('./engine-interchange/boundary-timer-draft.bpmn', import.meta.url), 'utf8');
+const documentationDraft = readFileSync(new URL('./fixtures/boundary-timer-documentation.bpmn', import.meta.url), 'utf8');
 const boundary = '<bpmn:boundaryEvent id="Timer" name="Timeout" attachedToRef=" local:Review " cancelActivity="true" ext:note="keep">';
 const closing = '</bpmn:boundaryEvent>';
 const outgoing = '<bpmn:sequenceFlow id="Expired" sourceRef="local:Timer" targetRef="local:Escalate"/>';
@@ -218,11 +219,19 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
     }
   });
 
+  test(name + ': excludes documented sequence flows from timer simulation validation', () => {
+    const xml = documentationDraft.replace(closing,
+      '<bpmn:timerEventDefinition><bpmn:timeDuration>PT15M</bpmn:timeDuration></bpmn:timerEventDefinition>' + closing);
+    assert.deepEqual(bpmn.validateSimulation(bpmn.parse(xml), processId), []);
+  });
+
   for (const [label, xml, preserved] of [
     ['opaque BPMN graph entries', withBoundary('<bpmn:outgoing>local:Expired</bpmn:outgoing>')
       .replace('<bpmn:userTask id="Review" name="Review"/>',
       '<bpmn:userTask id="Review" name="Review"><bpmn:extensionElements>' + metadataRoutes
       + '</bpmn:extensionElements></bpmn:userTask>'), [metadataRoutes]],
+    ['opaque BPMN documentation', documentationDraft,
+      [documentationDraft.match(/<bpmn:documentation>[\s\S]*?<\/bpmn:documentation>/)[0]]],
     ['padded flow endpoints', withBoundary('<bpmn:outgoing>local:Expired</bpmn:outgoing>')
       .replace(outgoing, paddedRoute)
       .replace('sourceRef="Escalate" targetRef="TimeoutEnd"', paddedContinuation), [paddedRoute, paddedContinuation]],
@@ -246,7 +255,10 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
           assert.deepEqual(fired.tokens.map(token => [token.at, token.arrived_by]), [['Escalate', 'Expired']]);
           assert.ok(fired.transitions.some(t => t.action === 'cancel' && t.from === 'Review'));
           assert.deepEqual(sim.step().tokens.map(token => token.at), ['TimeoutEnd']);
-          assert.deepEqual(sim.step().tokens, []);
+          const completed = sim.step();
+          assert.deepEqual(completed.tokens, []);
+          assert.deepEqual(completed.diagnostics, []);
+          assert.ok(completed.transitions.some(t => t.action === 'end' && t.from === 'TimeoutEnd'));
           assert.deepEqual(sim.reset().tokens.map(token => token.at), ['Start']);
           assert.deepEqual(sim.step().tokens.map(token => token.at), ['Review']);
           assert.deepEqual(sim.step().tokens.map(token => token.at), ['NormalEnd']);
