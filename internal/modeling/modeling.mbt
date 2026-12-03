@@ -1820,19 +1820,66 @@ pub fn append_task(
 }
 
 ///|
-fn docked_point(p : Point, b : Bounds) -> Bool {
+fn docked_point(
+  doc : Document,
+  endpoint : @model.Entry,
+  p : Point,
+  b : Bounds,
+) -> Bool {
   let epsilon = 1.0e-7
-  let dx = p.x - b.x
-  let dy = p.y - b.y
+  let rx = b.width / 2.0
+  let ry = b.height / 2.0
+  let dx = (p.x - (b.x + rx)).abs()
+  let dy = (p.y - (b.y + ry)).abs()
+  if dx > rx + epsilon || dy > ry + epsilon {
+    return false
+  }
+  if rx > 0.0 && ry > 0.0 {
+    let x = dx / rx
+    let y = dy / ry
+    if is_a(doc, endpoint, "Event") {
+      return (x * x + y * y - 1.0).abs() <= epsilon
+    }
+    if is_a(doc, endpoint, "Gateway") {
+      return (x + y - 1.0).abs() <= epsilon
+    }
+    if is_a(doc, endpoint, "ConversationNode") {
+      return ((y - 1.0).abs() <= epsilon && x <= 0.5 + epsilon) ||
+        (x + y / 2.0 - 1.0).abs() <= epsilon
+    }
+    if is_a(doc, endpoint, "Activity") ||
+      is_a(doc, endpoint, "ChoreographyActivity") {
+      let corner_x = rx.min(8.0)
+      let corner_y = ry.min(8.0)
+      let ox = (dx - (rx - corner_x)) / corner_x
+      let oy = (dy - (ry - corner_y)) / corner_y
+      if ox > 0.0 && oy > 0.0 {
+        return (ox * ox + oy * oy - 1.0).abs() <= epsilon
+      }
+    }
+  }
+  (rx - dx).abs() <= epsilon || (ry - dy).abs() <= epsilon
+}
+
+///|
+fn retained_docking(point : Point, previous : Point?, bounds : Bounds) -> Bool {
+  guard previous is Some(p) && point.x == p.x && point.y == p.y else {
+    return false
+  }
+  // A middle bend edit must preserve a previously accepted, rounded endpoint.
+  // Do not grandfather off-box endpoints that the former rule would reject.
+  let epsilon = 1.0e-7
+  let dx = point.x - bounds.x
+  let dy = point.y - bounds.y
   dx >= -epsilon &&
-  dx <= b.width + epsilon &&
+  dx <= bounds.width + epsilon &&
   dy >= -epsilon &&
-  dy <= b.height + epsilon &&
+  dy <= bounds.height + epsilon &&
   (
     dx.abs() <= epsilon ||
-    (dx - b.width).abs() <= epsilon ||
+    (dx - bounds.width).abs() <= epsilon ||
     dy.abs() <= epsilon ||
-    (dy - b.height).abs() <= epsilon
+    (dy - bounds.height).abs() <= epsilon
   )
 }
 
@@ -1868,13 +1915,36 @@ pub fn update_waypoints(
     Some(geometry),
     {},
   )
-  guard a.bind(bounds_node).bind(read_bounds) is Some(source_bounds) &&
+  let authored = geometry.node
+    .children()
+    .filter(node => node.uri == @model.di && node.name_part == "waypoint")
+  let original_start = if authored.length() >= 2 {
+    waypoint(authored[0])
+  } else {
+    None
+  }
+  let original_end = if authored.length() >= 2 {
+    waypoint(authored[authored.length() - 1])
+  } else {
+    None
+  }
+  let new_start = points[0]
+  let new_end = points[points.length() - 1]
+  guard source is Some(source) &&
+    target is Some(target) &&
+    a.bind(bounds_node).bind(read_bounds) is Some(source_bounds) &&
     b.bind(bounds_node).bind(read_bounds) is Some(target_bounds) &&
-    docked_point(points[0], source_bounds) &&
-    docked_point(points[points.length() - 1], target_bounds) else {
+    (
+      docked_point(doc, source, new_start, source_bounds) ||
+      retained_docking(new_start, original_start, source_bounds)
+    ) &&
+    (
+      docked_point(doc, target, new_end, target_bounds) ||
+      retained_docking(new_end, original_end, target_bounds)
+    ) else {
     raise fail(
       "invalid-docking",
-      "The first and last waypoints must touch their selected shapes",
+      "The first and last waypoints must touch the selected shape outlines",
       id=id(edge),
     )
   }
