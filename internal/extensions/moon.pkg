@@ -1,5 +1,6 @@
 import {
   "f4ah6o/bpmn/internal/model_ops",
+  "f4ah6o/bpmn/internal/modeling",
   "f4ah6o/bpmn/bpmn_moddle" @model,
   "f4ah6o/bpmn/moddle" @schema,
   "f4ah6o/bpmn/moddle_xml" @tree,

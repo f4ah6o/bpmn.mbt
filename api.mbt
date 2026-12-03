@@ -145,6 +145,7 @@ pub struct PropertyField {
   key : String
   value : String
   kind : String
+  condition_edit : String?
 }
 
 ///|
@@ -328,7 +329,12 @@ fn public_diff(value : @diff.Diff) -> Diff {
 
 ///|
 fn public_property_field(value : @extensions.PropertyField) -> PropertyField {
-  { key: value.key, value: value.value, kind: value.kind, }
+  {
+    key: value.key,
+    value: value.value,
+    kind: value.kind,
+    condition_edit: value.condition_edit,
+  }
 }
 
 ///|

@@ -25,6 +25,7 @@ pub struct PropertyField {
   key : String
   value : String
   kind : String
+  condition_edit : String?
 }
 
 ///|
@@ -140,15 +141,25 @@ pub fn properties(
         })
         .unwrap_or(""),
       )
-    { key, kind, value, }
+    { key, kind, value, condition_edit: None, }
   })
   if kind(entry, "SequenceFlow") {
+    let expressions = condition_expressions(entry)
+    let condition_edit = if @modeling.is_exclusive_gateway_default(doc, entry) {
+      Some(
+        match expressions {
+          [node] if can_clear_condition(node) => "clear-only"
+          _ => "locked"
+        },
+      )
+    } else {
+      None
+    }
     result.push({
       key: "conditionExpression",
       kind: "Expression",
-      value: own_child(entry.node, @model.bpmn, "conditionExpression")
-      .map(node => node.text())
-      .unwrap_or(""),
+      value: expressions.get(0).map(node => node.text()).unwrap_or(""),
+      condition_edit,
     })
   }
   if kind(entry, "ServiceTask") ||
@@ -165,6 +176,7 @@ pub fn properties(
         key: "zeebe:taskDefinition:" + name,
         kind: "String",
         value: task.bind(fn(n) { n.get(name) }).unwrap_or(""),
+        condition_edit: None,
       })
     }
   }
@@ -179,7 +191,7 @@ pub fn set_property(
   value : String,
 ) -> Unit raise Failure {
   if key == "conditionExpression" && kind(entry, "SequenceFlow") {
-    set_condition(entry, value)
+    set_condition(doc, entry, value)
     return
   }
   for field in common_properties(doc, entry) {
@@ -224,12 +236,28 @@ pub fn set_property(
 }
 
 ///|
-fn set_condition(entry : @model.Entry, value : String) -> Unit raise Failure {
-  let expressions = entry.node
-    .children()
-    .filter(node => {
-      node.uri == @model.bpmn && node.name_part == "conditionExpression"
-    })
+fn condition_expressions(entry : @model.Entry) -> Array[@tree.Element] {
+  entry.node
+  .children()
+  .filter(node => {
+    node.uri == @model.bpmn && node.name_part == "conditionExpression"
+  })
+}
+
+///|
+fn can_clear_condition(node : @tree.Element) -> Bool {
+  node.attributes.is_empty() &&
+  !node.declarations.values().any(uri => uri != @model.bpmn) &&
+  node.content.all(item => item is @tree.Text(_))
+}
+
+///|
+fn set_condition(
+  doc : Document,
+  entry : @model.Entry,
+  value : String,
+) -> Unit raise Failure {
+  let expressions = condition_expressions(entry)
   if expressions.length() > 1 {
     raise fail(
       "ambiguous-condition",
@@ -237,11 +265,19 @@ fn set_condition(entry : @model.Entry, value : String) -> Unit raise Failure {
       id=id(entry),
     )
   }
-  if expressions.get(0) is Some(node) {
+  let existing = expressions.get(0)
+  if value != "" &&
+    existing.map(node => node.text()) != Some(value) &&
+    @modeling.is_exclusive_gateway_default(doc, entry) {
+    raise fail(
+      "conditioned-default-flow",
+      "Change or clear the gateway's default flow before adding or editing a condition",
+      id=id(entry),
+    )
+  }
+  if existing is Some(node) {
     if value == "" {
-      if !node.attributes.is_empty() ||
-        node.declarations.values().any(uri => uri != @model.bpmn) ||
-        node.content.any(item => !(item is @tree.Text(_))) {
+      if !can_clear_condition(node) {
         raise fail(
           "decorated-condition",
           "Clearing would remove authored expression content",

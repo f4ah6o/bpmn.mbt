@@ -8,9 +8,15 @@ try {
   assert.deepEqual(editor.gatewayDefaultOptions('Decision'), {
     alternatives: [{ id: 'ToEscalate', name: 'Escalate & review' }],
   });
-  const authored = editor.apply({ type: 'setGatewayDefault', id: 'Decision', flowId: 'ToEscalate' });
+  editor.apply({ type: 'setGatewayDefault', id: 'Decision', flowId: 'ToEscalate' });
   assert.equal(editor.gatewayDefaultOptions('Decision').current.id, 'ToEscalate');
-  process.stdout.write(bpmn.stringifyInteroperable(authored));
+  const beforeCondition = editor.state();
+  assert.throws(() => editor.apply({
+    type: 'setProperty', id: 'ToEscalate', property: 'conditionExpression', value: '${false}',
+  }), error => error.diagnostic?.code === 'conditioned-default-flow');
+  const preserved = editor.state();
+  assert.deepEqual(preserved, beforeCondition, 'the rejected expression leaves XML and history unchanged');
+  process.stdout.write(bpmn.stringifyInteroperable(preserved));
 } finally {
   editor.dispose();
 }

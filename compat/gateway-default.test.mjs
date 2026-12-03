@@ -206,3 +206,123 @@ for (const [backend, bpmn] of [['JS', js], ['Wasm', wasm]]) {
     }
   });
 }
+
+const editCondition = (value, id = 'ToEscalate') =>
+  ({ type: 'setProperty', id, property: 'conditionExpression', value });
+const conditionField = (editor, id = 'ToEscalate') =>
+  editor.properties(id).find(field => field.key === 'conditionExpression');
+const withCondition = (flow, condition) =>
+  flow.replace('/>', '>' + condition + '</bpmn:sequenceFlow>');
+const plainCondition = '<bpmn:conditionExpression>imported</bpmn:conditionExpression>';
+const decoratedCondition = '<bpmn:conditionExpression xmlns:ext="urn:preserved" xsi:type="bpmn:tFormalExpression" language="urn:example"><![CDATA[imported]]><!--keep--></bpmn:conditionExpression>';
+
+for (const [backend, bpmn] of [['JS', js], ['Wasm', wasm]]) {
+  test(backend + ': block only nonempty condition writes on the active default', () => {
+    const padded = fallback.replace('local:Decision', ' &#9;local:Decision&#13; ')
+      .replace('local:Escalate', ' &#10;local:Escalate ');
+    const source = bpmn.layout(bpmn.parse(withDefault.replace(fallback, fallback + alternative))).xml
+      .replace(oldDefault, ' default=" &#9;local:ToEscalate&#13; "')
+      .replace(fallback, padded);
+    for (const [imported, mode] of [
+      ['', 'locked'],
+      [plainCondition, 'clear-only'],
+      ['<bpmn:conditionExpression/>', 'clear-only'],
+      [decoratedCondition, 'locked'],
+      [plainCondition.repeat(2), 'locked'],
+    ]) {
+      const xml = imported ? source.replace(padded, withCondition(padded, imported)) : source;
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        assert.equal(editor.state().xml, xml);
+        assert.equal(conditionField(editor).condition_edit, mode);
+        assert.equal(conditionField(editor).value, imported.includes('imported') ? 'imported' : '');
+        const renamed = editor.apply({ type: 'setName', id: 'Approved', name: 'Changed' });
+        const before = editor.undo();
+        for (const value of ['new expression', ' \t']) {
+          reject(() => editor.applyBatch([setDefault(null), setDefault('Other'), editCondition(value, 'Other')]),
+            'conditioned-default-flow');
+          reject(() => editor.applyBatch([{ type: 'setName', id: 'Approved', name: 'Uncommitted' }, editCondition(value)]),
+            imported === plainCondition.repeat(2) ? 'ambiguous-condition' : 'conditioned-default-flow');
+          assert.deepEqual(editor.state(), before);
+        }
+        assert.equal(editor.redo().xml, renamed.xml);
+        editor.undo();
+        if (imported === plainCondition || imported === decoratedCondition) {
+          assert.deepEqual(editor.apply(editCondition('imported')), { ...before, canUndo: true, canRedo: false });
+          assert.equal(editor.undo().xml, xml);
+        }
+        if (mode === 'clear-only') {
+          const cleared = editor.apply(editCondition(''));
+          assert.equal(cleared.xml, source);
+          assert.equal(conditionField(editor).condition_edit, 'locked');
+          assert.equal(editor.undo().xml, xml);
+          assert.equal(editor.redo().xml, source);
+          editor.undo();
+        } else if (imported) {
+          const checkpoint = editor.state();
+          reject(() => editor.apply(editCondition('')), imported === decoratedCondition ? 'decorated-condition' : 'ambiguous-condition');
+          assert.deepEqual(editor.state(), checkpoint);
+        } else {
+          assert.equal(editor.apply(editCondition('')).xml, xml);
+          editor.undo();
+        }
+        if (imported !== plainCondition.repeat(2)) {
+          const edited = editor.applyBatch([setDefault('Other'), editCondition('changed')]);
+          assert.equal(conditionField(editor).value, 'changed');
+          assert.equal(conditionField(editor).condition_edit, undefined);
+          assert.equal(conditionField(editor, 'Other').condition_edit, 'locked');
+          assert.equal(editor.undo().xml, xml);
+          assert.equal(editor.redo().xml, edited.xml);
+        }
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
+  test(backend + ': honor only unique scoped defaults with valid topology', () => {
+    const namespace = withDefault.replace('xmlns:local=', 'xmlns:ext="urn:external" xmlns:local=');
+    const cases = [
+      ['nondefault', draft],
+      ['other gateway kind', withDefault.replace('exclusiveGateway', 'inclusiveGateway')],
+      ['foreign declaration', namespace.replace(' default=', ' ext:default=')],
+      ['ambiguous declaration', withDefault.replace(oldDefault, oldDefault + ' bpmn:default="ToApprove"')],
+      ['multiple tokens', withDefault.replace(oldDefault, ' default="ToEscalate ToApprove"')],
+      ['external default', namespace.replace('local:ToEscalate', 'ext:ToEscalate')],
+      ['unresolved default', namespace.replace('local:ToEscalate', 'missing:ToEscalate')],
+      ['non-XML padding', withDefault.replace('local:ToEscalate', 'local:ToEscalate&#xA0;')],
+      ['mismatched source', withDefault.replace(fallback, fallback.replace('local:Decision', 'local:Submitted'))],
+      ['external source', namespace.replace(fallback, fallback.replace('local:Decision', 'ext:Decision'))],
+      ['unresolved target', withDefault.replace(fallback, fallback.replace('local:Escalate', 'local:Missing'))],
+      ['ambiguous owner', withDefault.replace(fallback, fallback + '<bpmn:exclusiveGateway id="Decision"/>')],
+      ['ambiguous target', withDefault.replace(fallback, fallback + '<bpmn:task id="Escalate"/>')],
+      ['edge in another scope', withDefault.replace(fallback, '<bpmn:subProcess id="Nested">' + fallback + '</bpmn:subProcess>')],
+      ['target in another scope', withDefault.replace('</bpmn:process>', '</bpmn:process><bpmn:process id="OtherProcess"><bpmn:task id="Outside"/></bpmn:process>')
+        .replace(fallback, fallback.replace('local:Escalate', 'Outside'))],
+      ['start target', withDefault.replace(fallback, fallback.replace('local:Escalate', 'local:Submitted'))],
+      ['boundary target', withDefault.replace('<bpmn:userTask id="Escalate"', '<bpmn:boundaryEvent id="Escalate"')],
+      ['event subprocess target', withDefault.replace('<bpmn:userTask id="Escalate"', '<bpmn:subProcess triggeredByEvent="true" id="Escalate"')],
+      ['foreign gateway', namespace.replace('<bpmn:exclusiveGateway', '<ext:exclusiveGateway xsi:type="bpmn:tExclusiveGateway"')],
+      ['foreign edge', namespace.replace(fallback, fallback.replace('<bpmn:sequenceFlow', '<ext:sequenceFlow xsi:type="bpmn:tSequenceFlow"'))],
+    ];
+    for (const [reason, xml] of cases) {
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        const before = editor.state().xml;
+        assert.equal(conditionField(editor).condition_edit, undefined, reason);
+        assert.equal(editor.apply(editCondition('allowed')).xml.includes('>allowed</bpmn:conditionExpression>'), true, reason);
+        assert.equal(editor.undo().xml, before, reason);
+      } finally {
+        editor.dispose();
+      }
+    }
+    const editor = bpmn.createEditor(bpmn.parse(withDefault.replace(fallback, fallback.repeat(2))));
+    try {
+      const before = editor.state();
+      reject(() => editor.apply(editCondition('blocked by existing ID validation')), 'duplicate-id');
+      assert.deepEqual(editor.state(), before);
+    } finally {
+      editor.dispose();
+    }
+  });
+}

@@ -65,6 +65,30 @@ fn default_flow_choice(entry : @model.Entry) -> DefaultFlowChoice {
 }
 
 ///|
+/// Use the same topology checks as the typed default edit, including for
+/// imported defaults that already carry a condition.
+pub fn is_exclusive_gateway_default(
+  doc : Document,
+  flow : @model.Entry,
+) -> Bool {
+  guard doc.resolve_ref_attribute(flow, "sourceRef") is Some(gateway) &&
+    exclusive_gateway_scope(doc, gateway) is Some(_) &&
+    gateway.node.attributes
+    .filter(a => {
+      a.name_part == "default" && (a.uri == "" || a.uri == @model.bpmn)
+    })
+    .length() ==
+    1 &&
+    doc.resolve_ref_attribute(gateway, "default") is Some(current) &&
+    current.index == flow.index else {
+    return false
+  }
+  let duplicates = duplicate_ids(doc)
+  identified_entry(gateway, duplicates) &&
+  outgoing_default_flow(doc, gateway, flow, duplicates)
+}
+
+///|
 pub fn gateway_default_options(
   doc : Document,
   gateway_id : String,

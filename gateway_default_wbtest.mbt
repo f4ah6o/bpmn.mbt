@@ -121,3 +121,124 @@ test "gateway default fails atomically with redo available" {
   assert_true(editor.undo())
   assert_eq(stringify(editor.document()), original)
 }
+
+///|
+test "default flow condition edits preserve XML and history on failure" {
+  let source = gateway_default_fixture
+    .replace(old="local:Old", new=" &#9;local:Old&#13; ")
+    .replace(old="local:Decision", new=" &#10;local:Decision ")
+    .replace(old="local:Return", new=" local:Return&#9; ")
+  let fallback = "<bpmn:sequenceFlow id=\"Old\" sourceRef=\" &#10;local:Decision \" targetRef=\" local:Return&#9; \""
+  let plain = "<bpmn:conditionExpression>imported</bpmn:conditionExpression>"
+  let decorated = "<bpmn:conditionExpression language=\"urn:example\"><![CDATA[imported]]><!--keep--></bpmn:conditionExpression>"
+  for expression in ["", plain, decorated, plain + plain] {
+    let xml = if expression == "" {
+      source
+    } else {
+      source.replace(
+        old=fallback + "/>",
+        new=fallback + ">" + expression + "</bpmn:sequenceFlow>",
+      )
+    }
+    let editor = Editor::new(parse(xml).0)
+    let before = stringify(editor.document())
+    ignore(editor.apply(SetName("Review", "Changed")))
+    assert_true(editor.undo())
+    let edit = SetProperty(
+      id="Old",
+      property="conditionExpression",
+      value="new expression",
+    )
+    let code = try {
+      ignore(editor.apply_batch([SetName("Review", "Changed"), edit]))
+      ""
+    } catch {
+      @model.Failure::Failure(diagnostic) => diagnostic.code
+    }
+    assert_eq(
+      code,
+      if expression == plain + plain {
+        "ambiguous-condition"
+      } else {
+        "conditioned-default-flow"
+      },
+    )
+    assert_eq(stringify(editor.document()), before)
+    assert_false(editor.can_undo())
+    assert_true(editor.can_redo())
+    if expression == plain || expression == decorated {
+      ignore(
+        editor.apply(
+          SetProperty(
+            id="Old",
+            property="conditionExpression",
+            value="imported",
+          ),
+        ),
+      )
+      assert_eq(stringify(editor.document()), before)
+      assert_true(editor.undo())
+    }
+    if expression == plain {
+      ignore(
+        editor.apply(
+          SetProperty(id="Old", property="conditionExpression", value=""),
+        ),
+      )
+      assert_eq(stringify(editor.document()), source)
+      assert_true(editor.undo())
+      assert_eq(stringify(editor.document()), before)
+    }
+    if expression != plain + plain {
+      ignore(
+        editor.apply_batch([
+          SetGatewayDefault(id="Decision", flow_id=Some("Next")),
+          edit,
+        ]),
+      )
+      assert_eq(
+        properties(editor.document(), "Old")
+        .iter()
+        .find_first(field => field.key == "conditionExpression")
+        .map(field => field.value),
+        Some("new expression"),
+      )
+      assert_true(editor.undo())
+      assert_eq(stringify(editor.document()), before)
+    }
+  }
+}
+
+///|
+test "foreign and ambiguous defaults do not restrict condition edits" {
+  for
+    source in [
+      gateway_default_fixture.replace(
+        old="default=\"local:Old\"",
+        new="default=\"ext:Old\"",
+      ),
+      gateway_default_fixture.replace(
+        old="default=\"local:Old\"",
+        new="default=\"local:Old\" bpmn:default=\"Next\"",
+      ),
+      gateway_default_fixture.replace(
+        old="<bpmn:task id=\"Review\"/>",
+        new="<bpmn:task id=\"Review\"/><bpmn:exclusiveGateway id=\"Decision\"/>",
+      ),
+    ] {
+    let editor = Editor::new(parse(source).0)
+    let original = stringify(editor.document())
+    ignore(
+      editor.apply(
+        SetProperty(id="Old", property="conditionExpression", value="allowed"),
+      ),
+    )
+    assert_true(
+      stringify(editor.document()).contains(
+        ">allowed</bpmn:conditionExpression>",
+      ),
+    )
+    assert_true(editor.undo())
+    assert_eq(stringify(editor.document()), original)
+  }
+}

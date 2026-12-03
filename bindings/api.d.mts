@@ -60,7 +60,13 @@ export interface GeometryChange extends Change {
 }
 export interface DetailedDiff extends Diff { geometry: GeometryChange[] }
 export interface TemplateField { id: string; label: string; kind: string; value: Json; choices: Json[] }
-export interface Property { key: string; kind: string; value: string }
+export interface Property {
+  key: string;
+  kind: string;
+  value: string;
+  /** Condition editing on an active exclusive-gateway default flow. */
+  condition_edit?: 'clear-only' | 'locked';
+}
 export interface DiAddress { diagramKey: string; diKey: string }
 export interface DefaultFlowChoice { id: string; name: string }
 export interface GatewayDefaultOptions {
