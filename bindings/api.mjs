@@ -53,6 +53,7 @@ export function createApi(invoke) {
       return {
         state: () => state('editorState'),
         messageBindingOptions: (id) => op('messageBindingOptions', { id }),
+        messageRebindingOptions: (id) => op('messageRebindingOptions', { id }),
         apply: (command, diagramId) => state('apply', { command: withGeneratedValues(command), diagramId }),
         applyOnDiagram: (command, diagramKey) => state('apply', { command: withGeneratedValues(command), diagramKey }),
         applyBatch: (commands, diagramId) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramId }),

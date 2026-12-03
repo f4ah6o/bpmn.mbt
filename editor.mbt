@@ -11,7 +11,11 @@ using @modeling {create, diagram_plane, move_shapes, connect, delete, set_name}
 using @extensions {apply_template, set_property}
 
 ///|
-pub using @modeling {type MessageBinding, type MessageChoice}
+pub using @modeling {
+  type MessageBinding,
+  type MessageChoice,
+  type MessageRebindingOptions,
+}
 
 ///|
 pub(all) enum Command {
@@ -42,6 +46,7 @@ pub(all) enum Command {
   )
   ReplaceTask(id~ : String, type_name~ : String)
   BindMessage(id~ : String, binding~ : MessageBinding)
+  RebindMessage(id~ : String, binding~ : MessageBinding)
   UpdateWaypoints(address~ : DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
@@ -112,6 +117,16 @@ pub fn Editor::message_binding_options(
   id : String,
 ) -> Array[MessageChoice]? {
   @modeling.message_binding_options(self.current, id)
+}
+
+///|
+/// Return the current local message and alternatives for a supported bound
+/// Intermediate Catch event. An absent result means rebinding is unavailable.
+pub fn Editor::message_rebinding_options(
+  self : Editor,
+  id : String,
+) -> MessageRebindingOptions? {
+  @modeling.message_rebinding_options(self.current, id)
 }
 
 ///|
@@ -417,6 +432,8 @@ fn edit_candidate(
       @extensions.replace_task(candidate, required(candidate, id), type_name)
     BindMessage(id~, binding~) =>
       @modeling.bind_message(candidate, required(candidate, id), binding)
+    RebindMessage(id~, binding~) =>
+      @modeling.rebind_message(candidate, required(candidate, id), binding)
     UpdateWaypoints(address~, points~) =>
       @modeling.update_waypoints(
         candidate,

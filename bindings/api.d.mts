@@ -63,6 +63,7 @@ export interface TemplateField { id: string; label: string; kind: string; value:
 export interface Property { key: string; kind: string; value: string }
 export interface DiAddress { diagramKey: string; diKey: string }
 export interface MessageChoice { id: string; name: string }
+export interface MessageRebindingOptions { current: MessageChoice; alternatives: MessageChoice[] }
 export type MessageBinding =
   | { kind: 'existing'; id: string }
   | { kind: 'create'; name: string };
@@ -79,6 +80,7 @@ export type Command =
   | { type: 'appendAuto'; id: string; flowId: string; source: string; elementType?: string; name?: string }
   | { type: 'replaceTask'; id: string; elementType: string }
   | { type: 'bindMessage'; id: string; binding: MessageBinding }
+  | { type: 'rebindMessage'; id: string; binding: MessageBinding }
   | ({ type: 'updateWaypoints'; points: Point[] } & DiAddress)
   | { type: 'delete'; id: string }
   | { type: 'move'; id: string; x: number; y: number }
@@ -102,6 +104,7 @@ export interface EditorState extends Document { canUndo: boolean; canRedo: boole
 export interface Editor {
   state(): EditorState;
   messageBindingOptions(id: string): MessageChoice[] | null;
+  messageRebindingOptions(id: string): MessageRebindingOptions | null;
   apply(command: Command, diagramId?: string): EditorState;
   applyOnDiagram(command: Command, diagramKey: string): EditorState;
   applyBatch(commands: readonly Command[], diagramId?: string): EditorState;

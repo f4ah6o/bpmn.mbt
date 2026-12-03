@@ -467,3 +467,37 @@ test "consumer binds a new local message to a blank intermediate catch" {
   assert_true(editor.redo())
   assert_eq(@bpmn.stringify(editor.document()), after)
 }
+
+///|
+test "consumer rebinds a qualified local message reference in place" {
+  let source =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:local="urn:x" targetNamespace="urn:x">
+    #|<message id="Old" name="Original"/><message id="Next" name="Next message"/>
+    #|<process id="P"><intermediateCatchEvent id="Catch"><messageEventDefinition id="Definition" messageRef="local:Old"/></intermediateCatchEvent></process>
+    #|</definitions>
+  let (doc, _) = @bpmn.parse(source)
+  let editor = @bpmn.Editor::new(doc)
+  let options = editor.message_rebinding_options("Catch").unwrap()
+  assert_eq(options.current.id, "Old")
+  assert_eq(options.current.name, "Original")
+  assert_eq(options.alternatives.map(message => message.id), ["Next"])
+  let same : @bpmn.MessageBinding = ExistingMessage("Old")
+  let rejected = try {
+    ignore(editor.apply(@bpmn.RebindMessage(id="Catch", binding=same)))
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(rejected)
+  assert_false(editor.can_undo())
+  let next : @bpmn.MessageBinding = ExistingMessage("Next")
+  ignore(editor.apply(@bpmn.RebindMessage(id="Catch", binding=next)))
+  let after = @bpmn.stringify(editor.document())
+  let before = @bpmn.stringify(doc)
+  assert_eq(after, before.replace(old="local:Old", new="Next"))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), before)
+  assert_false(editor.can_undo())
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), after)
+}
