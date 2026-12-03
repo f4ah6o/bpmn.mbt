@@ -141,7 +141,16 @@ test('downloaded preview DI yields the same elements, bounds, waypoints and endp
 
   expectValidBpmn([Buffer.from(xml), exported.bytes], info);
 
-  await page.getByLabel('Open BPMN').setInputFiles({ name: exported.name, mimeType: 'application/xml', buffer: exported.bytes });
+  const discard = page.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.accept();
+    expect(dialog.type()).toBe('confirm');
+    expect(message).toContain('discard them and continue with Open');
+  });
+  await Promise.all([
+    discard,
+    page.getByLabel('Open BPMN').setInputFiles({ name: exported.name, mimeType: 'application/xml', buffer: exported.bytes }),
+  ]);
   await expect(page.getByRole('heading', { name: 'intake.preview-layout', exact: true })).toBeVisible();
   await expect(page.getByText('7 shapes · 6 connections', { exact: true })).toBeVisible();
   await expect(canvasElements).toHaveCount(13);

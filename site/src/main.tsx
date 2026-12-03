@@ -826,6 +826,8 @@ function ProcessExecutableSelect({ rawValue, onSave }: {
 function App() {
   const [editor, setEditor] = useState(() => bpmn.createEditor(bpmn.layout(bpmn.parse(sample))));
   const [state, setState] = useState<EditorState>(() => editor.state());
+  const editorRef = useRef(editor);
+  const checkpointXml = useRef(state.xml);
   const [filename, setFilename] = useState('Request intake');
   const [mode, setMode] = useState<Mode>('Modeler');
   const [tab, setTab] = useState<Tab>('properties');
@@ -1231,30 +1233,49 @@ function App() {
     } catch (error) { setError(errorText(error)); }
   }
 
-  function open(xml: string, filename: string) {
-    const next = bpmn.createEditor(bpmn.parse(xml));
+  function confirmReplacement(action: 'New' | 'Open') {
+    return editorRef.current.state().xml === checkpointXml.current || window.confirm(
+      `You have unsaved BPMN changes. Choose OK to discard them and continue with ${action}, or Cancel to keep editing.`,
+    );
+  }
+
+  function replaceDocument(xml: string, filename: string, action: 'New' | 'Open') {
+    if (action === 'New' && !confirmReplacement(action)) return false;
+    // Validate with the candidate editor so recoverable diagnostics still open normally.
+    const next = bpmn.createEditor({ xml });
+    let nextState: EditorState;
     try {
       next.draw();
+      nextState = next.state();
     } catch (error) {
       next.dispose();
       throw error;
     }
-    editor.dispose();
+    if (action === 'Open' && !confirmReplacement(action)) {
+      next.dispose();
+      return false;
+    }
+    editorRef.current.dispose();
     stopSimulation();
+    editorRef.current = next;
+    checkpointXml.current = nextState.xml;
     setEditor(next);
-    setState(next.state());
+    setState(nextState);
     setFilename(filename);
     setDiagramKey('');
     setSimulationProcess('');
     setSimulationStart('');
     setGeneration((value) => value + 1);
-    select('');
+    setSelection([]);
+    setProcessSettingsSelection('');
+    setEditLabel('');
     setSource('');
     setTarget('');
     setReconnect('');
     setReconnectOccurrence('');
     setError('');
     setMessage('Diagram opened');
+    return true;
   }
 
   function freshId(base: string) {
@@ -1418,17 +1439,26 @@ function App() {
           }}>{item}</button>)}
       </nav>
       <div class="file-actions">
-        <button onClick={() => { importRequest.current++; open(EMPTY, 'Untitled process'); setMode('Modeler'); }}>New</button>
-        <label class="file-button primary">Open BPMN<input type="file" accept=".bpmn,.xml" aria-label="Open BPMN" onChange={async (event) => {
+        <button onClick={() => {
+          // Cancel keeps the current document, so an earlier read must not replace it later.
+          importRequest.current++;
+          if (replaceDocument(EMPTY, 'Untitled process', 'New')) setMode('Modeler');
+        }}>New</button>
+        <label class="file-button primary">Open BPMN<input type="file" accept=".bpmn,.xml" aria-label="Open BPMN"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') importRequest.current++;
+          }}
+          onClick={() => { importRequest.current++; }} onChange={async (event) => {
+          const request = ++importRequest.current;
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (!file) return;
-          const request = ++importRequest.current;
           try {
             const xml = await readFile(file);
             if (request !== importRequest.current) return;
-            open(xml, fileName(file.name));
-            if (mode === 'Compare') setMode('Viewer');
+            if (replaceDocument(xml, fileName(file.name), 'Open')) {
+              setMode(current => current === 'Compare' ? 'Viewer' : current);
+            }
           } catch (error) {
             if (request === importRequest.current) setError(errorText(error));
           }
@@ -1448,7 +1478,10 @@ function App() {
             <button disabled={!state.canUndo} onClick={() => history('undo')}>Undo</button>
             <button disabled={!state.canRedo} onClick={() => history('redo')}>Redo</button>
           </div>}
-          <button onClick={() => download(filename + '.bpmn', state.xml, 'application/xml')}>BPMN ↓</button>
+          <button onClick={() => {
+            download(filename + '.bpmn', state.xml, 'application/xml');
+            checkpointXml.current = state.xml;
+          }}>BPMN ↓</button>
           <button onClick={() => {
             try {
               download(filename + '.interoperable.bpmn', bpmn.stringifyInteroperable(state), 'application/xml');
