@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { bpmn } from '../dist/bindings/js.mjs';
+import { documentation, legacyDocumentation, withDocumentationQNames } from './fixtures/documentation-qnames.mjs';
 
 const intake = new URL('./fixtures/intake.bpmn', import.meta.url);
 const previewExportLabel = 'Save BPMN with preview layout';
@@ -30,6 +31,19 @@ async function expectExistingBpmnDownloads(page, name, xml) {
   expect(await downloadBpmn(page, 'Interoperable BPMN ↓')).toEqual({
     name: `${name}.interoperable.bpmn`, bytes: Buffer.from(bpmn.stringifyInteroperable(source)),
   });
+}
+
+function expectValidBpmn(artifacts, info) {
+  const schema = fileURLToPath(import.meta.resolve('bpmn-moddle/resources/bpmn/xsd/BPMN20.xsd'));
+  for (const bytes of artifacts) {
+    const validation = spawnSync('xmllint', ['--nonet', '--noout', '--schema', schema, '-'], { input: bytes, encoding: 'utf8' });
+    if (validation.error?.code === 'ENOENT') {
+      info.annotations.push({ type: 'XSD validation unavailable', description: 'xmllint is required to validate the BPMN bytes.' });
+      break;
+    }
+    expect(validation.error).toBeUndefined();
+    expect(validation.status, validation.stderr).toBe(0);
+  }
 }
 
 for (const [filename, options] of [
@@ -125,16 +139,7 @@ test('downloaded preview DI yields the same elements, bounds, waypoints and endp
   await redo.click();
   await expect(elements.getByRole('button', { name: /Review draft/ })).toBeVisible();
 
-  const schema = fileURLToPath(import.meta.resolve('bpmn-moddle/resources/bpmn/xsd/BPMN20.xsd'));
-  for (const bytes of [Buffer.from(xml), exported.bytes]) {
-    const validation = spawnSync('xmllint', ['--nonet', '--noout', '--schema', schema, '-'], { input: bytes, encoding: 'utf8' });
-    if (validation.error?.code === 'ENOENT') {
-      info.annotations.push({ type: 'XSD validation unavailable', description: 'xmllint is required to validate the attached BPMN bytes.' });
-      break;
-    }
-    expect(validation.error).toBeUndefined();
-    expect(validation.status, validation.stderr).toBe(0);
-  }
+  expectValidBpmn([Buffer.from(xml), exported.bytes], info);
 
   await page.getByLabel('Open BPMN').setInputFiles({ name: exported.name, mimeType: 'application/xml', buffer: exported.bytes });
   await expect(page.getByRole('heading', { name: 'intake.preview-layout', exact: true })).toBeVisible();
@@ -185,6 +190,74 @@ test('downloaded preview DI yields the same elements, bounds, waypoints and endp
   const pixels = pixelmatch(upstream.data,ours.data,delta.data,ours.width,ours.height);
   await writeFile(info.outputPath('viewer-difference.png'),PNG.sync.write(delta));
   await writeFile(info.outputPath('viewer-metrics.json'),JSON.stringify({pixels,total:ours.width*ours.height}));
+});
+
+test('preview layout download preserves documentation QNames and normalizes real flow references', async ({ page }, info) => {
+  const xml = withDocumentationQNames(await readFile(intake, 'utf8'));
+  const source = bpmn.parse(xml);
+  const layout = bpmn.layout(source);
+  const local = bpmn.draw(layout);
+  await page.goto('/');
+  await openXml(page, 'documentation', xml);
+  await expect(page.getByText('7 shapes · 6 connections', { exact: true })).toBeVisible();
+  const review = page.getByRole('complementary', { name: 'Diagram elements' }).getByRole('button', { name: /Review request/ });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  const redo = page.getByRole('button', { name: 'Redo', exact: true });
+  await review.click();
+  await page.keyboard.press('F2');
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Review draft');
+  await name.press('Enter');
+  await undo.click();
+  await review.click();
+
+  const regular = await downloadBpmn(page, 'BPMN ↓');
+  const legacy = await downloadBpmn(page, 'Interoperable BPMN ↓');
+  const copy = await downloadBpmn(page, previewExportLabel);
+  expect(copy.name).toBe('documentation.preview-layout.bpmn');
+  expectValidBpmn([Buffer.from(xml), regular.bytes, legacy.bytes, copy.bytes], info);
+  expect(regular.bytes).toEqual(Buffer.from(source.xml));
+  expect(regular.bytes.toString()).toContain(documentation);
+  expect(regular.bytes.toString()).toContain('messageRef="flow:Request"');
+  expect(regular.bytes.toString()).toContain('<bpmn:outgoing>flow:ToDecision</bpmn:outgoing>');
+  expect(legacy.bytes.toString()).toContain(legacyDocumentation);
+  expect(copy.bytes.toString()).toContain(documentation);
+  for (const { bytes } of [legacy, copy]) {
+    expect(bytes.toString()).toContain('messageRef="Request"');
+    expect(bytes.toString()).toContain('<bpmn:outgoing>ToDecision</bpmn:outgoing>');
+  }
+  expect(bpmn.parse(regular.bytes.toString()).diagramIds).toEqual([]);
+  expect(bpmn.parse(legacy.bytes.toString()).diagramIds).toEqual([]);
+  expect(await downloadBpmn(page, 'BPMN ↓')).toEqual(regular);
+  expect(await downloadBpmn(page, 'Interoperable BPMN ↓')).toEqual(legacy);
+  await expect(review).toHaveAttribute('aria-pressed', 'true');
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  expect((await downloadBpmn(page, 'BPMN ↓')).bytes.toString()).toContain('name="Review draft"');
+  await undo.click();
+  expect(await downloadBpmn(page, 'BPMN ↓')).toEqual(regular);
+
+  await page.goto('/compat.html');
+  await page.waitForFunction(() => typeof window.inspectUpstream === 'function');
+  const inspect = (xml) => page.evaluate(xml => window.inspectUpstream(xml, undefined, true), xml);
+  const external = await inspect(copy.bytes.toString());
+  const legacyLayout = await inspect(bpmn.stringifyInteroperable(layout));
+  expect(legacyLayout.warnings).toEqual([expect.stringContaining('unrecognized element <bpmn:relationship>')]);
+  expect(external.warnings).toEqual(legacyLayout.warnings);
+  expect(external).toMatchObject({
+    diagramIds: ['Intake_diagram'], diagramId: 'Intake_diagram', planeId: 'Intake_plane', processId: 'Intake',
+  });
+  const shapes = local.shapes.map(s => ({ id: s.id, bounds: [s.bounds.x, s.bounds.y, s.bounds.width, s.bounds.height] }));
+  const edges = local.edges.map(e => ({
+    id: e.id, source_id: e.source_id, target_id: e.target_id, points: e.points.map(p => [p.x, p.y]),
+  }));
+  expect(shapes).toHaveLength(7);
+  expect(edges).toHaveLength(6);
+  expect(external.elements.map(e => e.id).sort()).toEqual([...shapes, ...edges].map(e => e.id).sort());
+  for (const element of [...shapes, ...edges]) {
+    expect(external.elements.find(e => e.id === element.id)).toMatchObject(element);
+  }
 });
 
 test('preview layout download requires an unambiguous renderable Modeler preview', async ({ page }) => {

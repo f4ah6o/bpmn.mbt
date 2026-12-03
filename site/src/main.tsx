@@ -1458,7 +1458,8 @@ function App() {
           }}>Interoperable BPMN ↓</button>
           {savePreviewLayout && <button onClick={() => {
             try {
-              download(filename + '.preview-layout.bpmn', bpmn.stringifyInteroperable(preview), 'application/xml');
+              download(filename + '.preview-layout.bpmn',
+                bpmn.stringifyInteroperable(preview, { preserveDocumentation: true }), 'application/xml');
             } catch (error) {
               setError(errorText(error));
             }
