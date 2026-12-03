@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  targetNamespace="urn:lane-transfer">
+  <bpmn:process id="Process">
+    <bpmn:laneSet id="Lanes">
+      <bpmn:lane id="Lane_A" name="Intake" xmlns:local="urn:lane-transfer">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>local:Task</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_B" name="Review">
+        <bpmn:flowNodeRef>End</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start"><bpmn:outgoing>Incoming</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="Task" name="Handle request">
+      <bpmn:incoming>Incoming</bpmn:incoming><bpmn:outgoing>Outgoing</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End"><bpmn:incoming>Outgoing</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="Incoming" sourceRef="Start" targetRef="Task" />
+    <bpmn:sequenceFlow id="Outgoing" sourceRef="Task" targetRef="End" />
+  </bpmn:process>
+  <bpmn:collaboration id="Collaboration"><bpmn:participant id="Pool" processRef="Process" /></bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Collaboration">
+      <bpmndi:BPMNShape id="Pool_di" isHorizontal="true" bpmnElement="Pool"><dc:Bounds x="20" y="20" width="600" height="260" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_di" isHorizontal="true" bpmnElement="Lane_A"><dc:Bounds x="50" y="20" width="570" height="130" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="B_di" isHorizontal="true" bpmnElement="Lane_B"><dc:Bounds x="50" y="150" width="570" height="130" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start"><dc:Bounds x="100" y="63" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_di" bpmnElement="Task"><dc:Bounds x="250" y="50" width="100" height="62" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_di" bpmnElement="End"><dc:Bounds x="500" y="200" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Incoming_di" bpmnElement="Incoming"><di:waypoint x="136" y="81" /><di:waypoint x="250" y="81" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Outgoing_di" bpmnElement="Outgoing"><di:waypoint x="350" y="81" /><di:waypoint x="440" y="81" /><di:waypoint x="440" y="218" /><di:waypoint x="500" y="218" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

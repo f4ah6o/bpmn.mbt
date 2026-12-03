@@ -444,6 +444,27 @@ function App() {
     /^bpmn:[A-Za-z]*Task$/.test(entry?.type_name ?? '') &&
     drawing.shapes.some(shape => shape.id === semanticParent.id && shape.kind === 'subprocess' && shape.expanded));
 
+  const laneDestinations = (() => {
+    if (!selectedDi || !selectionShape || semanticParent?.type_name !== 'bpmn:Process' ||
+        !/^bpmn:[A-Za-z]*Task$/.test(entry?.type_name ?? '') || selection.length !== 1 ||
+        representationCounts.get(selected) !== 1) return [];
+    const memberships = state.model.references.filter(r =>
+      r.property === 'flowNodeRef' && r.target !== undefined && elements[r.target] === entry);
+    if (memberships.length !== 1) return [];
+    const lane = elements[memberships[0].owner];
+    const laneSet = lane?.parent === undefined ? undefined : elements[lane.parent];
+    const isLeafLane = (e: Element, index: number) => e.type_name === 'bpmn:Lane' &&
+      !elements.some(child => child.parent === index && child.property === 'childLaneSet');
+    if (laneSet?.type_name !== 'bpmn:LaneSet' || laneSet.parent !== entry?.parent ||
+        !isLeafLane(lane, memberships[0].owner) || !lane.id || representationCounts.get(lane.id) !== 1) return [];
+    return elements.flatMap((e, i) => {
+      if (!e.id || e === lane || e.parent !== lane.parent || !isLeafLane(e, i) ||
+          representationCounts.get(e.id) !== 1) return [];
+      const shape = drawing.shapes.find(shape => shape.id === e.id);
+      return shape ? [{ id: e.id, name: displayName(e), shape }] : [];
+    });
+  })();
+
   const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
   function associationSources(association?: Element) {
     if (!association || !['bpmn:DataInputAssociation', 'bpmn:DataOutputAssociation'].includes(association.type_name)) return [];
@@ -663,6 +684,22 @@ function App() {
       setEditLabel('');
       setError('');
       setMessage(next.xml === state.xml ? 'Position unchanged' : 'Task position updated');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function moveToLane(laneId: string, point: Point) {
+    const di = address(selectedDi);
+    if (!di || !laneDestinations.some(lane => lane.id === laneId)) {
+      setError('Choose a destination lane.');
+      return;
+    }
+    try {
+      const next = editor.moveTaskToLane(di, laneId, point);
+      stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage('Task moved to lane');
     } catch (error) { setError(errorText(error)); }
   }
 
@@ -976,7 +1013,9 @@ function App() {
                     event.preventDefault();
                     const form = new FormData(event.currentTarget);
                     const position = { x: Number(form.get('x')), y: Number(form.get('y')) };
-                    if (event.submitter?.getAttribute('value') === 'grow') moveGrowingSubprocess(position);
+                    const action = event.submitter?.getAttribute('value');
+                    if (action === 'grow') moveGrowingSubprocess(position);
+                    else if (action === 'lane') moveToLane(String(form.get('laneId') ?? ''), position);
                     else move(selected, position, selectedDi);
                   }}>
                     <div class="field-pair">
@@ -987,6 +1026,22 @@ function App() {
                       <button>Move</button>
                       {canGrowSubprocess && <button value="grow">Move and expand subprocess</button>}
                     </div>
+                    {laneDestinations.length > 0 && <>
+                      <label>Destination lane<select name="laneId" onChange={(event) => {
+                        const field = event.currentTarget;
+                        const destination = laneDestinations.find(lane => lane.id === field.value);
+                        if (!destination) return;
+                        const x = field.form?.elements.namedItem('x');
+                        const y = field.form?.elements.namedItem('y');
+                        const bounds = destination.shape.bounds;
+                        if (x instanceof HTMLInputElement) x.value = String(bounds.x + (bounds.width - selectionShape.bounds.width) / 2);
+                        if (y instanceof HTMLInputElement) y.value = String(bounds.y + (bounds.height - selectionShape.bounds.height) / 2);
+                      }}>
+                        <option value="">Choose a lane</option>
+                        {laneDestinations.map(lane => <option value={lane.id} key={lane.id}>{lane.name} · {lane.id}</option>)}
+                      </select></label>
+                      <button value="lane">Move to lane</button>
+                    </>}
                   </form>
                   <form class="stack" key={state.xml} onSubmit={(event) => {
                     event.preventDefault();

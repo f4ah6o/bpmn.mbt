@@ -57,6 +57,7 @@ export function createApi(invoke) {
         applyBatch: (commands, diagramId) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramId }),
         applyBatchOnDiagram: (commands, diagramKey) => state('applyBatch', { commands: commands.map(withGeneratedValues), diagramKey }),
         moveTaskGrowingSubprocess: (address, point) => state('moveTaskGrowingSubprocess', { ...address, x: point.x, y: point.y }),
+        moveTaskToLane: (address, laneId, point) => state('moveTaskToLane', { ...address, laneId, x: point.x, y: point.y }),
         arrangeSelection: (diKeys, diagramKey, mode) => state('arrangeSelection', { diKeys, diagramKey, mode }),
         copySelection: (ids, diagramKey) => op('copySelection', { ids, diagramKey }),
         cutSelection: (ids, diagramKey) => op('cutSelection', { ids, diagramKey }),

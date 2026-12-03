@@ -4,6 +4,8 @@
 
 ### Added
 
+- Change the lane of an existing task without changing its sequence flows. The workbench moves the task and updates lane membership in one undoable edit.
+
 - Move a task and expand its subprocess to the right or bottom in one undoable Modeler edit. Plain moves and lane sizes are unchanged.
 
 - Opt into grid and edge/center guides when dragging shapes in the Modeler. Snapping preserves group offsets and does not change numeric positioning.

@@ -101,6 +101,7 @@ export interface Editor {
   applyBatch(commands: readonly Command[], diagramId?: string): EditorState;
   applyBatchOnDiagram(commands: readonly Command[], diagramKey: string): EditorState;
   moveTaskGrowingSubprocess(address: DiAddress, point: Point): EditorState;
+  moveTaskToLane(address: DiAddress, laneId: string, point: Point): EditorState;
   arrangeSelection(diKeys: string[], diagramKey: string, mode: ArrangeMode): EditorState;
   copySelection(ids: readonly string[], diagramKey: string): string;
   cutSelection(ids: readonly string[], diagramKey: string): string;

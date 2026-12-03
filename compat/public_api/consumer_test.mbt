@@ -397,3 +397,53 @@ test "consumer grows one expanded subprocess and moves a task in one edit" {
   assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
   assert_false(editor.can_undo())
 }
+
+///|
+test "consumer transfers a task between lanes as one edit" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      #| xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+      #| targetNamespace="urn:lanes"><process id="P"><laneSet id="S">
+      #|<lane id="A"><flowNodeRef>T</flowNodeRef></lane><lane id="B"/></laneSet><task id="T"/></process>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      #|<d:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="0" y="0" width="220" height="100"/></d:BPMNShape>
+      #|<d:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="0" y="100" width="220" height="100"/></d:BPMNShape>
+      #|<d:BPMNShape id="T_di" bpmnElement="T"><dc:Bounds x="60" y="20" width="80" height="50"/></d:BPMNShape>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  ignore(
+    editor.move_task_to_lane(
+      { diagram_key: "D", di_key: "T_di", },
+      "B",
+      60.0,
+      123.0,
+    ),
+  )
+  let xml = @bpmn.stringify(editor.document())
+  let (reimport, diagnostics) = @bpmn.parse(xml)
+  assert_eq(diagnostics.length(), 0)
+  let task = @bpmn.draw(reimport).shapes
+    .iter()
+    .find_first(s => s.id == "T")
+    .unwrap()
+  assert_eq(task.bounds.y, 123.0)
+  let lanes = reimport
+    .references()
+    .filter_map(reference => {
+      if reference.property == "flowNodeRef" &&
+        reference.target.bind(task => task.id()) == Some("T") {
+        reference.owner.id()
+      } else {
+        None
+      }
+    })
+  assert_eq(lanes, ["B"])
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), xml)
+}
