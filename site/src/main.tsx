@@ -1065,11 +1065,19 @@ function App() {
     setSelection(items);
   }
 
-  function updateDocumentState(next: EditorState) {
+  function updateDocumentState(next: EditorState, defaultDetails?: DetailedDrawing) {
     const owner = reconnectRef.current;
-    if (owner && (!next.model.elements.some(entry => entry.id === owner.id) ||
-        !ownsReconnect(owner, selectionRef.current, editor.drawDetailed(owner.requestedDiagram || undefined)))) {
-      resetConnection();
+    if (owner) {
+      if (!next.model.elements.some(entry => entry.id === owner.id)) {
+        resetConnection();
+      } else {
+        const fallback = defaultDetails ?? editor.drawDetailed();
+        const requested = owner.requestedDiagram;
+        // Undo and redo can replace a generated diagram while keeping its semantic edge.
+        const ownerDetails = !requested ? fallback
+          : fallback.diagram_keys.includes(requested) ? editor.drawDetailed(requested) : undefined;
+        if (!ownerDetails || !ownsReconnect(owner, selectionRef.current, ownerDetails)) resetConnection();
+      }
     }
     setState(next);
   }
@@ -1278,10 +1286,11 @@ function App() {
     try {
       const next = editor[direction]();
       stopSimulation();
-      updateDocumentState(next);
+      const defaultDetails = editor.drawDetailed();
+      updateDocumentState(next, defaultDetails);
       if (selection.length > 1 || !next.model.elements.some((e) => e.id === selected)) select('');
       else if (selectedDi.startsWith('#')) select(selected);
-      if (!editor.drawDetailed().diagram_keys.includes(diagramKey)) setDiagramKey('');
+      if (!defaultDetails.diagram_keys.includes(diagramKey)) setDiagramKey('');
       setEditLabel('');
       setError('');
       setMessage(direction === 'undo' ? 'Edit undone' : 'Edit restored');
@@ -1925,7 +1934,9 @@ function App() {
                 const source = String(data.get('source') ?? '');
                 const target = String(data.get('target') ?? '');
                 const occurrence = String(data.get('occurrence') ?? '');
-                if (!source || !target || (requireSourceOccurrence && !occurrence)) return;
+                if (!source || !target) return;
+                // The DOM occurrence can change before Preact renders its matching source.
+                if (requireSourceOccurrence && (!occurrence || occurrence !== reconnectOccurrence)) return;
                 const success = apply(reconnect
                   ? requireSourceOccurrence
                     ? { type: 'reconnectDataSource', id: reconnect.id, occurrence: Number(occurrence), source, target }

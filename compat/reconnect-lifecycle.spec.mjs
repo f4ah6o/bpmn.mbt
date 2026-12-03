@@ -11,13 +11,15 @@ const redo = page => button(page, 'Redo');
 const reviewFlow = page => button(elements(page), 'ToReview Sequence Flow');
 const decisionFlow = page => button(elements(page), 'ToDecision Sequence Flow');
 
-async function exportBpmn(page, name = 'BPMN ↓') {
+async function exportBpmnBytes(page) {
   const pending = page.waitForEvent('download');
-  await button(page, name).click();
-  return readFile(await (await pending).path(), 'utf8');
+  await button(page, 'BPMN ↓').click();
+  return readFile(await (await pending).path());
 }
 
-const exportWithoutSaving = page => exportBpmn(page, 'Interoperable BPMN ↓');
+async function exportBpmn(page) {
+  return (await exportBpmnBytes(page)).toString('utf8');
+}
 
 async function openBpmn(page, xml) {
   await page.getByLabel('Open BPMN').setInputFiles({
@@ -47,6 +49,12 @@ function sequenceFlows(xml) {
       entry.attributes.find(attribute => attribute.name === name && !attribute.uri).value)]));
 }
 
+function readAssociationSources(xml) {
+  const { elements: entries, references } = bpmn.parse(xml).model;
+  return references.filter(ref => entries[ref.owner].id === 'Read' && ref.property === 'sourceRef')
+    .map(ref => entries[ref.target].id);
+}
+
 async function connect(page) {
   await field(page, 'From').selectOption('Received');
   await field(page, 'To').selectOption('Revise');
@@ -56,11 +64,11 @@ async function connect(page) {
 
 test('keyboard cancellation preserves XML and both history directions', async ({ page }) => {
   await page.goto('/');
-  const initial = await exportWithoutSaving(page);
+  const initial = await exportBpmnBytes(page);
   await button(elements(page), 'Task').click();
-  const firstEdit = await exportWithoutSaving(page);
+  const firstEdit = await exportBpmnBytes(page);
   await button(elements(page), 'User task').click();
-  const secondEdit = await exportWithoutSaving(page);
+  const secondEdit = await exportBpmnBytes(page);
   await undo(page).click();
 
   await arm(page, reviewFlow(page));
@@ -77,16 +85,16 @@ test('keyboard cancellation preserves XML and both history directions', async ({
   await expectOrdinaryConnect(page);
   await expect(inspector(page).getByText('Connect elements', { exact: true })).toBeFocused();
   await expect(reviewFlow(page)).toHaveAttribute('aria-pressed', 'true');
-  expect(await exportWithoutSaving(page)).toBe(firstEdit);
+  expect(await exportBpmnBytes(page)).toEqual(firstEdit);
   await expect(undo(page)).toBeEnabled();
   await expect(redo(page)).toBeEnabled();
   await undo(page).click();
-  expect(await exportWithoutSaving(page)).toBe(initial);
+  expect(await exportBpmnBytes(page)).toEqual(initial);
   await expect(undo(page)).toBeDisabled();
   await redo(page).click();
-  expect(await exportWithoutSaving(page)).toBe(firstEdit);
+  expect(await exportBpmnBytes(page)).toEqual(firstEdit);
   await redo(page).click();
-  expect(await exportWithoutSaving(page)).toBe(secondEdit);
+  expect(await exportBpmnBytes(page)).toEqual(secondEdit);
   await expect(redo(page)).toBeDisabled();
 });
 
@@ -161,6 +169,62 @@ test('delete and history clear reconnect when the target disappears', async ({ p
   await expect(undo(page)).toBeDisabled();
   await redo(page).click();
   await expectOrdinaryConnect(page);
+});
+
+test('undo clears reconnect when its generated diagram disappears but the edge survives', async ({ page }) => {
+  await page.goto('/');
+  await openBpmn(page, `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example">
+  <process id="P">
+    <startEvent id="Start"><outgoing>F</outgoing></startEvent>
+    <endEvent id="End"><incoming>F</incoming></endEvent>
+    <sequenceFlow id="F" sourceRef="Start" targetRef="End"/>
+  </process>
+  <collaboration id="C"><participant id="Pool" processRef="P"/></collaboration>
+</definitions>`);
+  const before = await exportBpmn(page);
+  const pool = button(elements(page), 'Pool Participant');
+  const flow = button(elements(page), 'F Sequence Flow');
+  const diagram = page.getByRole('combobox', { name: 'Diagram', exact: true });
+  const alert = page.getByRole('alert');
+  await expect(pool).toBeVisible();
+  await pool.click();
+  await button(inspector(page), 'Delete').click();
+  await expect(pool).toHaveCount(0);
+  await expect(diagram).toHaveValue('P_diagram');
+  const deleted = await exportBpmn(page);
+  expect(deleted).not.toBe(before);
+
+  await diagram.selectOption('P_diagram');
+  await arm(page, flow);
+  await expect(inspector(page).getByText('Reconnect F', { exact: true })).toBeVisible();
+  await expect(field(page, 'From')).toHaveValue('Start');
+  await expect(field(page, 'To')).toHaveValue('End');
+  await undo(page).click();
+
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Edit undone');
+  await expect(page.getByRole('heading', { name: 'reconnect-fixture', exact: true })).toBeVisible();
+  await expect(diagram).toHaveCount(0);
+  await expect(pool).toBeVisible();
+  await expect(flow).toBeVisible();
+  await expect(inspector(page).getByRole('heading', { name: 'F', exact: true })).toBeVisible();
+  await expectOrdinaryConnect(page);
+  await expect(undo(page)).toBeDisabled();
+  await expect(redo(page)).toBeEnabled();
+  expect(await exportBpmn(page)).toBe(before);
+
+  await redo(page).click();
+  await expect(alert).toHaveCount(0);
+  await expect(diagram).toHaveValue('P_diagram');
+  await expect(pool).toHaveCount(0);
+  await expect(undo(page)).toBeEnabled();
+  await expect(redo(page)).toBeDisabled();
+  expect(await exportBpmn(page)).toBe(deleted);
+  await arm(page, flow);
+  await button(inspector(page), 'Cancel reconnect').click();
+  await expectOrdinaryConnect(page);
+  await expect(alert).toHaveCount(0);
+  expect(await exportBpmn(page)).toBe(deleted);
 });
 
 test('explicit reconnect after changing selection updates only the newly armed edge', async ({ page }) => {
@@ -252,10 +316,41 @@ test('changing diagrams resets a multi-source occurrence and rearming edits only
   await field(page, 'From').selectOption('Third');
   await button(inspector(page), 'Reconnect').click();
 
-  const { elements: entries, references } = bpmn.parse(await exportBpmn(page)).model;
-  expect(references.filter(ref => entries[ref.owner].id === 'Read' && ref.property === 'sourceRef')
-    .map(ref => entries[ref.target].id)).toEqual(['First', 'Third']);
+  expect(readAssociationSources(await exportBpmn(page))).toEqual(['First', 'Third']);
   await undo(page).click();
   await expectOrdinaryConnect(page);
   expect(await exportBpmn(page)).toBe(before);
+});
+
+test('changing a source occurrence rejects a submit before its From value renders', async ({ page }) => {
+  await page.goto('/');
+  const fixture = await readFile(new URL('./fixtures/data-associations.bpmn', import.meta.url), 'utf8');
+  await openBpmn(page, fixture);
+  const before = await exportBpmnBytes(page);
+  const occurrence = field(page, 'Source reference');
+  const from = field(page, 'From');
+  await arm(page, button(elements(page), 'Read Data Input Association'));
+  await occurrence.selectOption('0');
+  await from.selectOption('Third');
+
+  // Submit in the same browser task, while From still belongs to occurrence 0.
+  await occurrence.evaluate(choice => {
+    choice.value = '1';
+    choice.dispatchEvent(new Event('change', { bubbles: true }));
+    choice.form.requestSubmit();
+  });
+
+  const after = await exportBpmnBytes(page);
+  expect(after).toEqual(before);
+  expect(readAssociationSources(after.toString('utf8'))).toEqual(['First', 'Second']);
+  await expect(undo(page)).toBeDisabled();
+
+  await expect(occurrence).toHaveValue('1');
+  await expect(from).toHaveValue('Second');
+  await from.selectOption('Third');
+  await button(inspector(page), 'Reconnect').click();
+  expect(readAssociationSources(await exportBpmn(page))).toEqual(['First', 'Third']);
+  await undo(page).click();
+  expect(await exportBpmnBytes(page)).toEqual(before);
+  await expect(undo(page)).toBeDisabled();
 });
