@@ -330,6 +330,46 @@ test "known QName references compare as BPMN IDs" {
 }
 
 ///|
+test "interoperable export can preserve documentation while normalizing flow references" {
+  let documentation =
+    #|<b:documentation><b:relationship xmlns:q="urn:demo" type="example"><b:source>q:S</b:source><b:target>q:T</b:target></b:relationship></b:documentation>
+  let xml = workflow
+    .replace(
+      old="<b:process id=\"P\" isExecutable=\"true\">",
+      new="<b:process id=\"P\" isExecutable=\"true\">" + documentation,
+    )
+    .replace(
+      old="</b:startEvent>",
+      new="<b:messageEventDefinition xmlns:q=\"urn:demo\" messageRef=\"q:Request\"/></b:startEvent>",
+    )
+    .replace(
+      old="</b:definitions>",
+      new="<b:message id=\"Request\"/></b:definitions>",
+    )
+    .replace(
+      old="<b:incoming>F1</b:incoming>",
+      new="<b:incoming xmlns:q=\"urn:demo\">q:F1</b:incoming>",
+    )
+  let doc = parse(xml).0
+  let before = stringify(doc)
+  let expected = before
+    .replace(old="messageRef=\"q:Request\"", new="messageRef=\"Request\"")
+    .replace(old=">q:F1<", new=">F1<")
+  assert_true(before.contains(documentation))
+  assert_true(before.contains("messageRef=\"q:Request\""))
+  assert_true(before.contains(">q:F1<"))
+  assert_eq(
+    @model.stringify_interoperable_preserving_documentation(doc),
+    expected,
+  )
+  assert_eq(
+    stringify_interoperable(doc),
+    expected.replace(old=">q:S<", new=">S<").replace(old=">q:T<", new=">T<"),
+  )
+  assert_eq(stringify(doc), before)
+}
+
+///|
 test "editor snapshots stay independent of user documents and returned copies" {
   let original = parse(workflow).0
   let before = stringify(original)

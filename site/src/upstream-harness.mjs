@@ -48,13 +48,31 @@ window.runUpstream = async (xml, options) => {
   }
 };
 
-window.inspectUpstream = async (xml, diagramId) => {
-  await viewer.importXML(xml, diagramId);
-  viewer.get('canvas').zoom('fit-viewport');
-  window.oracleViewbox = viewer.get('canvas').viewbox();
-  return viewer.get('elementRegistry').getAll()
+window.inspectUpstream = async (xml, diagramId, includeDiagram = false) => {
+  const { warnings } = await viewer.importXML(xml, diagramId);
+  const canvas = viewer.get('canvas');
+  canvas.zoom('fit-viewport');
+  window.oracleViewbox = canvas.viewbox();
+  const elements = viewer.get('elementRegistry').getAll()
     .filter(e => e.parent && !e.labelTarget)
-    .map(e => ({ id:e.id, type:e.type, source_id:e.source?.id, target_id:e.target?.id, bounds:e.waypoints ? undefined : [e.x,e.y,e.width,e.height], points:e.waypoints?.map(p => [p.x,p.y]) }));
+    .map(e => ({
+      id: e.id,
+      type: e.type,
+      source_id: e.source?.id,
+      target_id: e.target?.id,
+      bounds: e.waypoints ? undefined : [e.x, e.y, e.width, e.height],
+      points: e.waypoints?.map(p => [p.x, p.y]),
+    }));
+  if (!includeDiagram) return elements;
+  const root = canvas.getRootElement();
+  return {
+    warnings: warnings.map(warning => warning.message),
+    diagramIds: viewer.getDefinitions().diagrams.map(diagram => diagram.id),
+    diagramId: root.di.$parent.id,
+    planeId: root.di.id,
+    processId: root.businessObject.id,
+    elements,
+  };
 };
 
 window.editUpstream = async (xml) => {

@@ -310,8 +310,14 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       result(doc, doc.diagnostics)
     }
     "stringify" => json(@bpmn.stringify(document(args)))
-    "stringifyInteroperable" =>
-      json(@bpmn.stringify_interoperable(document(args)))
+    "stringifyInteroperable" => {
+      let doc = document(args)
+      if @schema.get(args, "preserveDocumentation") is True {
+        json(@model.stringify_interoperable_preserving_documentation(doc))
+      } else {
+        json(@bpmn.stringify_interoperable(doc))
+      }
+    }
     "lint" => {
       let overrides = match @schema.get(args, "rules") {
         Object(fields) => fields

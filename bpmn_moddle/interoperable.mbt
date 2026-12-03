@@ -1,6 +1,22 @@
 ///|
 /// Serialize a copy with local, qualified BPMN and DI references written as IDs.
 pub fn stringify_interoperable(document : Document) -> String raise Failure {
+  stringify_interoperable_copy(document, false)
+}
+
+///|
+/// Serialize interoperable references while preserving BPMN documentation content.
+pub fn stringify_interoperable_preserving_documentation(
+  document : Document,
+) -> String raise Failure {
+  stringify_interoperable_copy(document, true)
+}
+
+///|
+fn stringify_interoperable_copy(
+  document : Document,
+  preserve_documentation : Bool,
+) -> String raise Failure {
   let copy = document.copy()
   let duplicate_ids : Set[String] = Set([])
   for issue in copy.diagnostics {
@@ -10,8 +26,11 @@ pub fn stringify_interoperable(document : Document) -> String raise Failure {
   }
   let standard : Array[Bool] = []
   for entry in copy.entries {
+    let is_documentation = entry.node.uri == bpmn &&
+      entry.node.name_part == "documentation"
     let in_model = [bpmn, bpmndi, dc, di].contains(entry.node.uri) &&
       entry.node.name_part != "extensionElements" &&
+      !(preserve_documentation && is_documentation) &&
       entry.parent.map(fn(i) { standard[i] }).unwrap_or(true)
     standard.push(in_model)
     if !in_model {

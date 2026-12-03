@@ -12,6 +12,7 @@ import { Linter } from 'bpmnlint';
 import NodeResolver from 'bpmnlint/lib/resolver/node-resolver';
 import { bpmn, BpmnError } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
+import { documentation, legacyDocumentation, withDocumentationQNames } from './fixtures/documentation-qnames.mjs';
 
 const fixture = (name) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8');
 const schema = (name) => JSON.parse(readFileSync(new URL('../upstream/schema/' + name + '.json', import.meta.url)));
@@ -438,6 +439,7 @@ test('interoperable export preserves reference targets through pinned bpmn-moddl
   assert.deepEqual(localProjection(bpmn.parse(output)), localProjection(original));
   for (const api of [bpmn, wasm]) {
     assert.equal(api.stringifyInteroperable(original), output);
+    assert.equal(api.stringifyInteroperable(original, { preserveDocumentation: true }), output);
     assert.equal(api.stringifyInteroperable({ xml: output }), output);
   }
   const moddle = new BpmnModdle();
@@ -474,5 +476,27 @@ test('interoperable export preserves unresolved spelling, scopes and XML fragmen
     assert.notEqual(expected, doc.xml);
     assert.equal(api.stringifyInteroperable(doc), expected);
     assert.equal(api.stringify(doc), doc.xml);
+  }
+});
+
+test('interoperable export preserves BPMN documentation only when opted in', () => {
+  const extension = '<bpmn:extensionElements><bpmn:relationship type="example"><bpmn:source>flow:Review</bpmn:source><bpmn:target>flow:Decision</bpmn:target></bpmn:relationship></bpmn:extensionElements>';
+  const input = withDocumentationQNames(fixture('intake.bpmn')).replace(documentation, documentation + extension);
+  for (const api of [bpmn, wasm]) {
+    const doc = api.parse(input);
+    const original = doc.xml;
+    const expected = original
+      .replace('>flow:ToDecision<', '>ToDecision<')
+      .replace('messageRef="flow:Request"', 'messageRef="Request"');
+    assert(original.includes('messageRef="flow:Request"'));
+    assert(original.includes('>flow:ToDecision<'));
+    const legacy = expected.replace(documentation, legacyDocumentation);
+    assert(original.includes(documentation));
+    assert(expected.includes(extension));
+    assert.equal(api.stringifyInteroperable(doc), legacy);
+    assert.equal(api.stringifyInteroperable(doc, { preserveDocumentation: false }), legacy);
+    assert.equal(api.stringifyInteroperable(doc, { preserveDocumentation: true }), expected);
+    assert.equal(api.stringify(doc), original);
+    assert.equal(doc.xml, original);
   }
 });

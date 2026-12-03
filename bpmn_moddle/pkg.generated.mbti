@@ -26,6 +26,8 @@ pub fn stringify(Document) -> String raise Failure
 
 pub fn stringify_interoperable(Document) -> String raise Failure
 
+pub fn stringify_interoperable_preserving_documentation(Document) -> String raise Failure
+
 pub fn typed_value(String, String) -> @json.Json
 
 pub fn valid_id(String) -> Bool
