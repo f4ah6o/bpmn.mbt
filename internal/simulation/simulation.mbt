@@ -235,11 +235,17 @@ pub fn expanded(doc : Document, entry : @model.Entry) -> Bool {
       guard standard_di(doc, plane, "BPMNPlane") else { continue }
       for shape in doc.children(plane) {
         guard standard_di(doc, shape, "BPMNShape") &&
-          doc.resolve_ref_attribute(shape, "bpmnElement") is Some(target) &&
+          shape.node.get("bpmnElement") is Some(reference) &&
+          doc.resolve(shape, reference.trim(chars=" \t\r\n").to_owned())
+          is Some(target) &&
           target.index == entry.index else {
           continue
         }
-        if is_true(doc, shape, "isExpanded") {
+        let value = shape.node
+          .get("isExpanded")
+          .unwrap_or("")
+          .trim(chars=" \t\r\n")
+        if value == "true" || value == "1" {
           return true
         }
         has_view = true

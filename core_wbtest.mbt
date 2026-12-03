@@ -188,26 +188,29 @@ test "simulation traces tokens independently from model edits" {
 }
 
 ///|
+let subprocess_di : String =
+  #|<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:ext="urn:metadata" targetNamespace="urn:simulation">
+  #|<bpmn:process id="P">
+  #|<bpmn:extensionElements><ext:meta>
+  #|<d:BPMNShape bpmnElement="Sub" isExpanded="true"><dc:Bounds x="0" y="0" width="80" height="60"/></d:BPMNShape>
+  #|</ext:meta></bpmn:extensionElements>
+  #|<bpmn:startEvent id="S"/>
+  #|<bpmn:subProcess id="Sub">
+  #|<bpmn:startEvent id="SubStart"/><bpmn:endEvent id="SubEnd"/>
+  #|<bpmn:sequenceFlow id="Within" sourceRef="SubStart" targetRef="SubEnd"/>
+  #|</bpmn:subProcess>
+  #|<bpmn:endEvent id="E"/>
+  #|<bpmn:sequenceFlow id="Enter" sourceRef="S" targetRef="Sub"/>
+  #|<bpmn:sequenceFlow id="Leave" sourceRef="Sub" targetRef="E"/>
+  #|</bpmn:process>
+  #|<d:BPMNDiagram><d:BPMNPlane bpmnElement="P">
+  #|<d:BPMNShape bpmnElement="Sub" isExpanded="false"><dc:Bounds x="100" y="0" width="180" height="120"/></d:BPMNShape>
+  #|</d:BPMNPlane></d:BPMNDiagram>
+  #|</bpmn:definitions>
+
+///|
 test "simulator reads subprocess expansion from genuine DI" {
-  let xml =
-    #|<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:ext="urn:metadata" targetNamespace="urn:simulation">
-    #|<bpmn:process id="P">
-    #|<bpmn:extensionElements><ext:meta>
-    #|<d:BPMNShape bpmnElement="Sub" isExpanded="true"><dc:Bounds x="0" y="0" width="80" height="60"/></d:BPMNShape>
-    #|</ext:meta></bpmn:extensionElements>
-    #|<bpmn:startEvent id="S"/>
-    #|<bpmn:subProcess id="Sub">
-    #|<bpmn:startEvent id="SubStart"/><bpmn:endEvent id="SubEnd"/>
-    #|<bpmn:sequenceFlow id="Within" sourceRef="SubStart" targetRef="SubEnd"/>
-    #|</bpmn:subProcess>
-    #|<bpmn:endEvent id="E"/>
-    #|<bpmn:sequenceFlow id="Enter" sourceRef="S" targetRef="Sub"/>
-    #|<bpmn:sequenceFlow id="Leave" sourceRef="Sub" targetRef="E"/>
-    #|</bpmn:process>
-    #|<d:BPMNDiagram><d:BPMNPlane bpmnElement="P">
-    #|<d:BPMNShape bpmnElement="Sub" isExpanded="false"><dc:Bounds x="100" y="0" width="180" height="120"/></d:BPMNShape>
-    #|</d:BPMNPlane></d:BPMNDiagram>
-    #|</bpmn:definitions>
+  let xml = subprocess_di
   let (doc, _) = parse(xml)
   let issues = validate_simulation(doc, "P")
   assert_eq(issues.map(d => (d.code, d.element_id)), [
@@ -245,6 +248,36 @@ test "simulator reads subprocess expansion from genuine DI" {
   )
   assert_true(validate_simulation(expanded, "P").is_empty())
   let simulator = Simulator::new(expanded, "P")
+  for at in ["Sub", "SubStart", "SubEnd", "E"] {
+    assert_eq(simulator.step().tokens.map(token => token.at), [at])
+  }
+  assert_true(simulator.step().tokens.is_empty())
+}
+
+///|
+test "simulator resolves a space-padded reference to collapsed subprocess DI" {
+  let xml = subprocess_di
+    .replace(old="isExpanded=\"true\"", new="isExpanded=\"false\"")
+    .replace(
+      old="bpmnElement=\"Sub\" isExpanded=\"false\"><dc:Bounds x=\"100\"",
+      new="xmlns:local=\"urn:simulation\" bpmnElement=\"local:Sub \" isExpanded=\"false\"><dc:Bounds x=\"100\"",
+    )
+  let (doc, _) = parse(xml)
+  assert_eq(validate_simulation(doc, "P").map(d => (d.code, d.element_id)), [
+    ("simulation-unsupported", Some("Sub")),
+  ])
+}
+
+///|
+test "simulator accepts a space-padded true on genuine subprocess DI" {
+  let (doc, _) = parse(
+    subprocess_di.replace(
+      old="isExpanded=\"false\"",
+      new="isExpanded=\" true \"",
+    ),
+  )
+  assert_true(validate_simulation(doc, "P").is_empty())
+  let simulator = Simulator::new(doc, "P")
   for at in ["Sub", "SubStart", "SubEnd", "E"] {
     assert_eq(simulator.step().tokens.map(token => token.at), [at])
   }

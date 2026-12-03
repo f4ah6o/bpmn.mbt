@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
+import { fixture, paddedReference, paddedExpansion } from './fixtures/subprocess-di-whitespace.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
-const fixture = readFileSync(new URL('./fixtures/simulator-subprocess-di.bpmn', import.meta.url), 'utf8');
 const clean = fixture.replace(/    <bpmn:extensionElements>[\s\S]*?<\/bpmn:extensionElements>\n/, '');
 const expanded = clean.replace('isExpanded="false"', 'isExpanded="true"');
 const withoutDi = clean.replace(/  <bpmndi:BPMNDiagram[\s\S]*?<\/bpmndi:BPMNDiagram>\n/, '');
@@ -114,20 +114,49 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     ['DI element with a different canonical kind', addView(withoutDi, overrideShape('bpmndi:BPMNShape', 'BPMNPlane'))],
     ['QName prefix shadowed with a foreign namespace', clean.replace('targetNamespace=', 'xmlns:local="urn:simulation" targetNamespace=')
       .replace('id="SubShape" xmlns:local="urn:simulation"', 'id="SubShape" xmlns:local="urn:foreign"')],
+    ['space-padded QName with a locally shadowed prefix', paddedReference
+      .replace('targetNamespace=', 'xmlns:local="urn:simulation" targetNamespace=')
+      .replace('id="SubShape" xmlns:local="urn:simulation"', 'id="SubShape" xmlns:local="urn:foreign"')],
     ['undeclared QName prefix', clean.replace('bpmnElement="local:Sub"', 'bpmnElement="unbound:Sub"')],
     ['qualified bpmnElement attribute', clean.replace('bpmnElement="local:Sub"', 'ext:bpmnElement="local:Sub"')],
     ['numeric true with an alternate DI prefix', expanded.replaceAll('bpmndi:', 'd:').replace('xmlns:bpmndi=', 'xmlns:d=').replace('isExpanded="true"', 'isExpanded="1"')],
+    ['space-padded true', paddedExpansion],
   ]) {
     test(`simulation accepts ${name} · ${backend}`, () => assertRuns(api, xml));
   }
 
   test('genuine DI without isExpanded remains collapsed · ' + backend, () => {
     assertCollapsed(api, clean.replace(' isExpanded="false"', ''));
+    assertCollapsed(api, clean.replace('isExpanded="false"', 'ext:isExpanded="true"'));
   });
 
-  for (const value of ['0', 'True', ' true ']) {
+  for (const value of ['0', 'True', ' false ', '&#9;0&#13;&#10;']) {
     test(`genuine DI remains collapsed with isExpanded=${JSON.stringify(value)} · ${backend}`, () => {
       assertCollapsed(api, clean.replace('isExpanded="false"', `isExpanded="${value}"`));
+    });
+  }
+
+  test('space-padded shape reference still identifies a collapsed subprocess · ' + backend, () => {
+    assertCollapsed(api, paddedReference);
+  });
+
+  for (const [name, xml, attributes, check] of [
+    ['XML whitespace entities in a QName', paddedReference.replace('local:Sub "', '&#x9;local:Sub&#xD;&#xA; "'),
+      'bpmnElement="&#9;local:Sub&#13;&#10; " isExpanded="false"', assertCollapsed],
+    ['XML whitespace entities around numeric true', paddedExpansion.replace(' true ', ' &#x9;1&#xD;&#xA;'),
+      'bpmnElement="local:Sub" isExpanded=" &#9;1&#13;&#10;"', assertRuns],
+    ['NBSP in a QName', paddedReference.replace('local:Sub "', 'local:Sub&#160; "'),
+      'bpmnElement="local:Sub\u00a0 " isExpanded="false"', assertRuns],
+    ['NBSP around true', paddedExpansion.replace(' true ', ' &#160;true '),
+      'bpmnElement="local:Sub" isExpanded=" \u00a0true "', assertCollapsed],
+  ]) {
+    test(`${name} preserves authored attribute values through parse and save · ${backend}`, () => {
+      const doc = api.parse(xml);
+      const saved = api.stringify(doc);
+      assert.ok(doc.xml.includes(attributes));
+      assert.ok(saved.includes(attributes));
+      check(api, xml);
+      check(api, saved);
     });
   }
 }
