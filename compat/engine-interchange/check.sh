@@ -6,7 +6,8 @@ result=$(mktemp -d)
 trap 'rm -rf "$result"' EXIT
 npm run build:bindings
 npm run build:cli
-dist/bin/bpmn normalize --interoperable "$fixture/fixture.bpmn" > "$result/exported.bpmn"
+dist/bin/bpmn normalize --interoperable "$fixture/fixture.bpmn" > "$result/non-executable.bpmn"
+node "$fixture/export-executable.mjs" "$result/non-executable.bpmn" > "$result/exported.bpmn"
 dist/bin/bpmn normalize --interoperable "$fixture/approval-xor.bpmn" > "$result/exported-approval.bpmn"
 node "$fixture/export-approval.mjs" > "$result/exported-authored-approval.bpmn"
 mvn -B -q -f "$fixture/pom.xml" compile dependency:build-classpath -Dmdep.outputFile="$result/classpath"

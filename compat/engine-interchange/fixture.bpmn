@@ -2,7 +2,7 @@
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
   xmlns:local="urn:bpmn-mbt:interchange" xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
   id="Interchange" targetNamespace="urn:bpmn-mbt:interchange">
-  <bpmn:process id="InterchangeProcess" isExecutable="true" camunda:historyTimeToLive="1">
+  <bpmn:process id="InterchangeProcess" isExecutable="false" camunda:historyTimeToLive="1">
     <bpmn:startEvent id="Start"/>
     <bpmn:userTask id="Review" name="Review"/>
     <bpmn:endEvent id="Done"/>

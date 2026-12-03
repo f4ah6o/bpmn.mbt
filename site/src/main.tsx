@@ -10,6 +10,7 @@ import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
+const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI';
 const EMPTY = `<bpmn:definitions xmlns:bpmn="${MODEL}" id="Definitions" targetNamespace="urn:bpmn-mbt:local"><bpmn:process id="Process_1" name="Untitled process"/></bpmn:definitions>`;
 const palette = [
   ['StartEvent', 'Start event', '○'], ['EndEvent', 'End event', '◎'],
@@ -76,6 +77,53 @@ type CanvasAppend = {
   source: string; bounds: Bounds; shapeKey: string; diagramKey: string;
   backgroundKeys: Set<string>; taskType?: TaskType;
 };
+
+function activeProcess(state: Document, preview: Document, details: DetailedDrawing, requestedKey: string) {
+  const { diagram_key: key, diagram_keys: keys, drawing } = details;
+  if (!key || (requestedKey && requestedKey !== key)) return;
+  const position = keys.indexOf(key);
+  if (position < 0 || position !== keys.lastIndexOf(key)) return;
+  if (preview !== state) {
+    if (state.model.elements.some(element => element.uri === BPMNDI)) return;
+    // Layout can generate several planes. An implicit first preview cannot choose a process.
+    if (!requestedKey && keys.length !== 1) return;
+  }
+
+  const { elements, references } = preview.model;
+  const planeParents = new Set(elements.filter(element => element.type_name === 'bpmndi:BPMNPlane')
+    .map(element => element.parent));
+  // Match the drawing's address order, which skips diagrams without a key.
+  const diagrams = elements.flatMap((element, index) => element.type_name === 'bpmndi:BPMNDiagram' &&
+    (element.id || (element.id === undefined && planeParents.has(index))) ? [index] : []);
+  const diagramIndex = diagrams[position];
+  const diagram = elements[diagramIndex];
+  const uniqueId = (id: string) => elements.filter(element => element.id === id).length === 1;
+  const root = elements[0];
+  if (diagrams.length !== keys.length || diagram?.id !== drawing.diagram_id ||
+      diagram?.uri !== BPMNDI || diagram.tag !== 'BPMNDiagram' || diagram.parent !== 0 ||
+      (diagram.id && (diagram.id !== key || !uniqueId(diagram.id))) ||
+      root?.uri !== MODEL || root.tag !== 'definitions' || root.type_name !== 'bpmn:Definitions') return;
+
+  const planes = elements.flatMap((element, index) => element.parent === diagramIndex &&
+    (element.type_name === 'bpmndi:BPMNPlane' || (element.uri === BPMNDI && element.tag === 'BPMNPlane')) ? [index] : []);
+  if (planes.length !== 1) return;
+  const [planeIndex] = planes;
+  const plane = elements[planeIndex];
+  if (plane.type_name !== 'bpmndi:BPMNPlane' || plane.uri !== BPMNDI || plane.tag !== 'BPMNPlane' ||
+      (plane.id && !uniqueId(plane.id)) ||
+      plane.attributes.filter(attribute => attribute.uri === '' && attribute.name === 'bpmnElement').length !== 1) return;
+
+  const refs = references.filter(ref => ref.owner === planeIndex && ref.property === 'bpmnElement');
+  const target = refs[0]?.target;
+  if (refs.length !== 1 || target === undefined) return;
+  const process = elements[target];
+  if (process?.type_name !== 'bpmn:Process' || process.uri !== MODEL || process.tag !== 'process' ||
+      process.parent !== 0 || !process.id || !uniqueId(process.id)) return;
+  // Preview layout appends DI. The resolved semantic target must exist in the editor document.
+  const source = state.model.elements[target];
+  if (source?.id === process.id && source.type_name === process.type_name && source.uri === MODEL &&
+      source.tag === 'process' && source.parent === 0) return process.id;
+}
 
 function canvasAppendSource(
   selected: Element, shape: Shape, selectedKey: string, document: Document, details: DetailedDrawing,
@@ -673,6 +721,45 @@ function Compare() {
   </main>;
 }
 
+type ExecutableValue = '' | 'true' | 'false';
+
+function executableValue(rawValue: string | undefined): ExecutableValue | 'invalid' {
+  if (rawValue === undefined) return '';
+  const token = rawValue.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (token === 'true' || token === '1') return 'true';
+  if (token === 'false' || token === '0') return 'false';
+  return 'invalid';
+}
+
+function ProcessExecutableSelect({ rawValue, onSave }: {
+  rawValue: string | undefined;
+  onSave: (value: ExecutableValue) => void;
+}) {
+  const initialValue = executableValue(rawValue);
+  const [draft, setDraft] = useState(initialValue);
+  const invalid = draft === 'invalid';
+  return <form class="property-field" onSubmit={(event) => {
+    event.preventDefault();
+    if (draft !== 'invalid') onSave(draft);
+  }}>
+    <label>isExecutable
+      <select name="property" value={draft} aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? 'process-executable-help' : undefined}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (value === '' || value === 'true' || value === 'false') setDraft(value);
+        }}>
+        {initialValue === 'invalid' && <option value="invalid" disabled>Invalid</option>}
+        <option value="">Unspecified</option>
+        <option value="true">Yes</option>
+        <option value="false">No</option>
+      </select>
+    </label>
+    <button type="submit" aria-label="Save isExecutable" disabled={invalid}>Save</button>
+    {invalid && <small id="process-executable-help">Choose Unspecified, Yes, or No to replace the invalid value.</small>}
+  </form>;
+}
+
 function App() {
   const [editor, setEditor] = useState(() => bpmn.createEditor(bpmn.layout(bpmn.parse(sample))));
   const [state, setState] = useState<EditorState>(() => editor.state());
@@ -682,8 +769,8 @@ function App() {
   const [diagramKey, setDiagramKey] = useState('');
   const [generation, setGeneration] = useState(0);
   const [selection, setSelection] = useState<SelectionItem[]>([]);
+  const [processSettingsSelection, setProcessSettingsSelection] = useState('');
   const [clipboard, setClipboard] = useState({ xml: '', pastes: 0 });
-  const selected = selection.length === 1 ? selection[0].id : '';
   const selectedDi = selection.length === 1 ? selection[0].key : '';
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -704,7 +791,7 @@ function App() {
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   const nameInput = useRef<HTMLInputElement>(null);
   const selectionTitle = useRef<HTMLHeadingElement>(null);
-  const findingFocus = useRef('');
+  const propertyFocus = useRef('');
   const importRequest = useRef(0);
   const [simulationProcess, setSimulationProcess] = useState('');
   const [simulationStart, setSimulationStart] = useState('');
@@ -713,6 +800,10 @@ function App() {
   const preview = useMemo(() => state.model.elements.some((e) => e.type_name === 'bpmndi:BPMNDiagram') ? state : bpmn.layout(state), [state]);
   const details = useMemo(() => editor.drawDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const drawing = details.drawing;
+  const processSettingsId = useMemo(() => editable ? activeProcess(state, preview, details, diagramKey) : undefined,
+    [editable, state, preview, details, diagramKey]);
+  const settingsProcess = processSettingsSelection === processSettingsId ? processSettingsId : undefined;
+  const selected = settingsProcess ?? (selection.length === 1 ? selection[0].id : '');
   const arrangeShapeKeys = useMemo(() => [...new Set(selection.flatMap(item => {
     const index = item.key ? details.shape_keys.indexOf(item.key) : details.drawing.shapes.findIndex(s => s.id === item.id);
     return index >= 0 ? [details.shape_keys[index]] : [];
@@ -815,7 +906,9 @@ function App() {
   const boundTemplateFields = useMemo(() => currentTemplate && selected
     ? editor.templateFields(selected, currentTemplate) : [], [editor, state, selected, currentTemplate]);
 
-  const propertyFields = entry ? editor.properties(selected).filter((field) => field.key !== 'name') : [];
+  const rawExecutable = settingsProcess ? entry?.attributes.find(attribute =>
+    attribute.uri === '' && attribute.name === 'isExecutable')?.value : undefined;
+  const propertyFields = entry && !settingsProcess ? editor.properties(selected).filter(field => field.key !== 'name') : [];
   const previewElements = preview.model.elements;
   const diagramIndex = details.diagram_keys.indexOf(details.diagram_key || '');
   const diagram = drawing.diagram_id
@@ -842,11 +935,11 @@ function App() {
 
   useLayoutEffect(() => { if (editLabel) nameInput.current?.focus(); }, [editLabel]);
   useLayoutEffect(() => {
-    if (tab === 'properties' && selected && findingFocus.current === selected) {
-      findingFocus.current = '';
+    if (tab === 'properties' && selected && propertyFocus.current === selected) {
+      propertyFocus.current = '';
       selectionTitle.current?.focus();
     }
-  }, [selected, tab]);
+  }, [selected, tab, settingsProcess]);
 
   function stopSimulation() {
     simulator.current?.dispose();
@@ -859,6 +952,7 @@ function App() {
   }
 
   function select(id: string, key = '', additive = false) {
+    setProcessSettingsSelection('');
     setSelection(current => {
       if (!id) return [];
       if (!additive) return [{ id, key }];
@@ -866,6 +960,17 @@ function App() {
       return previous ? current.filter(item => item !== previous) : [...current, { id, key }];
     });
     if (additive || editLabel !== id) setEditLabel('');
+  }
+
+  function openProcessSettings(id: string) {
+    if (settingsProcess === id && tab === 'properties') {
+      selectionTitle.current?.focus();
+      return;
+    }
+    select('');
+    setProcessSettingsSelection(id);
+    propertyFocus.current = id;
+    setTab('properties');
   }
 
   function edit(id: string, diKey = selected === id ? selectedDi : '') {
@@ -1122,11 +1227,11 @@ function App() {
       const step = event.shiftKey ? 20 : 4;
       moveSelection(event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
         event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0);
-    } else if (selected && (event.key === 'Delete' || event.key === 'F2')) {
+    } else if (selected && !settingsProcess && (event.key === 'Delete' || event.key === 'F2')) {
       event.preventDefault();
       if (event.key === 'Delete') apply({ type: 'delete', id: selected });
       else edit(selected);
-    } else if (selectionShape && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+    } else if (!settingsProcess && selectionShape && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
       const distance = event.shiftKey ? 20 : 4;
       event.preventDefault();
       move(selected, {
@@ -1213,7 +1318,7 @@ function App() {
       <button class={issue.severity} disabled={!issue.element_id} onClick={() => {
         select(issue.element_id ?? '');
         if (issue.code === xorFlowOrderRule && issue.element_id) {
-          findingFocus.current = issue.element_id;
+          propertyFocus.current = issue.element_id;
           setTab('properties');
         }
       }}>
@@ -1232,7 +1337,10 @@ function App() {
       <div class="brand"><span aria-hidden="true">◇</span>BPMN Workbench</div>
       <nav aria-label="Workspace">
         {(['Modeler', 'Viewer', 'Compare'] as const).map((item) =>
-          <button key={item} aria-pressed={mode === item} onClick={() => setMode(item)}>{item}</button>)}
+          <button key={item} aria-pressed={mode === item} onClick={() => {
+            if (item !== 'Modeler') setProcessSettingsSelection('');
+            setMode(item);
+          }}>{item}</button>)}
       </nav>
       <div class="file-actions">
         <button onClick={() => { importRequest.current++; open(EMPTY, 'Untitled process'); setMode('Modeler'); }}>New</button>
@@ -1260,6 +1368,7 @@ function App() {
             onChange={(event) => { setDiagramKey(event.currentTarget.value); select(''); }}>
             {details.diagram_keys.map((key, index) => <option key={index} value={key} disabled={details.diagram_keys.indexOf(key) !== details.diagram_keys.lastIndexOf(key)}>{key.startsWith('#') ? 'Diagram ' + (index + 1) : key}</option>)}
           </select></label>}
+          {processSettingsId && <button onClick={() => openProcessSettings(processSettingsId)}>Process settings</button>}
           {editable && <div class="button-group">
             <button disabled={!state.canUndo} onClick={() => history('undo')}>Undo</button>
             <button disabled={!state.canRedo} onClick={() => history('redo')}>Redo</button>
@@ -1296,7 +1405,7 @@ function App() {
         </aside>
         <section class="canvas panel" aria-label="BPMN drawing">
           <Diagram drawing={drawing} shapeKeys={details.shape_keys} edgeKeys={details.edge_keys} svg={svg} selection={selection} lintIds={lintIds} tokenIds={tokenIds}
-            editable={editable} onSelect={select} onSelectArea={setSelection} onEdit={edit}
+            editable={editable} onSelect={select} onSelectArea={items => { setProcessSettingsSelection(''); setSelection(items); }} onEdit={edit}
             onMove={move} append={append} onAppend={({ source, diagramKey }) => apply({
               type: 'appendAuto', source, id: freshId('UserTask'), flowId: freshId('SequenceFlow'), elementType: 'UserTask',
             }, 'User task appended', diagramKey)}
@@ -1359,7 +1468,7 @@ function App() {
               {currentMessage && <p class="current-message">
                 Current message <strong>{currentMessage.name}</strong> ({currentMessage.id})
               </p>}
-              {editable && <>
+              {editable && !settingsProcess && <>
                 <form class="stack" key={'name-' + selected + state.xml} onSubmit={(event) => {
                   event.preventDefault();
                   const name = new FormData(event.currentTarget).get('name')?.toString() || '';
@@ -1537,6 +1646,12 @@ function App() {
                   setTarget(selectionEdge.target_id ?? '');
                 }}>Reconnect flow</button>}
               </>}
+              {settingsProcess && <ProcessExecutableSelect key={JSON.stringify([settingsProcess, rawExecutable])}
+                rawValue={rawExecutable} onSave={(value) => {
+                  if (apply({ type: 'setProperty', id: settingsProcess, property: 'isExecutable', value })) {
+                    selectionTitle.current?.focus();
+                  }
+                }} />}
               {propertyFields.map((field) => <form key={selected + field.key + field.value + (field.condition_edit ?? '')} class="property-field" onSubmit={(event) => {
                 event.preventDefault();
                 if (field.condition_edit) return;
@@ -1545,8 +1660,8 @@ function App() {
               }}>
                 <label>{field.kind === 'Expression' ? 'Condition expression' : field.key}
                   {field.kind === 'Boolean' ? <select name="property" disabled={!editable} defaultValue={field.value}>
-                    <option value="">Default</option><option value="true">True</option><option value="false">False</option>
-                  </select> : field.kind === 'Expression'
+                      <option value="">Default</option><option value="true">True</option><option value="false">False</option>
+                    </select> : field.kind === 'Expression'
                     ? <textarea name="property" readOnly={!editable || !!field.condition_edit} defaultValue={field.value} rows={3}
                         aria-describedby={field.condition_edit ? 'default-flow-condition-help' : undefined} />
                     : <input name="property" readOnly={!editable} defaultValue={field.value} />}
@@ -1559,7 +1674,7 @@ function App() {
                 }}>Clear condition expression</button>}
                 {editable && !field.condition_edit && <button type="submit" aria-label={'Save ' + (field.kind === 'Expression' ? 'condition expression' : field.key)}>Save</button>}
               </form>)}
-              {appliedTemplateId && <details open key={'template-' + appliedTemplateId + appliedTemplateVersion}>
+              {!settingsProcess && appliedTemplateId && <details open key={'template-' + appliedTemplateId + appliedTemplateVersion}>
                 <summary>Element template</summary>
                 <p>{currentTemplate ? String(currentTemplate.name) : appliedTemplateId}{appliedTemplateVersion && ' · Version ' + appliedTemplateVersion}</p>
                 {!currentTemplate && <p>Load the exact applied template definition to update or remove its values.</p>}
@@ -1597,7 +1712,7 @@ function App() {
                     apply({ type: 'removeTemplate', id: selected, template: currentTemplate }, 'Template removed')}>Remove template values</button>
                 </div>}
               </details>}
-              {editable && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
+              {editable && !settingsProcess && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
                 onChange={async (event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = '';

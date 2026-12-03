@@ -4,6 +4,7 @@ Viewer
 Compare
 Open BPMN
 Request intake
+Process settings
 Diagram canvas
 Add elements
 Elements

@@ -4,6 +4,7 @@ Run `bash compat/engine-interchange/check.sh` with the repository dependencies, 
 The Ubuntu Verify job runs the same command on pull requests and pushes to main.
 
 The Native CLI runs `normalize --interoperable` on the straight-line and exclusive-gateway fixtures with qualified sequence-flow references.
+The straight-line fixture starts with `isExecutable="false"`. The JS editor sets it to `true` through the same property command as the Modeler. The test checks that only the Boolean attribute changes in the BPMN and interoperable downloads, and that the interoperable draft matches the Native CLI output.
 For the message fixture, the built JS editor binds a new `review-pending` Message to a blank catch, saves and reopens the editor XML, and rebinds the catch to the predeclared `review-ready` Message by ID while preserving the pending declaration.
 The JS editor also sets the default flow on a separate approval draft with no prior default. The draft places the new default candidate before the conditioned flow so execution tests exercise the default designation.
 The editor exports its final state with `stringifyInteroperable`, as the Workbench does. The exact exported bytes of all four fixtures are deployed to Camunda Platform 7.24.0 and Flowable 7.2.0 using embedded H2 databases.
