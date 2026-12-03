@@ -13,12 +13,13 @@ public final class Interchange {
     var authoredApproval = Files.readAllBytes(output.resolve("exported-authored-approval.bpmn"));
     var message = System.in.readAllBytes();
     var timer = Files.readAllBytes(output.resolve("exported-boundary-timer.bpmn"));
-    testCamunda(straight, approval, authoredApproval, message, timer, output);
-    testFlowable(straight, approval, authoredApproval, message, timer, output);
+    var updatedTimer = Files.readAllBytes(output.resolve("exported-boundary-timer-updated.bpmn"));
+    testCamunda(straight, approval, authoredApproval, message, timer, updatedTimer, output);
+    testFlowable(straight, approval, authoredApproval, message, timer, updatedTimer, output);
   }
 
   private static void testCamunda(byte[] straight, byte[] approval, byte[] authoredApproval,
-      byte[] message, byte[] timer, Path output) throws Exception {
+      byte[] message, byte[] timer, byte[] updatedTimer, Path output) throws Exception {
     var configuration = org.camunda.bpm.engine.ProcessEngineConfiguration
         .createStandaloneInMemProcessEngineConfiguration()
         .setJdbcUrl("jdbc:h2:mem:camunda-interchange")
@@ -38,7 +39,10 @@ public final class Interchange {
       runCamunda(engine, "ApprovalProcess", Map.of("approved", false), "Rework");
       var authoredId = runCamunda(engine, "AuthoredApprovalProcess", Map.of("approved", true), "Approve");
       runCamunda(engine, "AuthoredApprovalProcess", Map.of("approved", false), "Escalate");
-      BoundaryTimerInterchange.camunda(engine);
+      BoundaryTimerInterchange.camunda(engine, 15);
+      repository.createDeployment()
+          .addInputStream("boundary-timer-updated.bpmn", new ByteArrayInputStream(updatedTimer)).deploy();
+      BoundaryTimerInterchange.camunda(engine, 30);
       var messageId = MessageInterchange.camunda(engine);
       Files.writeString(output.resolve("camunda-message.bpmn"),
           org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(messageId)));
@@ -71,7 +75,7 @@ public final class Interchange {
   }
 
   private static void testFlowable(byte[] straight, byte[] approval, byte[] authoredApproval,
-      byte[] message, byte[] timer, Path output) throws Exception {
+      byte[] message, byte[] timer, byte[] updatedTimer, Path output) throws Exception {
     var configuration = org.flowable.engine.ProcessEngineConfiguration
         .createStandaloneInMemProcessEngineConfiguration()
         .setJdbcUrl("jdbc:h2:mem:flowable-interchange")
@@ -89,7 +93,9 @@ public final class Interchange {
       runFlowable(engine, "ApprovalProcess", Map.of("approved", false), "Rework");
       var authoredId = runFlowable(engine, "AuthoredApprovalProcess", Map.of("approved", true), "Approve");
       runFlowable(engine, "AuthoredApprovalProcess", Map.of("approved", false), "Escalate");
-      BoundaryTimerInterchange.flowable(engine);
+      BoundaryTimerInterchange.flowable(engine, 15);
+      repository.createDeployment().addBytes("boundary-timer-updated.bpmn", updatedTimer).deploy();
+      BoundaryTimerInterchange.flowable(engine, 30);
       var messageId = MessageInterchange.flowable(engine);
       var converter = new org.flowable.bpmn.converter.BpmnXMLConverter();
       Files.write(output.resolve("flowable-message.bpmn"), converter.convertToXML(repository.getBpmnModel(messageId)));

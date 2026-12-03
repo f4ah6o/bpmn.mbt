@@ -50,6 +50,7 @@ pub(all) enum Command {
   BindMessage(id~ : String, binding~ : MessageBinding)
   RebindMessage(id~ : String, binding~ : MessageBinding)
   AddBoundaryTimer(id~ : String, minutes~ : String)
+  UpdateBoundaryTimer(id~ : String, minutes~ : String)
   UpdateWaypoints(address~ : DiAddress, points~ : Array[Point])
   Delete(String)
   Move(id~ : String, x~ : Double, y~ : Double)
@@ -140,6 +141,12 @@ pub fn Editor::can_add_boundary_timer(self : Editor, id : String) -> Bool {
 }
 
 ///|
+/// Return the current whole-minute duration if the timer is editable.
+pub fn Editor::boundary_timer_minutes(self : Editor, id : String) -> String? {
+  @modeling.boundary_timer_minutes(self.current, id)
+}
+
+///|
 /// Return the current default reference and eligible replacements for an Exclusive Gateway.
 pub fn Editor::gateway_default_options(
   self : Editor,
@@ -224,12 +231,17 @@ fn Editor::apply_commands(
   }
   let mut candidate = self.current.copy()
   let diagnostics = []
+  let mut changed = false
   for command in commands {
-    let (edited, warnings) = edit_candidate(
+    let (edited, warnings, command_changed) = edit_candidate(
       candidate, command, diagram_id, diagram_key,
     )
     candidate = edited
     diagnostics.append(warnings)
+    changed = changed || command_changed
+  }
+  if !changed {
+    return self.current.diagnostics.copy()
   }
   self.commit_edit(candidate, diagnostics)
 }
@@ -375,7 +387,7 @@ fn edit_candidate(
   command : Command,
   diagram_id : String?,
   diagram_key : String?,
-) -> (Document, Array[Diagnostic]) raise Failure {
+) -> (Document, Array[Diagnostic], Bool) raise Failure {
   let mut candidate = document
   let mut diagnostics = []
   let geometry = match command {
@@ -455,6 +467,10 @@ fn edit_candidate(
       @modeling.rebind_message(candidate, required(candidate, id), binding)
     AddBoundaryTimer(id~, minutes~) =>
       @modeling.add_boundary_timer(candidate, id, minutes)
+    UpdateBoundaryTimer(id~, minutes~) =>
+      if !@modeling.update_boundary_timer(candidate, id, minutes) {
+        return (candidate, diagnostics, false)
+      }
     UpdateWaypoints(address~, points~) =>
       @modeling.update_waypoints(
         candidate,
@@ -545,5 +561,5 @@ fn edit_candidate(
       )
   }
   candidate.reindex()
-  (candidate, diagnostics)
+  (candidate, diagnostics, true)
 }

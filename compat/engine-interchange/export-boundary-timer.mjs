@@ -11,7 +11,17 @@ try {
   });
   editor.apply({ type: 'connect', id: 'SequenceFlow_1', source: 'BoundaryEvent_1', target: 'Escalate', elementType: 'SequenceFlow' });
   const authored = editor.apply({ type: 'addBoundaryTimer', id: 'BoundaryEvent_1', minutes: '15' });
-  process.stdout.write(bpmn.stringifyInteroperable(authored));
+  if (process.argv[2] === '--updated') {
+    const reopened = bpmn.createEditor(bpmn.parse(authored.xml));
+    try {
+      const updated = reopened.apply({ type: 'updateBoundaryTimer', id: 'BoundaryEvent_1', minutes: '30' });
+      process.stdout.write(bpmn.stringifyInteroperable(updated));
+    } finally {
+      reopened.dispose();
+    }
+  } else {
+    process.stdout.write(bpmn.stringifyInteroperable(authored));
+  }
 } finally {
   editor.dispose();
 }

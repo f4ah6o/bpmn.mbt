@@ -827,9 +827,14 @@ function App() {
   const representationCounts = new Map<string, number>();
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
-  const canAddBoundaryTimer = useMemo(
-    () => editable && tab === 'properties' && entry?.type_name === 'bpmn:BoundaryEvent' &&
-      editor.canAddBoundaryTimer(selected),
+  const { canAddBoundaryTimer, boundaryTimerMinutes } = useMemo(
+    () => {
+      if (!editable || tab !== 'properties' || entry?.type_name !== 'bpmn:BoundaryEvent') {
+        return { canAddBoundaryTimer: false, boundaryTimerMinutes: null };
+      }
+      const boundaryTimerMinutes = editor.boundaryTimerMinutes(selected);
+      return { canAddBoundaryTimer: boundaryTimerMinutes === null && editor.canAddBoundaryTimer(selected), boundaryTimerMinutes };
+    },
     [editor, state, editable, tab, selected, entry?.type_name],
   );
   const gatewayDefault = useMemo(
@@ -1444,17 +1449,25 @@ function App() {
             </details>}
             {entry ? <>
               <div class="selection-title"><h2 ref={selectionTitle} tabIndex={-1}>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
-              {canAddBoundaryTimer && <form class="stack" key={selected + '-boundary-timer'} onSubmit={(event) => {
+              {(canAddBoundaryTimer || boundaryTimerMinutes !== null) && <form class="stack"
+                key={selected + '-boundary-timer-' + (boundaryTimerMinutes ?? 'new')} onSubmit={(event) => {
                 event.preventDefault();
                 const minutes = String(new FormData(event.currentTarget).get('minutes') ?? '');
-                if (apply({ type: 'addBoundaryTimer', id: selected, minutes }, 'Boundary timer added')) {
+                if (minutes === boundaryTimerMinutes) {
+                  setError('');
+                  selectionTitle.current?.focus();
+                  return;
+                }
+                const updating = boundaryTimerMinutes !== null;
+                if (apply({ type: updating ? 'updateBoundaryTimer' : 'addBoundaryTimer', id: selected, minutes },
+                  updating ? 'Boundary timer updated' : 'Boundary timer added')) {
                   selectionTitle.current?.focus();
                 }
               }}>
                 <label>Timer duration (minutes)<input name="minutes" type="text" inputMode="numeric"
-                  aria-describedby="boundary-timer-minutes-help" required /></label>
+                  defaultValue={boundaryTimerMinutes ?? ''} aria-describedby="boundary-timer-minutes-help" required /></label>
                 <small id="boundary-timer-minutes-help">Enter 1–1440 using digits 0–9, with no leading zeros.</small>
-                <button type="submit">Add boundary timer</button>
+                <button type="submit">{boundaryTimerMinutes === null ? 'Add boundary timer' : 'Update boundary timer'}</button>
               </form>}
               {gatewayDefault && <details open key={selected + '-default-flow'}>
                 <summary>Default sequence flow</summary>

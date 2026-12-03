@@ -165,7 +165,11 @@ fn timer_boolean(entry : @model.Entry, name : String, expected : Bool) -> Bool {
 }
 
 ///|
-fn plain_timer_catch(doc : Document, event : @model.Entry) -> Bool {
+fn plain_timer_catch(
+  doc : Document,
+  event : @model.Entry,
+  updating : Bool,
+) -> Bool {
   // Keep authoring to the interrupting spelling shared by both engines and the renderer.
   let interrupting = match
     event.node.attributes.filter(a => a.name_part == "cancelActivity") {
@@ -201,21 +205,28 @@ fn plain_timer_catch(doc : Document, event : @model.Entry) -> Bool {
         .children()
         .all(node => node.uri != "" && node.uri != @model.bpmn) => 1
       "outgoing" => 2
+      "timerEventDefinition" if updating &&
+        previous < 3 &&
+        kind(child, "TimerEventDefinition") => 3
       _ => return false
     }
     guard order >= previous else { return false }
     previous = order
   }
-  true
+  !updating || previous == 3
 }
 
 ///|
-fn boundary_timer_target(doc : Document, event_id : String) -> @model.Entry? {
+fn boundary_timer_target(
+  doc : Document,
+  event_id : String,
+  updating~ : Bool = false,
+) -> @model.Entry? {
   guard @model.valid_id(event_id) &&
     !doc.diagnostics.any(issue => issue.code == "duplicate-id") &&
     doc.lookup(event_id) is Some(event) &&
     standard_timer_element(doc, event, "boundaryEvent", "BoundaryEvent") &&
-    plain_timer_catch(doc, event) &&
+    plain_timer_catch(doc, event, updating) &&
     timer_reference_attribute(event, "attachedToRef") is Some(reference) &&
     timer_local_reference(doc, event, reference) is Some(host) &&
     standard_timer_element(doc, host, "userTask", "UserTask") &&
@@ -257,11 +268,7 @@ fn valid_timer_minutes(minutes : String) -> Bool {
 }
 
 ///|
-pub fn add_boundary_timer(
-  doc : Document,
-  id : String,
-  minutes : String,
-) -> Unit raise Failure {
+fn require_timer_minutes(id : String, minutes : String) -> Unit raise Failure {
   guard valid_timer_minutes(minutes) else {
     raise fail(
       "invalid-boundary-timer-minutes",
@@ -269,6 +276,15 @@ pub fn add_boundary_timer(
       id~,
     )
   }
+}
+
+///|
+pub fn add_boundary_timer(
+  doc : Document,
+  id : String,
+  minutes : String,
+) -> Unit raise Failure {
+  require_timer_minutes(id, minutes)
   guard boundary_timer_target(doc, id) is Some(event) else {
     raise fail(
       "unsupported-boundary-timer",
@@ -281,4 +297,72 @@ pub fn add_boundary_timer(
   duration.set_text("PT" + minutes + "M")
   definition.append(duration)
   event.node.append(definition)
+}
+
+///|
+fn editable_timer_duration(
+  doc : Document,
+  id : String,
+) -> (@tree.Element, String)? {
+  guard boundary_timer_target(doc, id, updating=true) is Some(event) else {
+    return None
+  }
+  // The shared check already validates the QName's scope and moddle type.
+  // Updating an existing timer also requires the schema's exact local name.
+  if event.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(value) {
+    let value = value.trim(chars=" \t\r\n")
+    let local_name = match value.split_once(":") {
+      Some((_, local_name)) => local_name
+      None => value
+    }
+    guard local_name == "tBoundaryEvent"[:] else { return None }
+  }
+  // Namespace declarations are stored separately from attributes.
+  guard event.node.children().last() is Some(definition) &&
+    definition.attributes.is_empty() &&
+    definition.content.all(part => {
+      match part {
+        Child(_) => true
+        Text(text) => text.trim(chars=" \t\r\n").is_empty()
+        _ => false
+      }
+    }) &&
+    definition.children() is [duration] &&
+    duration.uri == @model.bpmn &&
+    duration.name_part == "timeDuration" &&
+    duration.attributes.is_empty() &&
+    duration.content is [Text(value)] &&
+    value is ['P', 'T', .. minutes, 'M'] else {
+    return None
+  }
+  let minutes = minutes.to_owned()
+  guard valid_timer_minutes(minutes) else { return None }
+  Some((duration, minutes))
+}
+
+///|
+pub fn boundary_timer_minutes(doc : Document, id : String) -> String? {
+  editable_timer_duration(doc, id).map(pair => pair.1)
+}
+
+///|
+pub fn update_boundary_timer(
+  doc : Document,
+  id : String,
+  minutes : String,
+) -> Bool raise Failure {
+  require_timer_minutes(id, minutes)
+  guard editable_timer_duration(doc, id) is Some((duration, current)) else {
+    raise fail(
+      "unsupported-boundary-timer",
+      "Select an interrupting Boundary Event with a plain whole-minute duration",
+      id~,
+    )
+  }
+  if minutes == current {
+    return false
+  }
+  duration.content[0] = Text("PT" + minutes + "M")
+  true
 }

@@ -45,7 +45,7 @@ async function connectBoundary(page) {
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
-test('places, connects and authors an interrupting boundary timer', async ({ page, context }) => {
+test('authors, reopens and updates an interrupting boundary timer', async ({ page, context }) => {
   await placeBoundary(page);
   const canvas = page.getByTestId('diagram').locator('svg');
   const review = canvas.locator('[data-element="Review"] rect').first();
@@ -75,7 +75,7 @@ test('places, connects and authors an interrupting boundary timer', async ({ pag
   await minutes.fill('15');
   await minutes.press('Enter');
   await expect(page.getByRole('status', { name: '', exact: true })).toHaveText('Boundary timer added');
-  await expect(minutes).toHaveCount(0);
+  await expect(minutes).toHaveValue('15');
   const after = await download(page);
   expect([...after.toString().matchAll(timerXml)]).toHaveLength(1);
   expect(after.toString().replace(timerXml, '')).toBe(before.toString());
@@ -90,12 +90,58 @@ test('places, connects and authors an interrupting boundary timer', async ({ pag
   const reimport = await context.newPage();
   await open(reimport, 'authored-timer', after);
   await boundaryItem(reimport).click();
-  await expect(durationInput(reimport)).toHaveCount(0);
-  await expect(reimport.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  const current = durationInput(reimport);
+  const update = inspector(reimport).getByRole('button', { name: 'Update boundary timer', exact: true });
+  const undo = reimport.getByRole('button', { name: 'Undo', exact: true });
+  const redo = reimport.getByRole('button', { name: 'Redo', exact: true });
+  await expect(current).toHaveValue('15');
+  await expect(undo).toBeDisabled();
   expect(await download(reimport)).toEqual(after);
+
+  await update.click();
+  await expect(undo).toBeDisabled();
+  await current.fill('030');
+  await update.click();
+  await expect(reimport.getByRole('alert')).toContainText('whole number of minutes');
+  await expect(undo).toBeDisabled();
+  expect(await download(reimport)).toEqual(after);
+  await current.fill('30');
+  await current.press('Enter');
+  await expect(reimport.getByRole('status', { name: '', exact: true })).toHaveText('Boundary timer updated');
+  await expect(current).toHaveValue('30');
+  const updated = await download(reimport);
+  expect(updated.toString()).toBe(after.toString().replace('>PT15M<', '>PT30M<'));
+  const updatedInteroperable = await download(reimport, 'Interoperable BPMN ↓');
+  expect(updatedInteroperable.toString()).toBe(interoperable.toString().replace('>PT15M<', '>PT30M<'));
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await expect(current).toHaveValue('15');
+  expect(await download(reimport)).toEqual(after);
+  await redo.click();
+  await expect(current).toHaveValue('30');
+  expect(await download(reimport)).toEqual(updated);
+
+  await upload(reimport, 'updated-timer', updatedInteroperable);
+  await expect(heading(reimport, 'updated-timer')).toBeVisible();
+  await boundaryItem(reimport).click();
+  await expect(current).toHaveValue('30');
+  await expect(undo).toBeDisabled();
+  await current.fill('15');
+  await update.click();
+  await expect(current).toHaveValue('15');
+  expect(await download(reimport, 'Interoperable BPMN ↓')).toEqual(interoperable);
+  await reimport.getByRole('button', { name: 'Viewer', exact: true }).click();
+  await boundaryItem(reimport).click();
+  await expect(current).toHaveCount(0);
+  await reimport.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(heading(reimport, 'Compare diagrams')).toBeVisible();
+  await expect(current).toHaveCount(0);
 
   if (process.env.BOUNDARY_TIMER_BROWSER_XML) {
     await writeFile(process.env.BOUNDARY_TIMER_BROWSER_XML, interoperable);
+  }
+  if (process.env.BOUNDARY_TIMER_UPDATED_BROWSER_XML) {
+    await writeFile(process.env.BOUNDARY_TIMER_UPDATED_BROWSER_XML, updatedInteroperable);
   }
 });
 
@@ -128,10 +174,17 @@ for (const [name, original, replacement] of [
   ['numeric interrupting', 'attachedToRef="Review"', 'attachedToRef="Review" cancelActivity="1"'],
   ['padded interrupting', 'attachedToRef="Review"', 'attachedToRef="Review" cancelActivity=" true "'],
   ['ambiguous', 'id="Escalate"', 'id="Review"'],
+  ['noncanonical duration', 'PT15M', 'PT0H15M'],
 ]) {
   test('hides timer authoring for the ' + name + ' boundary event', async ({ page }) => {
     await placeBoundary(page);
     await connectBoundary(page);
+    if (original === 'PT15M') {
+      await boundaryItem(page).click();
+      await durationInput(page).fill('15');
+      await inspector(page).getByRole('button', { name: 'Add boundary timer', exact: true }).click();
+      await expect(durationInput(page)).toHaveValue('15');
+    }
     const before = (await download(page)).toString();
     expect(before).toContain(original);
     await upload(page, name, Buffer.from(before.replace(original, replacement)));
