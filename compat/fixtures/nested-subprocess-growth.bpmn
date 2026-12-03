@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  targetNamespace="urn:bpmn-mbt:nested-subprocess-growth">
+  <bpmn:process id="Process">
+    <bpmn:laneSet id="Lanes">
+      <bpmn:lane id="Lane"><bpmn:flowNodeRef>Outer</bpmn:flowNodeRef><bpmn:flowNodeRef>Outside</bpmn:flowNodeRef></bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:subProcess id="Outer" name="Outer subprocess">
+      <bpmn:subProcess id="S" name="Expanded subprocess">
+        <bpmn:task id="A" name="Move me"/>
+        <bpmn:task id="C" name="Keep me"/>
+        <bpmn:userTask id="U" name="Keep my route"/>
+        <bpmn:sequenceFlow id="AC" sourceRef="A" targetRef="C"/>
+        <bpmn:sequenceFlow id="UC" sourceRef="U" targetRef="C"/>
+      </bpmn:subProcess>
+      <bpmn:task id="Stationary"/>
+      <bpmn:sequenceFlow id="InnerLink" sourceRef="S" targetRef="Stationary"/>
+    </bpmn:subProcess>
+    <bpmn:task id="Outside"/>
+    <bpmn:sequenceFlow id="External" sourceRef="Outer" targetRef="Outside"/>
+  </bpmn:process>
+  <bpmn:collaboration id="Collaboration"><bpmn:participant id="Pool" processRef="Process"/></bpmn:collaboration>
+  <bpmndi:BPMNDiagram id="D">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Collaboration">
+      <bpmndi:BPMNShape id="Pool_di" bpmnElement="Pool" isHorizontal="true"><dc:Bounds x="0" y="0" width="660" height="520"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_di" bpmnElement="Lane" isHorizontal="true"><dc:Bounds x="0" y="0" width="640" height="500"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Outer_di" bpmnElement="Outer" isExpanded="true"><dc:Bounds x="45" y="30" width="320" height="255"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Stationary_di" bpmnElement="Stationary"><dc:Bounds x="320" y="35" width="40" height="35"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_di" bpmnElement="S" isExpanded="true"><dc:Bounds x="80" y="80" width="240" height="190"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="110" y="120" width="80" height="42"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="C_di" bpmnElement="C"><dc:Bounds x="213" y="180" width="75" height="42"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="U_di" bpmnElement="U"><dc:Bounds x="205" y="115" width="75" height="35"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Outside_di" bpmnElement="Outside"><dc:Bounds x="550" y="145" width="65" height="55"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="AC_di" bpmnElement="AC">
+        <di:waypoint x="190" y="141"/><di:waypoint x="200" y="141"/><di:waypoint x="200" y="202"/><di:waypoint x="213" y="202"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="UC_di" bpmnElement="UC">
+        <di:waypoint x="210" y="150"/><di:waypoint x="210" y="165"/><di:waypoint x="250" y="165"/><di:waypoint x="250" y="180"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="InnerLink_di" bpmnElement="InnerLink" sourceElement="S_di" targetElement="Stationary_di">
+        <di:waypoint x="320" y="175"/><di:waypoint x="340" y="175"/><di:waypoint x="340" y="70"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="External_di" bpmnElement="External">
+        <di:waypoint x="365" y="175"/><di:waypoint x="550" y="175"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="Alternate">
+    <bpmndi:BPMNPlane id="Other" bpmnElement="Process">
+      <bpmndi:BPMNShape id="Outer_other" bpmnElement="Outer" isExpanded="true"><dc:Bounds x="665" y="30" width="320" height="255"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_other" bpmnElement="S" isExpanded="true"><dc:Bounds x="700" y="80" width="240" height="190"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_other" bpmnElement="A"><dc:Bounds x="730" y="120" width="80" height="42"/></bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="Drilldown">
+    <bpmndi:BPMNPlane id="DrilldownPlane" bpmnElement="Outer">
+      <bpmndi:BPMNShape id="S_detail" bpmnElement="S" isExpanded="true"><dc:Bounds x="80" y="80" width="240" height="190"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_detail" bpmnElement="A"><dc:Bounds x="110" y="120" width="80" height="42"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Stationary_detail" bpmnElement="Stationary"><dc:Bounds x="320" y="35" width="40" height="35"/></bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
