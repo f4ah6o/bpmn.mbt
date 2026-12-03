@@ -354,10 +354,12 @@ test('line diff preserves whitespace, insertions and the final newline', () => {
 test('layout quality on the branching intake process', async () => {
   const {layoutMetrics} = await import('./layout-metrics.mjs');
   const source = fixture('intake.bpmn');
-  for (const doc of [bpmn.layout({xml:source}),bpmn.parse(await layoutProcess(source))]) {
-    const quality = layoutMetrics(doc,bpmn.draw(doc));
-    assert.deepEqual(quality,{shapes:7,edges:6,overlaps:0,outside:0,undocked:0,crossings:0});
-  }
+  const local = bpmn.layout({ xml: source });
+  const upstream = bpmn.parse(await layoutProcess(source));
+  const common = { shapes: 7, edges: 6, overlaps: 0, outside: 0, undocked: 0, crossings: 0,
+    overlappingSegments: 0, touchingSegments: 0 };
+  assert.deepEqual(layoutMetrics(local, bpmn.draw(local)), { ...common, routeLength: 742, bends: 5, area: 174340 });
+  assert.deepEqual(layoutMetrics(upstream, bpmn.draw(upstream)), { ...common, routeLength: 611, bends: 1, area: 139920 });
 });
 
 test('reconnect updates local inverse and DI references and preserves rebinding', () => {
