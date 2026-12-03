@@ -4,6 +4,8 @@
 
 ### Added
 
+- Update a supported interrupting boundary timer in the Modeler Inspector, including after reopening a BPMN file. The Inspector shows the current whole-minute duration and a change takes one Undo step.
+
 - Add a one-shot interrupting timer to a plain Boundary Event attached to a User Task from the Modeler Inspector. Enter 1–1440 whole minutes and use Undo to restore the original event and its connections.
 
 - Open **Process settings** in the Modeler when the active diagram directly identifies a top-level BPMN Process. Set or clear its executable flag in the Inspector and undo the edit in one step.

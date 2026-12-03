@@ -144,3 +144,63 @@ test "boundary timer rejects a foreign attachment namespace" {
   assert_eq(code, "unsupported-boundary-timer")
   assert_false(editor.can_undo())
 }
+
+///|
+test "reopened boundary timer changes only its duration and journals one edit" {
+  let draft = Editor::new(parse(boundary_timer_source).0)
+  ignore(draft.apply(AddBoundaryTimer(id="Timer", minutes="15")))
+  let original = stringify(draft.document())
+  let editor = Editor::new(parse(original).0)
+  assert_eq(editor.boundary_timer_minutes("Timer"), Some("15"))
+  ignore(editor.apply(UpdateBoundaryTimer(id="Timer", minutes="15")))
+  assert_false(editor.can_undo())
+  ignore(editor.apply(UpdateBoundaryTimer(id="Timer", minutes="30")))
+  let updated = original.replace(old=">PT15M<", new=">PT30M<")
+  assert_eq(stringify(editor.document()), updated)
+  assert_eq(
+    Editor::new(parse(updated).0).boundary_timer_minutes("Timer"),
+    Some("30"),
+  )
+  assert_true(editor.undo())
+  assert_false(editor.can_undo())
+  assert_eq(stringify(editor.document()), original)
+  assert_eq(editor.boundary_timer_minutes("Timer"), Some("15"))
+  let code = try {
+    ignore(editor.apply(UpdateBoundaryTimer(id="Timer", minutes="030")))
+    ""
+  } catch {
+    @model.Failure::Failure(diagnostic) => diagnostic.code
+  }
+  assert_eq(code, "invalid-boundary-timer-minutes")
+  ignore(editor.apply(UpdateBoundaryTimer(id="Timer", minutes="15")))
+  assert_eq(stringify(editor.document()), original)
+  assert_false(editor.can_undo())
+  assert_true(editor.redo())
+  assert_eq(stringify(editor.document()), updated)
+}
+
+///|
+test "boundary timer update rejects decorated or noncanonical durations" {
+  let draft = Editor::new(parse(boundary_timer_source).0)
+  ignore(draft.apply(AddBoundaryTimer(id="Timer", minutes="15")))
+  let original = stringify(draft.document())
+  for
+    value in [
+      "PT015M", " PT15M ", "PT1441M", "PT1H", "<![CDATA[PT15M]]>", "PT<!-- keep -->15M",
+      "PT15M<?example keep?>", "<b:expression/>PT15M",
+    ] {
+    let editor = Editor::new(parse(original.replace(old="PT15M", new=value)).0)
+    let before = stringify(editor.document())
+    assert_eq(editor.boundary_timer_minutes("Timer"), None)
+    let code = try {
+      ignore(editor.apply(UpdateBoundaryTimer(id="Timer", minutes="30")))
+      ""
+    } catch {
+      @model.Failure::Failure(diagnostic) => diagnostic.code
+    }
+    assert_eq(code, "unsupported-boundary-timer")
+    assert_eq(stringify(editor.document()), before)
+    assert_false(editor.can_undo())
+    assert_false(editor.can_redo())
+  }
+}

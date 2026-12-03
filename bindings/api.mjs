@@ -53,6 +53,7 @@ export function createApi(invoke) {
       return {
         state: () => state('editorState'),
         canAddBoundaryTimer: (id) => op('canAddBoundaryTimer', { id }),
+        boundaryTimerMinutes: (id) => op('boundaryTimerMinutes', { id }),
         gatewayDefaultOptions: (id) => op('gatewayDefaultOptions', { id }),
         messageBindingOptions: (id) => op('messageBindingOptions', { id }),
         messageRebindingOptions: (id) => op('messageRebindingOptions', { id }),

@@ -16,6 +16,8 @@ pub fn arrangement_positions(@bpmn_moddle.Document, String, Array[String], distr
 
 pub fn bind_message(@bpmn_moddle.Document, @bpmn_moddle.Entry, MessageBinding) -> Unit raise @bpmn_moddle.Failure
 
+pub fn boundary_timer_minutes(@bpmn_moddle.Document, String) -> String?
+
 pub fn can_add_boundary_timer(@bpmn_moddle.Document, String) -> Bool
 
 pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bool) -> String raise @bpmn_moddle.Failure
@@ -55,6 +57,8 @@ pub fn set_data_source(@bpmn_moddle.Document, @bpmn_moddle.Entry, Int32, String)
 pub fn set_gateway_default(@bpmn_moddle.Document, String, String?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn set_name(@bpmn_moddle.Entry, String) -> Unit
+
+pub fn update_boundary_timer(@bpmn_moddle.Document, String, String) -> Bool raise @bpmn_moddle.Failure
 
 pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) -> Unit raise @bpmn_moddle.Failure
 

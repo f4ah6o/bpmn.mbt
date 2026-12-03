@@ -94,6 +94,7 @@ export type Command =
   | { type: 'bindMessage'; id: string; binding: MessageBinding }
   | { type: 'rebindMessage'; id: string; binding: MessageBinding }
   | { type: 'addBoundaryTimer'; id: string; minutes: string }
+  | { type: 'updateBoundaryTimer'; id: string; minutes: string }
   | ({ type: 'updateWaypoints'; points: Point[] } & DiAddress)
   | { type: 'delete'; id: string }
   | { type: 'move'; id: string; x: number; y: number }
@@ -118,6 +119,7 @@ export interface EditorState extends Document { canUndo: boolean; canRedo: boole
 export interface Editor {
   state(): EditorState;
   canAddBoundaryTimer(id: string): boolean;
+  boundaryTimerMinutes(id: string): string | null;
   gatewayDefaultOptions(id: string): GatewayDefaultOptions | null;
   messageBindingOptions(id: string): MessageChoice[] | null;
   messageRebindingOptions(id: string): MessageRebindingOptions | null;

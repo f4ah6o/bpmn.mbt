@@ -10,11 +10,15 @@ dist/bin/bpmn normalize --interoperable "$fixture/fixture.bpmn" > "$result/non-e
 node "$fixture/export-executable.mjs" "$result/non-executable.bpmn" > "$result/exported.bpmn"
 dist/bin/bpmn normalize --interoperable "$fixture/approval-xor.bpmn" > "$result/exported-approval.bpmn"
 node "$fixture/export-approval.mjs" > "$result/exported-authored-approval.bpmn"
-if [[ -n ${BOUNDARY_TIMER_BROWSER_XML:-} ]]; then
+if [[ -n ${BOUNDARY_TIMER_BROWSER_XML:-} || -n ${BOUNDARY_TIMER_UPDATED_BROWSER_XML:-} ]]; then
+  : "${BOUNDARY_TIMER_BROWSER_XML:?Set the path to the original browser download}"
+  : "${BOUNDARY_TIMER_UPDATED_BROWSER_XML:?Set the path to the updated browser download}"
   cp -- "$BOUNDARY_TIMER_BROWSER_XML" "$result/exported-boundary-timer.bpmn"
-  echo "Boundary timer source: Workbench Playwright download"
+  cp -- "$BOUNDARY_TIMER_UPDATED_BROWSER_XML" "$result/exported-boundary-timer-updated.bpmn"
+  echo "Boundary timer source: Workbench Playwright downloads"
 else
   node "$fixture/export-boundary-timer.mjs" > "$result/exported-boundary-timer.bpmn"
+  node "$fixture/export-boundary-timer.mjs" --updated > "$result/exported-boundary-timer-updated.bpmn"
   echo "Boundary timer source: JS editor"
 fi
 mvn -B -q -f "$fixture/pom.xml" compile dependency:build-classpath -Dmdep.outputFile="$result/classpath"
