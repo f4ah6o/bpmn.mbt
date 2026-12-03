@@ -37,7 +37,7 @@
 
 - Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.
 
-- Waypoint edits accept endpoints on event, gateway, conversation and activity outlines. Points at empty corners of the bounding box receive a docking diagnostic.
+- Waypoint edits accept endpoints on event, gateway, conversation and activity outlines. New or moved endpoints at empty bounding-box corners receive a docking diagnostic. Middle edits may retain previously accepted endpoints.
 
 - Generated diagrams use a bounded routing pass to reduce proper edge crossings while preserving docking and containment.
 

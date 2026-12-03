@@ -210,6 +210,28 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     } finally { editor.dispose(); }
   });
 
+  test('middle edits preserve the authored rounded ends of a discussion link · ' + backend, () => {
+    const editor = api.createEditor({ xml: fixture('notation.bpmn') });
+    try {
+      const before = editor.state();
+      const diagramKey = 'Diagram_C';
+      const diKey = 'Discussion_di';
+      const { drawing, edge_keys } = editor.drawDetailed(diagramKey);
+      const original = drawing.edges[edge_keys.indexOf(diKey)].points;
+      assert.deepEqual(original, [{ x: 135, y: 62 }, { x: 420, y: 62 }]);
+      const points = [original[0], { x: 270, y: 72 }, original[1]];
+      const command = { type: 'updateWaypoints', diagramKey, diKey, points };
+      const after = editor.apply(command);
+      assert.deepEqual(editor.drawDetailed(diagramKey).drawing.edges[edge_keys.indexOf(diKey)].points, points);
+      assertHistory(editor, before, after);
+      const checkpoint = editor.undo();
+      for (const invalid of [[{ x: 135, y: 30 }, points[1], original[1]], [original[0], points[1], { x: 421, y: 31 }]]) {
+        assert.throws(() => editor.apply({ ...command, points: invalid }), code('invalid-docking'));
+        assert.deepEqual(editor.state(), checkpoint);
+      }
+    } finally { editor.dispose(); }
+  });
+
   test('condition expression edits preserve its type, language, comments and history · ' + backend, async () => {
     const xml = intake.replace('<bpmn:conditionExpression>approved</bpmn:conditionExpression>',
       '<bpmn:conditionExpression xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tFormalExpression" language="urn:example"><![CDATA[approved]]><!--retained--></bpmn:conditionExpression>');
