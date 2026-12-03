@@ -10,7 +10,7 @@ public final class Interchange {
     var output = Path.of(args[0]);
     var straight = Files.readAllBytes(output.resolve("exported.bpmn"));
     var approval = Files.readAllBytes(output.resolve("exported-approval.bpmn"));
-    var message = Files.readAllBytes(output.resolve("exported-message.bpmn"));
+    var message = System.in.readAllBytes();
     testCamunda(straight, approval, message, output);
     testFlowable(straight, approval, message, output);
   }

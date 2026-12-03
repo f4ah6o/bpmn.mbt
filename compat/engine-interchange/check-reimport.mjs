@@ -29,7 +29,12 @@ function graph(file) {
       const message = model.elements[reference.target];
       assert.equal(message?.type_name, 'bpmn:Message', file + ': unresolved messageRef on ' + owner.id);
       if (file === 'exported-message.bpmn') {
-        assert.equal(reference.text, message.id, file + ': Native export must normalize the local messageRef');
+        assert.equal(message.id, 'Notification', file + ': expected the predeclared Message');
+        assert.equal(reference.text, message.id, file + ': editor export must normalize the local messageRef');
+        const pending = model.elements.filter(entry => entry.type_name === 'bpmn:Message'
+          && entry.parent === message.parent
+          && entry.attributes.some(attr => attr.name === 'name' && attr.uri === '' && attr.value === 'review-pending'));
+        assert.equal(pending.length, 1, file + ': expected the pending Message declaration to survive export');
       }
       // Flowable may serialize an alias message ID. Compare the name of the resolved target.
       const name = message.attributes.find(attr => attr.name === 'name' && attr.uri === '')?.value;
@@ -45,7 +50,7 @@ function graph(file) {
 
 function verify(suffix, expected) {
   const original = graph('exported' + suffix + '.bpmn');
-  assert.deepEqual(original, expected, 'Native export' + suffix);
+  assert.deepEqual(original, expected, 'exported' + suffix + '.bpmn');
   for (const engine of ['camunda', 'flowable']) {
     assert.deepEqual(graph(engine + suffix + '.bpmn'), original, engine + suffix + ' model reimport');
     console.log(engine + suffix + ' model reimport retained flow elements, endpoints, defaults, conditions and message links');
