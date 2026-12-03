@@ -278,6 +278,39 @@ for (const action of ['successful New', 'cancelled New', 'cancelled Open', 'clos
   });
 }
 
+for (const key of ['Enter', 'Space']) {
+  test(`${key} opens the native file picker once and retires an older pending Open`, async ({ page }) => {
+    await deferReads(page, ['older']);
+    await page.goto('/');
+    await startRead(page, 'older');
+    await editWithUndoAndRedo(page);
+
+    const picker = page.getByLabel('Open BPMN');
+    await picker.evaluate(input => {
+      input.addEventListener('change', () => { input.dataset.changed = 'true'; });
+    });
+    const unexpectedDialogs = [];
+    page.on('dialog', async dialog => {
+      unexpectedDialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+    let chooserCount = 0;
+    page.on('filechooser', () => { chooserCount++; });
+    await button(page, 'New').focus();
+    await page.keyboard.press('Tab');
+    await expect(picker).toBeFocused();
+    await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(key)]);
+
+    await finishRead(page, 'older');
+    expect(chooserCount).toBe(1);
+    expect(await picker.evaluate(input => ({ files: input.files.length, changed: input.dataset.changed })))
+      .toEqual({ files: 0, changed: undefined });
+    expect(unexpectedDialogs).toEqual([]);
+    await expect(title(page, 'Request intake')).toBeVisible();
+    await expectDraft(page);
+  });
+}
+
 test('Open can replace a dirty diagram with valid XML that has recoverable BPMN errors', async ({ page }) => {
   await page.goto('/');
   await rename(page, 'Review request', 'Draft');

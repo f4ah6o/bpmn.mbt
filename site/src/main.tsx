@@ -1445,6 +1445,9 @@ function App() {
           if (replaceDocument(EMPTY, 'Untitled process', 'New')) setMode('Modeler');
         }}>New</button>
         <label class="file-button primary">Open BPMN<input type="file" accept=".bpmn,.xml" aria-label="Open BPMN"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') importRequest.current++;
+          }}
           onClick={() => { importRequest.current++; }} onChange={async (event) => {
           const request = ++importRequest.current;
           const file = event.currentTarget.files?.[0];
