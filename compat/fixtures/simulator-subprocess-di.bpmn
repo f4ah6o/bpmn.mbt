@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:ext="urn:simulation-metadata" targetNamespace="urn:simulation">
+  <bpmn:process id="P">
+    <bpmn:extensionElements>
+      <ext:meta>
+        <bpmndi:BPMNShape id="MetadataShape" bpmnElement="Sub" isExpanded="true">
+          <dc:Bounds x="0" y="0" width="80" height="60"/>
+        </bpmndi:BPMNShape>
+      </ext:meta>
+    </bpmn:extensionElements>
+    <bpmn:startEvent id="Start" name="Process start"/>
+    <bpmn:subProcess id="Sub" name="Outer subprocess">
+      <bpmn:startEvent id="SubStart" name="Outer start"/>
+      <bpmn:subProcess id="Inner" name="Inner subprocess">
+        <bpmn:startEvent id="InnerStart" name="Inner start"/>
+        <bpmn:endEvent id="InnerEnd" name="Inner end"/>
+        <bpmn:sequenceFlow id="InsideInner" sourceRef="InnerStart" targetRef="InnerEnd"/>
+      </bpmn:subProcess>
+      <bpmn:endEvent id="SubEnd" name="Outer end"/>
+      <bpmn:sequenceFlow id="EnterInner" sourceRef="SubStart" targetRef="Inner"/>
+      <bpmn:sequenceFlow id="LeaveInner" sourceRef="Inner" targetRef="SubEnd"/>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="End" name="Process end"/>
+    <bpmn:sequenceFlow id="EnterSub" sourceRef="Start" targetRef="Sub"/>
+    <bpmn:sequenceFlow id="LeaveSub" sourceRef="Sub" targetRef="End"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="P">
+      <bpmndi:BPMNShape bpmnElement="Start"><dc:Bounds x="20" y="112" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubShape" xmlns:local="urn:simulation" bpmnElement="local:Sub" isExpanded="false">
+        <dc:Bounds x="100" y="30" width="500" height="200"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="SubStart"><dc:Bounds x="135" y="112" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Inner" isExpanded="true"><dc:Bounds x="210" y="70" width="280" height="120"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="InnerStart"><dc:Bounds x="240" y="112" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="InnerEnd"><dc:Bounds x="420" y="112" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="SubEnd"><dc:Bounds x="535" y="112" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="End"><dc:Bounds x="650" y="112" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="EnterSub"><di:waypoint x="56" y="130"/><di:waypoint x="100" y="130"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="EnterInner"><di:waypoint x="171" y="130"/><di:waypoint x="210" y="130"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="InsideInner"><di:waypoint x="276" y="130"/><di:waypoint x="420" y="130"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="LeaveInner"><di:waypoint x="490" y="130"/><di:waypoint x="535" y="130"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="LeaveSub"><di:waypoint x="600" y="130"/><di:waypoint x="650" y="130"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

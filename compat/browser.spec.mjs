@@ -332,6 +332,38 @@ test('fires a timer against the selected subprocess frame and resets the simulat
   await expect(page.getByRole('combobox', { name: 'Token', exact: true })).toContainText('Received');
 });
 
+test('refuses a collapsed subprocess despite expanded DI in metadata', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'simulator-subprocess-di.bpmn');
+  await expect(item(page, 'Sub')).toBeVisible();
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await expect(page.getByText('Subprocess requires expanded notation and one outgoing flow', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start simulation', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Step', exact: true })).toHaveCount(0);
+});
+
+test('steps through genuinely expanded nested subprocesses', async ({ page }) => {
+  await page.goto('/');
+  const xml = (await readFile(fixture('simulator-subprocess-di.bpmn'), 'utf8')).replace('isExpanded="false"', 'isExpanded="true"');
+  await page.getByLabel('Open BPMN').setInputFiles({
+    name: 'expanded-subprocess.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
+  });
+  await expect(page.getByRole('heading', { name: 'expanded-subprocess', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await page.getByRole('button', { name: 'Start simulation', exact: true }).click();
+  const tokens = page.getByRole('combobox', { name: 'Token', exact: true });
+  const step = page.getByRole('button', { name: 'Step', exact: true });
+  await expect(tokens).toContainText('Process start');
+  for (const name of ['Outer subprocess', 'Outer start', 'Inner subprocess', 'Inner start', 'Inner end', 'Outer end', 'Process end']) {
+    await step.click();
+    await expect(tokens).toContainText(name);
+  }
+  await step.click();
+  await expect(tokens).toHaveCount(0);
+  await expect(step).toBeDisabled();
+  await expect(page.getByRole('list', { name: 'Token transitions' })).toContainText('enter-subprocess InnerStart');
+});
+
 test('selects several outgoing flows at an inclusive gateway', async ({ page }) => {
   await page.goto('/');
   const xml = (await readFile(fixture('intake.bpmn'), 'utf8')).replaceAll('exclusiveGateway', 'inclusiveGateway');
