@@ -174,26 +174,65 @@ test('the open panel leaves shape, route and label clicks available through zoom
   expect(await exportedXml(page)).toBe(before);
 });
 
-for (const widePanel of [false, true]) {
-  const suffix = widePanel ? ' with a wider panel' : '';
-  test('a task in its own lane offers replacement alongside Append' + suffix, async ({ page }) => {
+const lanePanelStyles = {
+  normal: '',
+  '299px footprint': '.canvas-kind-options { width: 299px; }',
+  'monospace fallback': '.canvas-kind-options { font-family: "Missing BPMN test font", monospace; font-size: 15px; }',
+};
+
+for (const [variant, style] of Object.entries(lanePanelStyles)) {
+  test(`a task in its own lane offers replacement alongside Append (${variant})`, async ({ page }) => {
     await page.goto('/');
     const fixture = await readFile(new URL('./fixtures/auto-placement.bpmn', import.meta.url), 'utf8');
     await open(page, fixture, 'replace-lane');
-    if (widePanel) {
-      // Reproduce the width pressure of wider system fonts with a fixed CSS footprint.
-      await page.addStyleTag({ content: '.canvas-kind-options { width: 280px; }' });
-    }
+    if (style) await page.addStyleTag({ content: style });
     const before = await exportedXml(page);
     await item(page, /^Source task/).click();
-    await expect(append(page)).toBeVisible();
+    await append(page).click({ trial: true });
     const appendBox = await append(page).boundingBox();
     await trigger(page).click();
     await expect(options(page)).toBeVisible();
     await expect(append(page)).toBeVisible();
     expect(await append(page).boundingBox()).toEqual(appendBox);
-    if (widePanel) {
-      expect((await options(page).boundingBox()).width).toBe(280);
+
+    const panel = await options(page).boundingBox();
+    const frame = await stage(page).boundingBox();
+    expect(panel.width).toBeLessThanOrEqual(Math.min(280, frame.width - 16));
+    if (variant === '299px footprint') expect(panel.width).toBe(280);
+    expect(panel.x).toBeGreaterThanOrEqual(frame.x);
+    expect(panel.y).toBeGreaterThanOrEqual(frame.y);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(frame.y + frame.height);
+    const layout = await options(page).evaluate(panel => ({
+      overflow: [panel.scrollWidth - panel.clientWidth, panel.scrollHeight - panel.clientHeight],
+      buttons: Array.from(panel.querySelectorAll('button'), button => {
+        const bounds = button.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const lines = Array.from(range.getClientRects());
+        return {
+          name: button.textContent,
+          height: bounds.height,
+          overflow: [button.scrollWidth - button.clientWidth, button.scrollHeight - button.clientHeight],
+          lines: lines.length,
+          textFits: lines.length > 0 && lines.every(line => line.left >= bounds.left &&
+            line.top >= bounds.top && line.right <= bounds.right && line.bottom <= bounds.bottom),
+        };
+      }),
+    }));
+    expect(layout.overflow).toEqual([0, 0]);
+    expect(layout.buttons).toHaveLength(7);
+    for (const button of layout.buttons) {
+      expect(button.height, button.name).toBeGreaterThanOrEqual(36);
+      expect(button.overflow, button.name).toEqual([0, 0]);
+      expect(button.textFits, button.name).toBe(true);
+    }
+    const longLabel = 'Business rule task';
+    if (variant === 'monospace fallback') {
+      expect(layout.buttons.find(button => button.name === longLabel).lines).toBeGreaterThan(1);
+    }
+
+    if (style) {
       const neighbor = element(page, 'Occupied').locator('tspan').first();
       await neighbor.hover();
       await expect(neighbor.and(page.locator(':hover'))).toHaveCount(1);
@@ -201,14 +240,35 @@ for (const widePanel of [false, true]) {
       await expect(element(page, 'Occupied')).toHaveClass(/selected/);
       await expect(options(page)).toHaveCount(0);
       await item(page, /^Source task/).click();
-      await trigger(page).click();
+      await stage(page).focus();
+      await page.keyboard.press('Tab');
+      await expect(append(page)).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(trigger(page)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(options(page).getByRole('button', { name: 'User task', exact: true })).toBeFocused();
+      for (let index = 0; index < 4; index++) await page.keyboard.press('Tab');
+      await expect(options(page).getByRole('button', { name: longLabel, exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(item(page, /Source task.*Business Rule Task/)).toHaveAttribute('aria-pressed', 'true');
+    } else {
+      await options(page).getByRole('button', { name: 'User task', exact: true }).click();
+      await expect(item(page, /Source task.*User Task/)).toHaveAttribute('aria-pressed', 'true');
     }
-    await options(page).getByRole('button', { name: 'User task', exact: true }).click();
-    await expect(item(page, /Source task.*User Task/)).toHaveAttribute('aria-pressed', 'true');
     await expect(stage(page)).toBeFocused();
     await undo(page).click();
     await expect(undo(page)).toBeDisabled();
     expect(await exportedXml(page)).toBe(before);
+
+    if (style) {
+      await item(page, /^Source task/).click();
+      expect(await append(page).boundingBox()).toEqual(appendBox);
+      await append(page).click();
+      await expect(element(page, 'UserTask_1')).toHaveClass(/selected/);
+      await undo(page).click();
+      await expect(undo(page)).toBeDisabled();
+      expect(await exportedXml(page)).toBe(before);
+    }
   });
 }
 
