@@ -92,6 +92,91 @@ test('open Process settings by keyboard, enable the process and reimport exact B
   expect(await exportBpmn(page)).toBe(cleared);
 });
 
+const executableLexicalCases = [
+  ['missing', '', 'Unspecified'],
+  ['qualified-only', ' xmlns:x="urn:external" x:isExecutable="true"', 'Unspecified'],
+  ['one', ' isExecutable=" &#9;1&#13;&#10; "', 'Yes'],
+  ['zero', ' isExecutable="&#10;&#13;0&#9; "', 'No'],
+  ['explicit-empty', ' isExecutable=""', 'Invalid'],
+  ['xml-whitespace-only', ' isExecutable=" &#9;&#10;&#13; "', 'Invalid'],
+  ['nbsp', ' isExecutable="&#160;true"', 'Invalid'],
+  ['unknown', ' isExecutable="yes"', 'Invalid'],
+];
+
+for (const [name, attribute, label] of executableLexicalCases) {
+  test(`read and safely repair the isExecutable lexical case: ${name}`, async ({ page }) => {
+    await page.goto('/');
+    const source = authored.replace(' isExecutable="false"', attribute);
+    await load(page, name, source);
+    const before = bpmn.parse(source).xml;
+    const selectedOption = executable(page).locator('option:checked');
+    const invalid = label === 'Invalid';
+    const explanation = 'Choose Unspecified, Yes, or No to replace the invalid value.';
+
+    expect(await exportBpmn(page)).toBe(before);
+    await settings(page).press('Enter');
+    await expect(executable(page)).toBeVisible();
+    await expect(selectedOption).toHaveText(label);
+    if (invalid) {
+      await expect(page.getByText(explanation, { exact: true })).toBeVisible();
+      await expect(executable(page)).toHaveAccessibleDescription(explanation);
+      await expect(save(page)).toBeDisabled();
+      await executable(page).press('Enter');
+      await executable(page).press('Escape');
+      // Exercise the submit handler even when the disabled button prevents implicit submission.
+      await executable(page).evaluate(select => select.form.requestSubmit());
+      await expect(selectedOption).toHaveText('Invalid');
+    } else {
+      await expect(page.getByText(explanation, { exact: true })).toHaveCount(0);
+      await expect(save(page)).toBeEnabled();
+      await executable(page).focus();
+    }
+    await page.getByRole('button', { name: 'Viewer', exact: true }).click();
+    await expect(executable(page)).toHaveCount(0);
+    expect(await exportBpmn(page)).toBe(before);
+    await page.getByRole('button', { name: 'Modeler', exact: true }).click();
+    await expect(undo(page)).toBeDisabled();
+    await expect(redo(page)).toBeDisabled();
+
+    if (invalid) {
+      await settings(page).press('Enter');
+      await expect(selectedOption).toHaveText('Invalid');
+      await executable(page).selectOption({ label: 'Yes' });
+      await expect(save(page)).toBeEnabled();
+      await save(page).press('Enter');
+      const repaired = before.replace(/ isExecutable="[^"]*"/, ' isExecutable="true"');
+      expect(await exportBpmn(page)).toBe(repaired);
+      await expect(selectedOption).toHaveText('Yes');
+      await expect(undo(page)).toBeEnabled();
+      await undo(page).press('Enter');
+      expect(await exportBpmn(page)).toBe(before);
+      await expect(selectedOption).toHaveText('Invalid');
+      await expect(save(page)).toBeDisabled();
+      await expect(undo(page)).toBeDisabled();
+      await expect(redo(page)).toBeEnabled();
+    }
+  });
+}
+
+test('keep the executable draft when an unrelated edit is undone', async ({ page }) => {
+  await page.goto('/');
+  await load(page, 'executable-draft-redraw', authored);
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Review\b/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Renamed review');
+  await page.getByRole('button', { name: 'Save name', exact: true }).click();
+  await expect(undo(page)).toBeEnabled();
+
+  await settings(page).press('Enter');
+  await executable(page).selectOption({ label: 'Yes' });
+  await undo(page).press('Enter');
+  await expect(undo(page)).toBeDisabled();
+  expect(await exportBpmn(page)).toBe(authored);
+  await expect(executable(page)).toHaveValue('true');
+  await save(page).press('Enter');
+  expect(await exportBpmn(page)).toBe(authored.replace('isExecutable="false"', 'isExecutable="true"'));
+});
+
 test('retarget Process settings on explicit diagram switches and restrict it to Modeler', async ({ page }) => {
   const source = authored.replace(end, sibling + diagram('', plane('Sibling')) + end);
   const anonymousKey = '#Sibling/0';

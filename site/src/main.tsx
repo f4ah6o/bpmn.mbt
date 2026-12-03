@@ -721,17 +721,43 @@ function Compare() {
   </main>;
 }
 
-function ProcessExecutableSelect({ rawValue }: { rawValue: string }) {
-  const value = rawValue.trim();
-  const yes = value === 'true' || value === '1';
-  const no = value === 'false' || value === '0';
-  // The form is keyed by the raw value. Initialize the options on mount
-  // and let the browser keep the draft selection until Save.
-  return <select name="property">
-    <option value="" selected={!yes && !no}>Unspecified</option>
-    <option value="true" selected={yes}>Yes</option>
-    <option value="false" selected={no}>No</option>
-  </select>;
+type ExecutableValue = '' | 'true' | 'false';
+
+function executableValue(rawValue: string | undefined): ExecutableValue | 'invalid' {
+  if (rawValue === undefined) return '';
+  const token = rawValue.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (token === 'true' || token === '1') return 'true';
+  if (token === 'false' || token === '0') return 'false';
+  return 'invalid';
+}
+
+function ProcessExecutableSelect({ rawValue, onSave }: {
+  rawValue: string | undefined;
+  onSave: (value: ExecutableValue) => void;
+}) {
+  const initialValue = executableValue(rawValue);
+  const [draft, setDraft] = useState(initialValue);
+  const invalid = draft === 'invalid';
+  return <form class="property-field" onSubmit={(event) => {
+    event.preventDefault();
+    if (draft !== 'invalid') onSave(draft);
+  }}>
+    <label>isExecutable
+      <select name="property" value={draft} aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? 'process-executable-help' : undefined}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (value === '' || value === 'true' || value === 'false') setDraft(value);
+        }}>
+        {initialValue === 'invalid' && <option value="invalid" disabled>Invalid</option>}
+        <option value="">Unspecified</option>
+        <option value="true">Yes</option>
+        <option value="false">No</option>
+      </select>
+    </label>
+    <button type="submit" aria-label="Save isExecutable" disabled={invalid}>Save</button>
+    {invalid && <small id="process-executable-help">Choose Unspecified, Yes, or No to replace the invalid value.</small>}
+  </form>;
 }
 
 function App() {
@@ -880,8 +906,9 @@ function App() {
   const boundTemplateFields = useMemo(() => currentTemplate && selected
     ? editor.templateFields(selected, currentTemplate) : [], [editor, state, selected, currentTemplate]);
 
-  const propertyFields = entry ? editor.properties(selected).filter(field =>
-    settingsProcess ? field.key === 'isExecutable' : field.key !== 'name') : [];
+  const rawExecutable = settingsProcess ? entry?.attributes.find(attribute =>
+    attribute.uri === '' && attribute.name === 'isExecutable')?.value : undefined;
+  const propertyFields = entry && !settingsProcess ? editor.properties(selected).filter(field => field.key !== 'name') : [];
   const previewElements = preview.model.elements;
   const diagramIndex = details.diagram_keys.indexOf(details.diagram_key || '');
   const diagram = drawing.diagram_id
@@ -1619,17 +1646,20 @@ function App() {
                   setTarget(selectionEdge.target_id ?? '');
                 }}>Reconnect flow</button>}
               </>}
+              {settingsProcess && <ProcessExecutableSelect key={JSON.stringify([settingsProcess, rawExecutable])}
+                rawValue={rawExecutable} onSave={(value) => {
+                  if (apply({ type: 'setProperty', id: settingsProcess, property: 'isExecutable', value })) {
+                    selectionTitle.current?.focus();
+                  }
+                }} />}
               {propertyFields.map((field) => <form key={selected + field.key + field.value + (field.condition_edit ?? '')} class="property-field" onSubmit={(event) => {
                 event.preventDefault();
                 if (field.condition_edit) return;
                 const value = new FormData(event.currentTarget).get('property')?.toString() || '';
-                if (apply({ type: 'setProperty', id: selected, property: field.key, value }) && settingsProcess) {
-                  selectionTitle.current?.focus();
-                }
+                apply({ type: 'setProperty', id: selected, property: field.key, value });
               }}>
                 <label>{field.kind === 'Expression' ? 'Condition expression' : field.key}
-                  {settingsProcess && field.key === 'isExecutable' ? <ProcessExecutableSelect rawValue={field.value} />
-                    : field.kind === 'Boolean' ? <select name="property" disabled={!editable} defaultValue={field.value}>
+                  {field.kind === 'Boolean' ? <select name="property" disabled={!editable} defaultValue={field.value}>
                       <option value="">Default</option><option value="true">True</option><option value="false">False</option>
                     </select> : field.kind === 'Expression'
                     ? <textarea name="property" readOnly={!editable || !!field.condition_edit} defaultValue={field.value} rows={3}
