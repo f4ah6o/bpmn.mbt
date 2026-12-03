@@ -16,7 +16,7 @@ npm run dev
 
 The workbench has a Modeler, a Viewer, and a two-file Compare view. Open a BPMN file or start with the included example. Select elements from the canvas or the element list. In the Modeler, **F2** edits the selected name, **Delete** deletes the selection, arrow keys move a selected shape, and **Ctrl/Cmd+Z** undoes an edit. The inspector exposes connection, position, size, property, and template controls. Use the lint findings to locate elements and the simulation controls to step a token or trigger a waiting catch.
 
-Use **Interoperable BPMN ↓**, CLI `normalize --interoperable`, MoonBit `stringify_interoperable`, or JS and Wasm GC `stringifyInteroperable` to export resolved, unambiguous BPMN and DI references as bare IDs. The regular BPMN download and `stringify` preserve the authored reference spelling.
+Use **Interoperable BPMN ↓**, CLI `normalize --interoperable`, MoonBit `stringify_interoperable`, or JS and Wasm GC `stringifyInteroperable` to export resolved, unambiguous BPMN and DI references as bare IDs, trimming surrounding XML whitespace. The regular BPMN download and `stringify` preserve the authored reference spelling.
 
 ## Native CLI
 
@@ -82,7 +82,7 @@ The Modeler session clipboard copies flow nodes and the sequence flows between t
 
 Use `Editor::apply_batch` or JS and Wasm GC `applyBatch` to commit several ordered edits as one undo step. Any failed edit rolls back the batch. Use `apply_batch_on_diagram` or `applyBatchOnDiagram` to address an anonymous diagram.
 
-Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. The workbench prompts for an occurrence when an input association has several sources.
+Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. Legacy `Reconnect` targets occurrence 0 for input associations, preserving the remaining sources. Use `ReconnectDataSource` (JS and Wasm GC `reconnectDataSource`) to choose a different occurrence. The workbench prompts for an occurrence when an input association has several sources.
 
 The editor supports `Append` for a task and its sequence flow in one undo step, `AppendAuto` (`appendAuto` in JS and Wasm GC) to search for a nearby non-overlapping position within the source's lane and container, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector. In the workbench, **Auto-place task** ignores the coordinate fields and does not resize containers; if the bounded search finds no position, use manual placement or make room.
 

@@ -37,6 +37,8 @@
 
 - Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.
 
+- Interoperable BPMN export trims whitespace around resolved references so other readers can resolve their IDs.
+
 - Generated diagrams use a bounded routing pass to reduce proper edge crossings while preserving docking and containment.
 
 - SVG viewports include multiline and rotated label extents. Unicode 17.0 widths distinguish half-width kana and wrap long runs at grapheme boundaries.
