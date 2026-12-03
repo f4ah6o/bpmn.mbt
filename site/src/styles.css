@@ -75,7 +75,12 @@ small { font-size: .78rem; color: var(--muted); }
   background: #f8fafc radial-gradient(circle, #d3dfea 1px, transparent 1.25px) 0 0 / 18px 18px;
 }
 .stage:active { cursor: grabbing; }
+.stage-drawing { position: absolute; inset: 0; }
 .stage svg { display: block; width: 100%; height: 100%; }
+.canvas-append { position: absolute; top: 0; left: 0; visibility: hidden; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.stage:not(:has(.selected[data-element][transform])) .canvas-append[data-positioned] {
+  top: var(--append-top); left: var(--append-left); visibility: visible;
+}
 .stage [data-element] { cursor: pointer; }
 .stage [data-kind="edge"] polyline { pointer-events: bounding-box; }
 .stage .selection-area { fill: #1680eb24; stroke: #1680eb; vector-effect: non-scaling-stroke; pointer-events: none; }

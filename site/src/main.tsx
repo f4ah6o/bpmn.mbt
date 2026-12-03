@@ -2,9 +2,8 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
-  ArrangeMode,
-  Bounds, Command, Diagnostic, DetailedDiff, DiAddress, Document, Drawing, EditorState,
-  Element, Json, Point, Shape, SimulationState, Simulator,
+  ArrangeMode, Bounds, Command, DetailedDiff, DetailedDrawing, DiAddress, Diagnostic, Document,
+  Drawing, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -70,15 +69,89 @@ type DiagramPointer = {
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
+type CanvasAppend = { source: string; bounds: Bounds; shapeKey: string; diagramKey: string; backgroundKeys: Set<string> };
+
+function canvasAppendSource(
+  selected: Element, shape: Shape, selectedKey: string, document: Document, details: DetailedDrawing,
+): CanvasAppend | undefined {
+  const source = selected.id;
+  const diagramKey = details.diagram_key;
+  if (!source || shape.id !== source || !diagramKey ||
+    (selected.type_name !== 'bpmn:StartEvent' && !taskTypes.some(([type]) => selected.type_name === 'bpmn:' + type))) return;
+  if (details.diagram_keys.indexOf(diagramKey) !== details.diagram_keys.lastIndexOf(diagramKey)) return;
+
+  const { elements, references } = document.model;
+  const sourceEntries = elements.filter(element => element.id === source);
+  if (sourceEntries.length !== 1) return;
+  const planes = elements.filter(element => element.type_name === 'bpmndi:BPMNPlane');
+  const diagrams = elements.filter((element, index) => element.type_name === 'bpmndi:BPMNDiagram' &&
+    (element.id || planes.some(plane => plane.parent === index)));
+  const diagramIndex = elements.indexOf(diagrams[details.diagram_keys.indexOf(diagramKey)]);
+  const activePlanes = planes.filter(plane => plane.parent === diagramIndex);
+  if (activePlanes.length !== 1) return;
+  const planeIndex = elements.indexOf(activePlanes[0]);
+  // Count authored representations too: the renderer omits shapes with invalid bounds.
+  const representations = references.filter(ref => ref.property === 'bpmnElement' && ref.target !== undefined &&
+    elements[ref.target].id === source && elements[ref.owner].parent === planeIndex);
+  if (representations.length !== 1 || elements[representations[0].owner].type_name !== 'bpmndi:BPMNShape') return;
+
+  const shapeKey = details.shape_keys[details.drawing.shapes.indexOf(shape)];
+  if (!shapeKey || (selectedKey && selectedKey !== shapeKey) || details.edge_keys.includes(shapeKey) ||
+    details.shape_keys.indexOf(shapeKey) !== details.shape_keys.lastIndexOf(shapeKey)) return;
+  const di = elements[representations[0].owner];
+  if (di.id && elements.some(element => element !== di && element.id === di.id &&
+    (element.parent === planeIndex ||
+      (element.parent === diagramIndex && element.type_name === 'bpmndi:BPMNLabelStyle')))) return;
+  // Match the source's structural containers, including inherited lane membership
+  // when the lane references the source's enclosing subprocess.
+  function ancestors(index: number): number[] {
+    const result: number[] = [];
+    for (let current: number | undefined = index; current !== undefined; current = elements[current].parent) {
+      result.push(current);
+    }
+    return result;
+  }
+  const sourceAncestors = new Set(ancestors(elements.indexOf(sourceEntries[0])));
+  const containerIds = new Set([...sourceAncestors].map(index => elements[index].id));
+  for (const { owner, target, property } of references) {
+    if (target === undefined || !sourceAncestors.has(target)) continue;
+    if (property === 'flowNodeRef' && elements[owner].type_name === 'bpmn:Lane') {
+      for (const index of ancestors(owner)) {
+        if (elements[index].type_name === 'bpmn:Lane') containerIds.add(elements[index].id);
+      }
+    } else if (property === 'processRef' && elements[owner].type_name === 'bpmn:Participant') {
+      containerIds.add(elements[owner].id);
+    }
+  }
+  const sourceBounds = shape.bounds;
+  const backgroundKeys = new Set(details.drawing.shapes.flatMap(({ id, kind, expanded, bounds }, index) =>
+    containerIds.has(id) && (kind === 'pool' || kind === 'lane' || (kind === 'subprocess' && expanded)) &&
+    bounds.x <= sourceBounds.x && bounds.y <= sourceBounds.y &&
+    bounds.x + bounds.width >= sourceBounds.x + sourceBounds.width &&
+    bounds.y + bounds.height >= sourceBounds.y + sourceBounds.height ? [details.shape_keys[index]] : []));
+  return { source, bounds: sourceBounds, shapeKey, diagramKey, backgroundKeys };
+}
+
+function segmentOverlaps(a: Point, b: Point, left: number, top: number, right: number, bottom: number) {
+  const [start, end] = a.x <= b.x ? [a, b] : [b, a];
+  if (end.x < left || start.x > right) return false;
+  if (start.x === end.x) return Math.min(a.y, b.y) <= bottom && Math.max(a.y, b.y) >= top;
+  const slope = (end.y - start.y) / (end.x - start.x);
+  const firstY = start.y + slope * (Math.max(start.x, left) - start.x);
+  const lastY = end.y - slope * (end.x - Math.min(end.x, right));
+  return Math.min(firstY, lastY) <= bottom && Math.max(firstY, lastY) >= top;
+}
 
 function Diagram({
-  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey,
+  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey, append, onAppend,
 }: {
   drawing: Drawing; shapeKeys: string[]; edgeKeys: string[]; svg: string; selection: SelectionItem[]; lintIds: Set<string>; tokenIds: Set<string>;
   editable: boolean; onSelect: (id: string, diKey?: string, additive?: boolean) => void; onSelectArea: (items: SelectionItem[]) => void; onEdit: (id: string, diKey?: string) => void;
   onMove: (id: string, point: Point, diKey?: string) => void; diagramKey: string;
+  append?: CanvasAppend; onAppend: (source: CanvasAppend) => boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const appendButton = useRef<HTMLButtonElement>(null);
   const drag = useRef<DiagramPointer | null>(null);
   const pan = useRef<PanPointer | null>(null);
   const lasso = useRef<{ start: Point; rect: SVGRectElement } | null>(null);
@@ -96,7 +169,7 @@ function Diagram({
     setView((current) => current === previous ? viewport : current);
     fitted.current = viewport;
   }, [viewport]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = stage.current?.querySelector('svg');
     element?.setAttribute('viewBox', [view.x, view.y, view.width, view.height].join(' '));
     for (const group of element?.querySelectorAll<SVGGElement>('[data-element]') ?? []) {
@@ -106,6 +179,74 @@ function Diagram({
       group.classList.toggle('has-token', tokenIds.has(id));
     }
   }, [svg, view, selection, lintIds, tokenIds]);
+
+  useLayoutEffect(() => {
+    const viewport = stage.current;
+    const button = appendButton.current;
+    if (!append || !viewport || !button) return;
+    const root = viewport.querySelector('svg');
+    const shapes = Array.from(root?.querySelectorAll<SVGGElement>('[data-element]:not([data-kind="edge"])') ?? []);
+    const group = shapes.find(group => group.dataset.diKey === append.shapeKey);
+    if (!root || !group) {
+      button.removeAttribute('data-positioned');
+      return;
+    }
+    const { x, y, width, height } = append.bounds;
+    const neighbors = shapes.filter(shape => shape !== group).flatMap(shape =>
+      // The renderer draws the enclosing fill first. Keep its label and other
+      // foreground details as obstacles, along with every unrelated shape.
+      Array.from(shape.children).slice(append.backgroundKeys.has(shape.dataset.diKey ?? '') ? 1 : 0));
+    const position = () => {
+      const matrix = group.getScreenCTM();
+      const rootMatrix = root.getScreenCTM();
+      if (!matrix || !rootMatrix) {
+        button.removeAttribute('data-positioned');
+        return;
+      }
+      const frame = viewport.getBoundingClientRect();
+      const size = button.getBoundingClientRect();
+      // Keep the whole control and its focus ring in the viewport.
+      const gap = 8;
+      const start = new DOMPoint(x, y).matrixTransform(matrix);
+      const end = new DOMPoint(x + width, y + height).matrixTransform(matrix);
+      if (start.x >= frame.right || end.x <= frame.left || start.y >= frame.bottom || end.y <= frame.top) {
+        button.removeAttribute('data-positioned');
+        return;
+      }
+      const right = frame.right - size.width - gap;
+      const bottom = frame.bottom - size.height - gap;
+      const alignedX = Math.max(frame.left + gap, Math.min(start.x, right));
+      const alignedY = Math.max(frame.top + gap, Math.min(start.y, bottom));
+      const candidates = [
+        { x: alignedX, y: start.y - size.height - gap },
+        { x: alignedX, y: end.y + gap },
+        { x: end.x + gap, y: alignedY },
+        { x: start.x - size.width - gap, y: alignedY },
+      ];
+      const routes = drawing.edges.map(edge => edge.points.map(point =>
+        new DOMPoint(point.x, point.y).matrixTransform(rootMatrix)));
+      // DOM bounds include rendered geometry and labels. Allow for the 4px
+      // focus outline, subpixel rounding, and up to 2 SVG units of half-stroke.
+      const clearance = 5 + 2 * Math.max(Math.hypot(rootMatrix.a, rootMatrix.b), Math.hypot(rootMatrix.c, rootMatrix.d));
+      const obstacles = neighbors.map(neighbor => neighbor.getBoundingClientRect());
+      const anchor = candidates.find(({ x, y }) =>
+        x >= frame.left + gap && x <= right && y >= frame.top + gap && y <= bottom &&
+        !obstacles.some(rect =>
+          x - clearance < rect.right && x + size.width + clearance > rect.left &&
+          y - clearance < rect.bottom && y + size.height + clearance > rect.top) &&
+        !routes.some(points => points.some((point, index) => index > 0 &&
+          segmentOverlaps(points[index - 1], point, x - 3, y - 3, x + size.width + 3, y + size.height + 3))));
+      button.toggleAttribute('data-positioned', Boolean(anchor));
+      if (!anchor) return;
+      button.style.setProperty('--append-left', anchor.x - frame.left + 'px');
+      button.style.setProperty('--append-top', anchor.y - frame.top + 'px');
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(viewport);
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [append, drawing.edges, svg, view]);
 
   function zoom(scale: number) {
     setView((before) => {
@@ -314,8 +455,23 @@ function Diagram({
         const item = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         if (editable && item?.dataset.element) onEdit(item.dataset.element, item.dataset.diKey);
       }}
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
+    >
+      <div class="stage-drawing" dangerouslySetInnerHTML={{ __html: svg }} />
+      {append && <button type="button" class="canvas-append" ref={appendButton}
+        onPointerDown={event => event.stopPropagation()}
+        onPointerMove={event => event.stopPropagation()}
+        onPointerUp={event => event.stopPropagation()}
+        onPointerCancel={event => event.stopPropagation()}
+        onKeyDown={event => {
+          if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
+        onClick={() => {
+          if (lasso.current || pan.current || drag.current?.moved) return;
+          if (onAppend(append)) stage.current?.focus({ preventScroll: true });
+        }}
+      >Append user task</button>}
+    </div>
   </>;
 }
 
@@ -521,6 +677,11 @@ function App() {
     : previewElements.filter((element) => element.type_name === 'bpmndi:BPMNDiagram' &&
       previewElements.some((candidate) => candidate.type_name === 'bpmndi:BPMNPlane' && previewElements[candidate.parent ?? -1] === element))[diagramIndex];
   const plane = diagram ? previewElements.find((element) => element.type_name === 'bpmndi:BPMNPlane' && previewElements[element.parent ?? -1] === diagram) : undefined;
+  const append = useMemo(
+    () => editable && entry && selectionShape
+      ? canvasAppendSource(entry, selectionShape, selectedDi, preview, details) : undefined,
+    [editable, entry, selectionShape, selectedDi, preview, details],
+  );
   const planeRoot = byId.get(value(plane, 'bpmnElement'));
   const defaultParent = planeRoot?.type_name === 'bpmn:Process'
     ? planeRoot.id
@@ -566,9 +727,9 @@ function App() {
     setEditLabel(id);
   }
 
-  function apply(command: Command, notice?: string) {
+  function apply(command: Command, notice?: string, activeDiagram = diagramKey) {
     try {
-      const next = diagramKey ? editor.applyOnDiagram(command, diagramKey) : editor.apply(command);
+      const next = activeDiagram ? editor.applyOnDiagram(command, activeDiagram) : editor.apply(command);
       stopSimulation();
       setState(next);
       if (selection.length > 1) setSelection([]);
@@ -978,7 +1139,9 @@ function App() {
         <section class="canvas panel" aria-label="BPMN drawing">
           <Diagram drawing={drawing} shapeKeys={details.shape_keys} edgeKeys={details.edge_keys} svg={svg} selection={selection} lintIds={lintIds} tokenIds={tokenIds}
             editable={editable} onSelect={select} onSelectArea={setSelection} onEdit={edit}
-            onMove={move}
+            onMove={move} append={append} onAppend={({ source, diagramKey }) => apply({
+              type: 'appendAuto', source, id: freshId('UserTask'), flowId: freshId('SequenceFlow'), elementType: 'UserTask',
+            }, 'User task appended', diagramKey)}
             diagramKey={generation + ':' + diagramKey} />
           <div class="canvas-footer"><span>{selection.length > 1 ? selection.length + ' selected' : selected ? displayName(entry) : 'Nothing selected'}</span>
             <span role="status">{message || (editable ? 'Drag to move · F2 to rename' : 'Drag the background to pan')}</span></div>
