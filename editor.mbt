@@ -252,6 +252,20 @@ pub fn Editor::move_task_growing_subprocess(
 }
 
 ///|
+/// Move one task to a different leaf lane in the same process as one edit.
+pub fn Editor::move_task_to_lane(
+  self : Editor,
+  address : DiAddress,
+  lane_id : String,
+  x : Double,
+  y : Double,
+) -> Array[Diagnostic] raise Failure {
+  let candidate = self.current.copy()
+  @modeling.move_task_to_lane(candidate, address, lane_id, x, y)
+  self.commit_edit(candidate, [])
+}
+
+///|
 /// Copy a process selection as a self-contained BPMN and DI fragment.
 pub fn Editor::copy_selection(
   self : Editor,

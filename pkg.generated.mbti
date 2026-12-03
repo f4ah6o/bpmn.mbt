@@ -176,6 +176,7 @@ pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn
 pub fn Editor::cut_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure
 pub fn Editor::move_task_growing_subprocess(Self, @di.DiAddress, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
+pub fn Editor::move_task_to_lane(Self, @di.DiAddress, String, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure
 pub fn Editor::paste_selection(Self, String, String, dx~ : Double, dy~ : Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool

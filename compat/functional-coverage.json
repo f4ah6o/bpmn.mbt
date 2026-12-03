@@ -1786,7 +1786,7 @@
       "id": "modeler-reparent",
       "section": "modeler-workflows",
       "name": "Reparenting across lanes and containers",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "A move can supply a new target. BPMN rules validate the target and modeling behaviors update child ownership and connections.",
         "references": [
@@ -1801,13 +1801,14 @@
         ]
       },
       "local": {
-        "behavior": "Move validates containment against the current container. Append can inherit the source lane, but existing shapes cannot change containment.",
+        "behavior": "Explicitly move one task between direct leaf lanes of the same process lane set. Update lane membership and reroute affected DI as one edit without changing sequence flows. Plain Move stays within the original lane. Nested lanes, other pools and subprocesses remain out of scope.",
         "paths": [
           "../editor.mbt",
-          "../internal/modeling/modeling.mbt"
+          "../internal/modeling/lane_transfer.mbt",
+          "../site/src/main.tsx"
         ]
       },
-      "evidence": "Pinned module and local entry point inspection. Reproduction: Move a task across lane boundaries or into an expanded subprocess and inspect serialized ownership and references.",
+      "evidence": "[JS/Wasm GC membership, reimport, routing and atomic rollback](lane-transfer.test.mjs), [MoonBit consumer](public_api/consumer_test.mbt), and [Workbench lane transfer](lane-transfer.spec.mjs).",
       "issues": [
         "../issues/open/20261202-modeler-reparent.md"
       ]

@@ -373,6 +373,7 @@ fn validate_addressed_containment(
   entry : @model.Entry,
   old : Bounds,
   next : Bounds,
+  transfer_from_lane? : Int32,
 ) -> Unit raise Failure {
   fn check(owners : Set[Int32]) -> Unit raise Failure {
     if !owners.is_empty() &&
@@ -414,6 +415,7 @@ fn validate_addressed_containment(
     .filter_map(r => {
       if r.property == "flowNodeRef" &&
         kind(r.owner, "Lane") &&
+        Some(r.owner.index) != transfer_from_lane &&
         r.target is Some(node) &&
         descendant(doc, entry, node) {
         Some(r.owner)
@@ -1410,6 +1412,7 @@ fn move_shape(
   height : Double?,
   addressed~ : Bool,
   preserve_static_children~ : Bool = false,
+  transfer_from_lane? : Int32,
 ) -> Unit raise Failure {
   let id = self_id(entry)
   guard bounds_node(shape).bind(read_bounds) is Some(old) else {
@@ -1450,7 +1453,14 @@ fn move_shape(
     }
     next = dock(next, host, next.x, next.y)
   } else if addressed {
-    validate_addressed_containment(doc, plane_shapes, entry, old, next)
+    validate_addressed_containment(
+      doc,
+      plane_shapes,
+      entry,
+      old,
+      next,
+      transfer_from_lane?,
+    )
   } else if first_some(
       lane_container(doc, plane, entry),
       nearby_container(doc, plane, entry),

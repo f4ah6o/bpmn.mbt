@@ -1,0 +1,31 @@
+import { expect, test } from '@playwright/test';
+
+test('choose a destination lane, transfer the task and undo or redo once', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Open BPMN').setInputFiles(new URL('./fixtures/lane-transfer.bpmn', import.meta.url).pathname);
+  await expect(page.getByRole('heading', { name: 'lane-transfer', exact: true })).toBeVisible();
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  await elements.getByRole('button', { name: /^Handle request/ }).click();
+  await page.getByText('Size and position', { exact: true }).click();
+  const stage = page.getByTestId('diagram');
+  const task = stage.locator('[data-element="Task"] rect').first();
+  const path = stage.locator('[data-element="Incoming"] polyline').first();
+  const baseline = await path.getAttribute('points');
+  await page.getByLabel('Destination lane').selectOption('Lane_B');
+  await expect(page.getByRole('spinbutton', { name: 'Y', exact: true })).toHaveValue('184');
+  await page.getByRole('button', { name: 'Move', exact: true }).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('original container representation');
+  await expect(task).toHaveAttribute('y', '50');
+  await page.getByRole('button', { name: 'Move to lane', exact: true }).press('Enter');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(task).toHaveAttribute('y', '184');
+  await expect(path).not.toHaveAttribute('points', baseline);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(task).toHaveAttribute('y', '50');
+  await expect(path).toHaveAttribute('points', baseline);
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(task).toHaveAttribute('y', '184');
+  await expect(page.getByLabel('Destination lane').locator('option[value="Lane_A"]')).toHaveCount(1);
+});

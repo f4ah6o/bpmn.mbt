@@ -3,7 +3,7 @@
 Status: open
 Model: unknown
 Created: 2026-12-02
-Updated: 2026-12-02
+Updated: 2026-12-03
 Branch: feat/20261202-modeler-reparent
 
 ## 概要
@@ -30,13 +30,18 @@ Move validates containment against the current container. Append can inherit the
 
 編集上の制約と履歴は MoonBit に置く。WorkBench は選択と入力を扱う。
 
+## 実装済みの範囲
+
+同一プロセスの同じレーンセット直下の末端レーン間で、既存タスク1件の移動に対応。タスクのプロセス所属とシーケンスフローを維持し、レーン参照と図形位置を Undo 1回の単位で更新する。入れ子のレーン、サブプロセスや別プールへの移動、境界イベント付きタスク、曖昧な DI は対象外。
+
 ## 受け入れ条件
 
-- [ ] レーンの flowNodeRef とコンテナ所有権を原子的に更新する。境界をまたぐ不正な接続を拒否し、移動前後の XML と DI を検証する。
+- [x] 対応範囲のレーン間移動で flowNodeRef と DI を原子的に更新し、Undo、Redo、XMLの再読込を検証する。
+- [ ] コンテナ所有権の変更と、境界をまたぐ場合の接続制約を追加する。
 
 ## テスト計画
 
-Move a task across lane boundaries or into an expanded subprocess and inspect serialized ownership and references. Native、JS、Wasm GC の編集結果と、必要なブラウザー操作を検証する。
+レーン間移動は Native、JS、Wasm GC と Workbench の Chromium テストで検証する。展開済みサブプロセスへの移動では、別途 XML の所有権・接続と再読込後の DI を検証する。
 
 ## リスク
 
