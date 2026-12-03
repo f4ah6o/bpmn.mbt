@@ -281,7 +281,7 @@
         ]
       },
       "local": {
-        "behavior": "The opt-in export strips local QName prefixes on unambiguous standard references. Default serialization preserves their spelling.",
+        "behavior": "The opt-in export writes unambiguous standard references as bare IDs and normalizes their XML whitespace. Default serialization preserves their spelling.",
         "paths": [
           "../bpmn_moddle/interoperable.mbt",
           "../bindings/api.mjs",
