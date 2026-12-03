@@ -233,6 +233,7 @@ pub struct PropertyField {
   key : String
   value : String
   kind : String
+  condition_edit : String?
 }
 
 #derive(@json.ToJson)

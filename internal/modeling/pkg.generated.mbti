@@ -28,6 +28,8 @@ pub fn gateway_default_options(@bpmn_moddle.Document, String) -> GatewayDefaultO
 
 pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
 
+pub fn is_exclusive_gateway_default(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
 pub fn message_binding_options(@bpmn_moddle.Document, String) -> Array[MessageChoice]?
 
 pub fn message_rebinding_options(@bpmn_moddle.Document, String) -> MessageRebindingOptions?

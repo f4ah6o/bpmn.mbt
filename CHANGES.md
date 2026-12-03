@@ -41,6 +41,8 @@
 
 ### Fixed
 
+- Prevent adding or changing a condition on an Exclusive Gateway’s current default flow. The Modeler explains how to change or clear the default first.
+
 - Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.
 
 - Interoperable BPMN export trims whitespace around resolved references so other readers can resolve their IDs.

@@ -83,3 +83,73 @@ test('change and clear the default flow with the keyboard, undo and reimport', a
   await elements.getByRole('button', { name: /^Approve\b/ }).click();
   await expect(inspector.getByText('Default sequence flow', { exact: true })).toHaveCount(0);
 });
+
+for (const importedCondition of ['', 'imported condition']) {
+  test(importedCondition ? 'clear an imported condition and author after clearing the gateway default'
+    : 'explain the locked condition and allow authoring after moving the default', async ({ page }) => {
+    const defaultAttr = ' default=" &#9;local:ToEscalate&#13; "';
+    const source = (await readFile(draft, 'utf8'))
+      .replace('<bpmn:userTask id="Escalate"', '<bpmn:userTask id="Manual" name="Manual review"/><bpmn:userTask id="Escalate"')
+      .replace('</bpmn:process>', '<bpmn:sequenceFlow id="ToManual" name="Manual fallback" sourceRef="Decision" targetRef="Manual"/></bpmn:process>');
+    const layout = bpmn.layout(bpmn.parse(source)).xml;
+    const flow = '<bpmn:sequenceFlow id="ToEscalate" name="Escalate &amp; review" sourceRef="local:Decision" targetRef="local:Escalate"/>';
+    const withExpression = (text, attributes = '') => flow.replace('/>',
+      '><bpmn:conditionExpression' + attributes + '>' + text + '</bpmn:conditionExpression></bpmn:sequenceFlow>');
+    const before = layout.replace('id="Decision"', 'id="Decision"' + defaultAttr)
+      .replace(flow, importedCondition ? withExpression(importedCondition) : flow);
+    await page.goto('/');
+    await load(page, 'default-condition', before);
+    const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+    const inspector = page.getByRole('complementary', { name: 'Inspector' });
+    const flowButton = elements.getByRole('button', { name: /^Escalate & review/ });
+    const decision = elements.getByRole('button', { name: /^Approval decision/ });
+    const expression = inspector.getByRole('textbox', { name: 'Condition expression' });
+    const save = inspector.getByRole('button', { name: 'Save condition expression' });
+    const clear = inspector.getByRole('button', { name: 'Clear condition expression' });
+    const explanation = 'Change or clear the gateway’s default flow before adding or editing a condition.';
+
+    await flowButton.click();
+    await expect(expression).toHaveValue(importedCondition);
+    await expect(inspector.getByText(explanation, { exact: true })).toBeVisible();
+    await expect(expression).toHaveAccessibleDescription(explanation);
+    await expect(expression).not.toBeEditable();
+    await expect(save).toHaveCount(0);
+    await expression.press('X');
+    await expect(expression).toHaveValue(importedCondition);
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+    expect(await exportBpmn(page)).toBe(before);
+
+    if (importedCondition) {
+      await clear.press('Enter');
+      await expect(inspector.getByRole('heading', { name: 'Escalate & review' })).toBeFocused();
+      await expect(expression).toHaveValue('');
+      await expect(expression).not.toBeEditable();
+      expect(await exportBpmn(page)).toBe(before.replace(withExpression(importedCondition), flow));
+    } else {
+      await expect(clear).toHaveCount(0);
+    }
+
+    await decision.click();
+    if (importedCondition) {
+      await inspector.getByRole('button', { name: 'Clear default flow' }).click();
+    } else {
+      await inspector.getByRole('combobox', { name: 'Outgoing sequence flow' }).selectOption('ToManual');
+      await inspector.getByRole('button', { name: 'Save default flow' }).click();
+    }
+    await flowButton.click();
+    await expect(inspector.getByText(explanation, { exact: true })).toHaveCount(0);
+    const authored = 'score > 2';
+    await expression.fill(authored);
+    await save.click();
+    const exported = await exportBpmn(page);
+    expect(exported).toBe(layout
+      .replace('id="Decision"', 'id="Decision"' + (importedCondition ? '' : ' default="ToManual"'))
+      .replace(flow, withExpression('score &gt; 2', ' xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"')));
+    await page.reload();
+    await load(page, 'default-condition-reimport', exported);
+    await flowButton.click();
+    await expect(expression).toHaveValue(authored);
+    await expect(expression).toBeEditable();
+    expect(await exportBpmn(page)).toBe(exported);
+  });
+}

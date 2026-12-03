@@ -249,9 +249,12 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       assertHistory(editor, before, after);
       assert.throws(() => editor.apply({ ...edit, value: '' }), code('decorated-condition'));
       assert.deepEqual(editor.state(), after);
+      assert.throws(() => editor.apply({ ...edit, id: 'ToRevise' }), code('conditioned-default-flow'));
+      assert.deepEqual(editor.state(), after);
+      const withoutDefault = editor.apply({ type: 'setGatewayDefault', id: 'Decision', flowId: null });
       editor.apply({ ...edit, id: 'ToRevise' });
       const cleared = editor.apply({ ...edit, id: 'ToRevise', value: '' });
-      assert.equal(cleared.xml, after.xml);
+      assert.equal(cleared.xml, withoutDefault.xml);
     } finally { editor.dispose(); }
   });
 }

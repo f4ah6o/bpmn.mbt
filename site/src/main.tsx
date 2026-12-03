@@ -1523,8 +1523,9 @@ function App() {
                   setTarget(selectionEdge.target_id ?? '');
                 }}>Reconnect flow</button>}
               </>}
-              {propertyFields.map((field) => <form key={selected + field.key + field.value} class="property-field" onSubmit={(event) => {
+              {propertyFields.map((field) => <form key={selected + field.key + field.value + (field.condition_edit ?? '')} class="property-field" onSubmit={(event) => {
                 event.preventDefault();
+                if (field.condition_edit) return;
                 const value = new FormData(event.currentTarget).get('property')?.toString() || '';
                 apply({ type: 'setProperty', id: selected, property: field.key, value });
               }}>
@@ -1532,9 +1533,17 @@ function App() {
                   {field.kind === 'Boolean' ? <select name="property" disabled={!editable} defaultValue={field.value}>
                     <option value="">Default</option><option value="true">True</option><option value="false">False</option>
                   </select> : field.kind === 'Expression'
-                    ? <textarea name="property" readOnly={!editable} defaultValue={field.value} rows={3} />
+                    ? <textarea name="property" readOnly={!editable || !!field.condition_edit} defaultValue={field.value} rows={3}
+                        aria-describedby={field.condition_edit ? 'default-flow-condition-help' : undefined} />
                     : <input name="property" readOnly={!editable} defaultValue={field.value} />}
-                </label>{editable && <button type="submit" aria-label={'Save ' + (field.kind === 'Expression' ? 'condition expression' : field.key)}>Save</button>}
+                </label>
+                {field.condition_edit && <p id="default-flow-condition-help">Change or clear the gateway’s default flow before adding or editing a condition.</p>}
+                {editable && field.condition_edit === 'clear-only' && <button type="button" onClick={() => {
+                  if (apply({ type: 'setProperty', id: selected, property: field.key, value: '' }, 'Condition expression cleared')) {
+                    selectionTitle.current?.focus();
+                  }
+                }}>Clear condition expression</button>}
+                {editable && !field.condition_edit && <button type="submit" aria-label={'Save ' + (field.kind === 'Expression' ? 'condition expression' : field.key)}>Save</button>}
               </form>)}
               {appliedTemplateId && <details open key={'template-' + appliedTemplateId + appliedTemplateVersion}>
                 <summary>Element template</summary>

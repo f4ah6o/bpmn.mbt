@@ -57,6 +57,8 @@ The editor retains up to 50 undo and redo snapshots in total. Set the limit with
 
 For an Exclusive Gateway, open **Default sequence flow** in the Modeler inspector to choose an outgoing flow or clear the current default. Eligible flows have resolved endpoints in the gateway’s immediate scope and no condition expression. The edit preserves diagram geometry and is undoable. Use MoonBit `SetGatewayDefault(id=..., flow_id=...)` or JS and Wasm GC `editor.apply({ type: 'setGatewayDefault', id, flowId })`. Pass `None` or `null` to clear. The corresponding `gateway_default_options` and `gatewayDefaultOptions` editor methods report the imported reference, its resolved choice when available, and eligible replacements.
 
+Change or clear an Exclusive Gateway’s default flow before adding or editing a condition on that flow. Imported expressions remain visible; plain conditions can be cleared without removing decorated expression content.
+
 Use `validate_simulation(doc, process_id, start_id?)` or `validateSimulation(doc, processId, startId?)` to get all preflight diagnostics for a process. The start API applies the same checks before creating the first token. The browser lists the affected elements and disables Start while diagnostics are present.
 
 The Compare view accepts two source files and offers semantic, geometry, and XML views. Geometry includes DI bounds, waypoints and style properties. For a lexical comparison, pass the original strings to `diff_xml(before, after)` or `diffXml(before, after)`. Each returned line starts with a space for context, a minus for removal, or a plus for insertion.
