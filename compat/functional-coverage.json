@@ -188,7 +188,7 @@
           "../internal/render/unicode_data.mbt"
         ]
       },
-      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), and [Unicode 17.0 provenance](../upstream/README.md).",
+      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), [all 766 Unicode grapheme conformance cases](../internal/render/unicode_wbtest.mbt), and [Unicode 17.0 provenance](../upstream/README.md).",
       "issues": [
         "../issues/done/20261202-label-extents-viewport.md"
       ]
@@ -215,7 +215,7 @@
           "../internal/render/unicode_data.mbt"
         ]
       },
-      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), and [Unicode 17.0 provenance](../upstream/README.md).",
+      "evidence": "[Cross-backend label regressions](label-layout.test.mjs), [platform font measurements](label-extents.spec.mjs), [all 766 Unicode grapheme conformance cases](../internal/render/unicode_wbtest.mbt), and [Unicode 17.0 provenance](../upstream/README.md).",
       "issues": [
         "../issues/done/20261202-unicode-text-measurement.md"
       ]
@@ -281,7 +281,7 @@
         ]
       },
       "local": {
-        "behavior": "The opt-in export strips local QName prefixes on unambiguous standard references. Default serialization preserves their spelling.",
+        "behavior": "The opt-in export writes unambiguous standard references as bare IDs and normalizes their XML whitespace. Default serialization preserves their spelling.",
         "paths": [
           "../bpmn_moddle/interoperable.mbt",
           "../bindings/api.mjs",
@@ -343,24 +343,29 @@
     {
       "id": "engine-interchange",
       "section": "notation",
-      "name": "Full XML interchange with third-party execution engines",
-      "status": "unverified",
+      "name": "Camunda 7 and Flowable executable BPMN interchange",
+      "status": "partially implemented",
       "upstream": {
-        "behavior": "The pinned libraries cover XML and modeling. Engine execution and semantic validation need separate oracles.",
+        "behavior": "The pinned Camunda and Flowable process engines deploy executable BPMN, start an instance and expose the parsed model.",
         "references": [
           {
-            "label": "BPMN read and write",
-            "url": "https://github.com/bpmn-io/bpmn-moddle/blob/f35959afc443444b706a4f39542530134233db07/lib/bpmn-moddle.js"
+            "label": "Camunda 7.24.0 deployment API",
+            "url": "https://github.com/camunda/camunda-bpm-platform/blob/2d8b7ed86ba912991613a99eea25ce7c486604d9/engine/src/main/java/org/camunda/bpm/engine/RepositoryService.java"
+          },
+          {
+            "label": "Flowable 7.2.0 deployment API",
+            "url": "https://github.com/flowable/flowable-engine/blob/11a1cf83a8c03e343040b4d8edc751f9534d7323/modules/flowable-engine/src/main/java/org/flowable/engine/RepositoryService.java"
           }
         ]
       },
       "local": {
-        "behavior": "BPMN export is available through the CLI, APIs and workbench.",
+        "behavior": "The Native export deploys and runs a user-task process on embedded Camunda 7 and Flowable. Reimport compares the engine-written model. Camunda 8 and hosted deployment remain unverified.",
         "paths": [
-          "../bpmn_moddle/model.mbt"
+          "../cmd/main.mbt",
+          "../bpmn_moddle/interoperable.mbt"
         ]
       },
-      "evidence": "The file reparse suite and inventory cover the assertions listed above. Engine acceptance was outside this audit.",
+      "evidence": "[Standalone engine check and scope](engine-interchange/README.md).",
       "issues": []
     },
     {
@@ -447,7 +452,7 @@
         ]
       },
       "local": {
-        "behavior": "SetDataSource and indexed reconnect edit an explicit sourceRef occurrence. Each input edge uses its valid explicit DI source or falls back to the first source. Output sources must belong to the owner.",
+        "behavior": "SetDataSource and indexed reconnect edit an explicit sourceRef occurrence. Legacy input reconnect edits occurrence zero and retains the other sources. Each input edge uses its valid explicit DI source or falls back to the first source. Output sources must belong to the owner.",
         "paths": [
           "../internal/graph/graph.mbt",
           "../internal/modeling/modeling.mbt",
@@ -611,7 +616,7 @@
         ]
       },
       "local": {
-        "behavior": "UpdateWaypoints addresses one BPMN DI edge and requires finite points docked to that representation’s endpoints.",
+        "behavior": "UpdateWaypoints addresses one BPMN DI edge and requires finite points. New or moved endpoints must touch the shape outlines; unchanged, previously accepted endpoints are preserved.",
         "paths": [
           "../editor.mbt",
           "../internal/modeling/modeling.mbt",
@@ -717,7 +722,7 @@
           "../internal/layout/crossings.mbt"
         ]
       },
-      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs).",
+      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. The inventory also records segment overlaps and contacts, lengths, bends and occupied bounds. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs).",
       "issues": [
         "../issues/done/20261202-reduce-layout-edge-crossings.md"
       ]

@@ -96,6 +96,16 @@ with the line-break mutation enabled. This run checks that the mismatch
 produces all three PNGs under `test-results/viewer-recheck` in the
 `verification-results` artifact.
 
+### Layout quality metrics
+
+The pinned inventory records proper crossings, pairs of segments sharing a positive collinear length, and pairs meeting at an endpoint without overlapping.
+The segment counts compare different edge representations and ignore zero-length segments.
+Route length is the sum of Euclidean segment lengths, bends count non-collinear consecutive segments, and area is the bounding rectangle of all shapes and route points.
+Lengths and area are rounded to three decimals.
+Run `node scripts/inventory.mjs DIRECTORY --measure-layout` on the extracted pinned sources to include wall-clock runtime in milliseconds for each layout.
+The timed interval covers layout generation and any parsing needed to load the generated BPMN.
+Runtime depends on the environment and is omitted from the checked-in diff gate.
+
 ### XML inventory differences
 
 The complete 1,194-row pinned inventory contains 12 parser acceptance differences and 17 semantic projection mismatches.
