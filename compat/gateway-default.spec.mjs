@@ -153,3 +153,51 @@ for (const importedCondition of ['', 'imported condition']) {
     expect(await exportBpmn(page)).toBe(exported);
   });
 }
+
+test('warn about the earlier unconditional flow after clearing the default', async ({ page }) => {
+  const xml = bpmn.layout(bpmn.parse(await readFile(draft, 'utf8'))).xml;
+  await page.goto('/');
+  await load(page, 'xor-branch-order', xml);
+  const elements = page.getByRole('complementary', { name: 'Diagram elements' });
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  const decision = elements.getByRole('button', { name: /^Approval decision/ });
+  const edge = elements.getByRole('button', { name: /^Escalate & review/ });
+  const properties = inspector.getByRole('button', { name: 'Properties', exact: true });
+  const lint = inspector.getByRole('button', { name: /^Lint \(/ });
+  const warning = inspector.getByRole('button', {
+    name: 'This unconditional flow can run before a later conditional flow. Add a condition or set this flow as the default. ToEscalate',
+  });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+
+  await decision.press('Enter');
+  await inspector.getByRole('combobox', { name: 'Outgoing sequence flow' }).selectOption('ToEscalate');
+  await inspector.getByRole('button', { name: 'Save default flow' }).press('Enter');
+  await lint.press('Enter');
+  await expect(warning).toHaveCount(0);
+
+  await properties.press('Enter');
+  await inspector.getByRole('button', { name: 'Clear default flow' }).press('Enter');
+  await lint.press('Enter');
+  await expect(warning).toHaveClass('warning');
+  expect(await exportBpmn(page)).toBe(xml);
+
+  await warning.press('Enter');
+  await expect(edge).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector.getByRole('heading', { name: 'Escalate & review', exact: true })).toBeFocused();
+
+  await undo.press('Enter');
+  await lint.press('Enter');
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).press('Enter');
+  await expect(warning).toBeVisible();
+  await warning.press('Enter');
+
+  await inspector.getByRole('textbox', { name: 'Condition expression' }).fill('${!approved}');
+  await inspector.getByRole('button', { name: 'Save condition expression' }).press('Enter');
+  await lint.press('Enter');
+  await expect(warning).toHaveCount(0);
+  expect(await exportBpmn(page)).toContain('${!approved}');
+  await undo.press('Enter');
+  await expect(warning).toBeVisible();
+  expect(await exportBpmn(page)).toBe(xml);
+});

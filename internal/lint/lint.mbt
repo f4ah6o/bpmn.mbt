@@ -444,6 +444,9 @@ pub fn lint(
     }
   }
   let references = doc.references()
+  if severity.get(xor_flow_order_rule) is Some("warning" | "error") {
+    check_xor_flow_order(doc, report)
+  }
   check_globals(doc, references, report)
   check_di(
     doc,

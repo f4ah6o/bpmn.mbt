@@ -24,6 +24,7 @@ npm test
 - `extensions.bpmn` uses the Camunda and Zeebe upstream registries separately because they collide when combined in the pinned upstream moddle implementation. The local registry keys properties by namespace. The local fixture also checks mixed content and unresolved references that upstream XML writing may lose.
 - `dtd.bpmn` verifies the local DTD prohibition. Upstream XML parsing has a different DTD policy.
 - `lint.bpmn` and an authored-DI variant of the intake fixture exercise findings from the two rule presets. The differential suite compares the emitted reports, including the rule versions' defaults for unnamed links and executable processes.
+- The opt-in Exclusive Gateway order warning has separate Native, JS, and Wasm GC tests for XML order, reference ambiguity, and repairs. The Workbench regression checks the warning after clearing a default, keyboard navigation to the affected edge, export, and both repairs.
 - The simulation suite compares ordered sequence-flow traces for exclusive choice and shared prefix, suffix, and branch coverage for parallel execution. Branch scheduling can differ.
 
 Playwright writes screenshots to `test-results/`. The comparison harness is available through the development server.
