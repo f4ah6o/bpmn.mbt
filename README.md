@@ -70,9 +70,21 @@ Use `MoveDi` or `ResizeDi` with both keys to edit one representation.
 Anonymous keys beginning with `#` describe document order in the current drawing.
 Refresh them after structural edits. The workbench uses the representation selected on the canvas or in the element list.
 
+In the Modeler, Shift-click to toggle elements in the selection or use **Select area** to draw a selection rectangle. Drag a selected shape or use the arrow keys to move the group. Delete applies to the full selection in one step.
+
+Use **Snap to grid** to round a dragged shape's top-left to a 20-unit grid. **Snap to shapes** shows guides at nearby shape edges and centers and takes precedence over the grid on each axis. Both are off by default; keyboard moves and the numeric inspector keep their existing precision. The dragged shape anchors a multi-selection's common offset. Container moves and boundary-event docking do not snap.
+
+For a task directly inside an expanded subprocess, **Size and position → Move and expand subprocess** can grow that subprocess to the right or down. It leaves 24 diagram units at the right and bottom and records one undo step for both edits. It does not expand lanes or outer subprocesses. A growth that would overlap another shape, leave a container, or implicitly redock an attached boundary event is rejected. The same explicit operation is available in MoonBit as `Editor::move_task_growing_subprocess` and in JS/Wasm GC as `editor.moveTaskGrowingSubprocess`.
+
+Open **Arrange selection** in the inspector to align the selected shapes by their left or top edges, or give three or more shapes equal horizontal or vertical gaps while keeping both outer shapes fixed. The shapes must share a flow container and lane. Use **Undo** once to restore their previous positions and connections. The public MoonBit `Editor::arrange_selection` and JS/Wasm GC `editor.arrangeSelection` take DI keys rather than BPMN IDs to target the chosen diagram representations.
+
+The Modeler session clipboard copies flow nodes and the sequence flows between them in unpartitioned process diagrams. Cut and paste use one undo step. Paste assigns new IDs and shifts the copied DI. Copy requires exactly one DI representation per selected element in the active diagram. Cut is rejected if it would remove geometry from another diagram or if the captured geometry cannot be pasted back without movement. Use Copy rather than Cut for selections that span diagram representations. Unsupported references and attachments are rejected.
+
+Use `Editor::apply_batch` or JS and Wasm GC `applyBatch` to commit several ordered edits as one undo step. Any failed edit rolls back the batch. Use `apply_batch_on_diagram` or `applyBatchOnDiagram` to address an anonymous diagram.
+
 Use `SetDataSource` with a zero-based `sourceRef` occurrence to edit an association reference. For input associations, `ReconnectDataSource` can also change the owner. Legacy `Reconnect` targets occurrence 0 for input associations, preserving the remaining sources. Use `ReconnectDataSource` (JS and Wasm GC `reconnectDataSource`) to choose a different occurrence. The workbench prompts for an occurrence when an input association has several sources.
 
-The editor supports `Append` for a task and its sequence flow in one undo step, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector.
+The editor supports `Append` for a task and its sequence flow in one undo step, `AppendAuto` (`appendAuto` in JS and Wasm GC) to search for a nearby non-overlapping position within the source's lane and container, `ReplaceTask` for compatible concrete task types, and `UpdateWaypoints` with a DI address and docked endpoints. Set `conditionExpression` on a sequence flow through `SetProperty` or the inspector. In the workbench, **Auto-place task** ignores the coordinate fields and does not resize containers; if the bounded search finds no position, use manual placement or make room.
 
 Load a template catalog in the workbench to resolve the exact applied ID and version after opening a BPMN file. Updates require the applied definition and an applicable newer version. Unlink keeps the values and removes template metadata. Remove template values uses the exact definition to clear its owned fields.
 

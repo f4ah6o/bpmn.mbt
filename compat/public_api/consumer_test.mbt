@@ -265,3 +265,135 @@ test "consumer selects inclusive branches and fires a boundary timer" {
   )
   assert_eq(sim.reset().tokens[0].at, "S")
 }
+
+///|
+test "consumer applies atomic batches in one history step" {
+  let source =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/><task id="B"/></process></definitions>
+  let (doc, _) = @bpmn.parse(source)
+  let editor = @bpmn.Editor::new(doc)
+  let before = @bpmn.stringify(editor.document())
+  ignore(editor.apply_batch([SetName("A", "First"), Delete("B")]))
+  let after = @bpmn.stringify(editor.document())
+  assert_true(before != after)
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), before)
+  assert_false(editor.can_undo())
+  let failed = Ok(
+    editor.apply_batch([SetName("A", "Discard"), Delete("missing")]),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(failed is Err(_))
+  assert_eq(@bpmn.stringify(editor.document()), before)
+  assert_true(editor.redo())
+  assert_eq(@bpmn.stringify(editor.document()), after)
+}
+
+///|
+test "consumer can cut and paste an XML selection with DI" {
+  let source =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/><task id="B"/><sequenceFlow id="Link" sourceRef="A" targetRef="B"/></process></definitions>
+  let (doc, _) = @bpmn.parse(source)
+  let (laid_out, _) = @bpmn.layout(doc)
+  let key = @bpmn.draw_detailed(laid_out).diagram_key.unwrap()
+  let editor = @bpmn.Editor::new(laid_out)
+  let before = @bpmn.stringify(editor.document())
+  let fragment = editor.cut_selection(["A", "B"], key)
+  let after_cut = @bpmn.stringify(editor.document())
+  assert_true(after_cut != before)
+  ignore(editor.paste_selection(fragment, key, dx=40.0, dy=20.0))
+  assert_true(@bpmn.stringify(editor.document()).contains("Link_copy"))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), after_cut)
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), before)
+}
+
+///|
+test "consumer auto-places a task in the native editor and undoes its flow" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="P"><task id="A"/></process></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  let append : @bpmn.Command = @bpmn.AppendAuto(
+    source="A",
+    id="B",
+    flow_id="F",
+    type_name="Task",
+    name="Automatic successor",
+  )
+  ignore(editor.apply(append))
+  let drawing = @bpmn.draw(editor.document())
+  let origin = drawing.shapes.iter().find_first(s => s.id == "A").unwrap().bounds
+  let next = drawing.shapes.iter().find_first(s => s.id == "B").unwrap().bounds
+  assert_true(next.x > origin.x + origin.width)
+  assert_eq(drawing.edges[0].source_id, Some("A"))
+  assert_eq(drawing.edges[0].target_id, Some("B"))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.undo())
+}
+
+///|
+test "consumer aligns and distributes addressed shapes as single edits" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      #| xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+      #| targetNamespace="urn:arrangement"><process id="P"><task id="A"/><task id="B"/><task id="C"/></process>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      #|<d:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="20" y="40" width="80" height="50"/></d:BPMNShape>
+      #|<d:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="140" y="110" width="120" height="76"/></d:BPMNShape>
+      #|<d:BPMNShape id="C_di" bpmnElement="C"><dc:Bounds x="360" y="200" width="80" height="50"/></d:BPMNShape>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  let keys = ["C_di", "B_di", "A_di"]
+  ignore(editor.arrange_selection(keys, "D", @bpmn.AlignLeft))
+  assert_true(@bpmn.draw(editor.document()).shapes.all(s => s.bounds.x == 20.0))
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+  ignore(editor.arrange_selection(keys, "D", @bpmn.DistributeHorizontal))
+  let arranged = @bpmn.draw(editor.document()).shapes
+  assert_eq(arranged[0].bounds.x, 20.0)
+  assert_eq(arranged[1].bounds.x, 170.0)
+  assert_eq(arranged[2].bounds.x, 360.0)
+}
+
+///|
+test "consumer grows one expanded subprocess and moves a task in one edit" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      #| xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+      #| targetNamespace="urn:growth"><process id="P"><subProcess id="S"><task id="A"/></subProcess></process>
+      #|<d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      #|<d:BPMNShape id="S_di" bpmnElement="S" isExpanded="true"><dc:Bounds x="20" y="40" width="180" height="150"/></d:BPMNShape>
+      #|<d:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="60" y="90" width="80" height="50"/></d:BPMNShape>
+      #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+    ),
+  )
+  let editor = @bpmn.Editor::new(doc)
+  ignore(
+    editor.move_task_growing_subprocess(
+      { diagram_key: "D", di_key: "A_di", },
+      160.0,
+      155.0,
+    ),
+  )
+  let shapes = @bpmn.draw(editor.document()).shapes
+  let frame = shapes.iter().find_first(s => s.id == "S").unwrap().bounds
+  let task = shapes.iter().find_first(s => s.id == "A").unwrap().bounds
+  assert_eq(frame.width, 244.0)
+  assert_eq(frame.height, 189.0)
+  assert_eq(task.x, 160.0)
+  assert_eq(task.y, 155.0)
+  assert_true(editor.undo())
+  assert_eq(@bpmn.stringify(editor.document()), @bpmn.stringify(doc))
+  assert_false(editor.can_undo())
+}

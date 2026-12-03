@@ -9,3 +9,5 @@ Add elements
 Elements
 Properties
 Simulate
+Snap to grid
+Snap to shapes
