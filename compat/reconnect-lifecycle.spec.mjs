@@ -202,7 +202,7 @@ test('undo clears reconnect when its generated diagram disappears but the edge s
   await undo(page).click();
 
   await expect(alert).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText('Edit undone');
+  await expect(page.getByRole('status').filter({ hasText: /^Edit undone$/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'reconnect-fixture', exact: true })).toBeVisible();
   await expect(diagram).toHaveCount(0);
   await expect(pool).toBeVisible();
