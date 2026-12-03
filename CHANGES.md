@@ -4,6 +4,8 @@
 
 ### Added
 
+- Change a selected task’s type directly on the Modeler canvas. Compatible changes keep connections and layout and undo in one step.
+
 - Change the lane of an existing task without changing its sequence flows. The workbench moves the task and updates lane membership in one undoable edit.
 
 - Move a task and expand its subprocess to the right or bottom in one undoable Modeler edit. Plain moves and lane sizes are unchanged.

@@ -81,6 +81,21 @@ small { font-size: .78rem; color: var(--muted); }
 .stage:not(:has(.selected[data-element][transform])) .canvas-append[data-positioned] {
   top: var(--append-top); left: var(--append-left); visibility: visible;
 }
+.canvas-kind-trigger, .canvas-kind-options {
+  position: absolute; top: 0; left: 0; width: max-content; visibility: hidden;
+  max-width: 100%; max-height: 100%; overflow: hidden;
+}
+.canvas-kind-options {
+  display: grid; grid-template-columns: repeat(2, max-content); gap: 4px;
+  padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: white;
+}
+.canvas-kind-options button { padding-inline: 7px; text-align: left; }
+.stage:not(:has(.selected[data-element][transform])) :is(
+  .canvas-kind-trigger[data-positioned],
+  .canvas-task-kind[data-open] .canvas-kind-options[data-positioned]
+) {
+  top: var(--kind-top); left: var(--kind-left); visibility: visible;
+}
 .stage [data-element] { cursor: pointer; }
 .stage [data-kind="edge"] polyline { pointer-events: bounding-box; }
 .stage .selection-area { fill: #1680eb24; stroke: #1680eb; vector-effect: non-scaling-stroke; pointer-events: none; }

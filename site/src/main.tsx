@@ -69,15 +69,19 @@ type DiagramPointer = {
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
-type CanvasAppend = { source: string; bounds: Bounds; shapeKey: string; diagramKey: string; backgroundKeys: Set<string> };
+type TaskType = typeof taskTypes[number][0];
+type CanvasAppend = {
+  source: string; bounds: Bounds; shapeKey: string; diagramKey: string;
+  backgroundKeys: Set<string>; taskType?: TaskType;
+};
 
 function canvasAppendSource(
   selected: Element, shape: Shape, selectedKey: string, document: Document, details: DetailedDrawing,
 ): CanvasAppend | undefined {
   const source = selected.id;
   const diagramKey = details.diagram_key;
-  if (!source || shape.id !== source || !diagramKey ||
-    (selected.type_name !== 'bpmn:StartEvent' && !taskTypes.some(([type]) => selected.type_name === 'bpmn:' + type))) return;
+  const taskType = taskTypes.find(([type]) => selected.type_name === 'bpmn:' + type)?.[0];
+  if (!source || shape.id !== source || !diagramKey || (!taskType && selected.type_name !== 'bpmn:StartEvent')) return;
   if (details.diagram_keys.indexOf(diagramKey) !== details.diagram_keys.lastIndexOf(diagramKey)) return;
 
   const { elements, references } = document.model;
@@ -129,7 +133,7 @@ function canvasAppendSource(
     bounds.x <= sourceBounds.x && bounds.y <= sourceBounds.y &&
     bounds.x + bounds.width >= sourceBounds.x + sourceBounds.width &&
     bounds.y + bounds.height >= sourceBounds.y + sourceBounds.height ? [details.shape_keys[index]] : []));
-  return { source, bounds: sourceBounds, shapeKey, diagramKey, backgroundKeys };
+  return { source, bounds: sourceBounds, shapeKey, diagramKey, backgroundKeys, taskType };
 }
 
 function segmentOverlaps(a: Point, b: Point, left: number, top: number, right: number, bottom: number) {
@@ -143,15 +147,21 @@ function segmentOverlaps(a: Point, b: Point, left: number, top: number, right: n
 }
 
 function Diagram({
-  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey, append, onAppend,
+  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey, append, onAppend, onReplaceTask,
 }: {
   drawing: Drawing; shapeKeys: string[]; edgeKeys: string[]; svg: string; selection: SelectionItem[]; lintIds: Set<string>; tokenIds: Set<string>;
   editable: boolean; onSelect: (id: string, diKey?: string, additive?: boolean) => void; onSelectArea: (items: SelectionItem[]) => void; onEdit: (id: string, diKey?: string) => void;
   onMove: (id: string, point: Point, diKey?: string) => void; diagramKey: string;
   append?: CanvasAppend; onAppend: (source: CanvasAppend) => boolean;
+  onReplaceTask: (source: CanvasAppend, type: TaskType) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const appendButton = useRef<HTMLButtonElement>(null);
+  const taskKindButton = useRef<HTMLButtonElement>(null);
+  const taskKindOptions = useRef<HTMLDivElement>(null);
+  const [openTaskKind, setOpenTaskKind] = useState<CanvasAppend>();
+  const taskKind = append?.taskType;
+  const taskKindOpen = Boolean(taskKind && openTaskKind === append);
   const drag = useRef<DiagramPointer | null>(null);
   const pan = useRef<PanPointer | null>(null);
   const lasso = useRef<{ start: Point; rect: SVGRectElement } | null>(null);
@@ -180,27 +190,49 @@ function Diagram({
     }
   }, [svg, view, selection, lintIds, tokenIds]);
 
+  function closeTaskKind() {
+    setOpenTaskKind(undefined);
+    stage.current?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    if (taskKindOpen && taskKindOptions.current?.hasAttribute('data-positioned')) {
+      taskKindOptions.current.querySelector('button')?.focus({ preventScroll: true });
+    }
+  }, [taskKindOpen]);
+
   useLayoutEffect(() => {
     const viewport = stage.current;
     const button = appendButton.current;
     if (!append || !viewport || !button) return;
+    const kindButton = taskKindButton.current;
+    const options = taskKindOptions.current;
+    function hideTaskKind() {
+      if (document.activeElement === kindButton || options?.contains(document.activeElement)) closeTaskKind();
+      kindButton?.removeAttribute('data-positioned');
+      options?.removeAttribute('data-positioned');
+    }
     const root = viewport.querySelector('svg');
     const shapes = Array.from(root?.querySelectorAll<SVGGElement>('[data-element]:not([data-kind="edge"])') ?? []);
     const group = shapes.find(group => group.dataset.diKey === append.shapeKey);
     if (!root || !group) {
       button.removeAttribute('data-positioned');
+      hideTaskKind();
       return;
     }
     const { x, y, width, height } = append.bounds;
-    const neighbors = shapes.filter(shape => shape !== group).flatMap(shape =>
+    const shapeObstacles = (shape: SVGGElement) =>
       // The renderer draws the enclosing fill first. Keep its label and other
       // foreground details as obstacles, along with every unrelated shape.
-      Array.from(shape.children).slice(append.backgroundKeys.has(shape.dataset.diKey ?? '') ? 1 : 0));
+      Array.from(shape.children).slice(append.backgroundKeys.has(shape.dataset.diKey ?? '') ? 1 : 0);
+    const neighbors = shapes.filter(shape => shape !== group).flatMap(shapeObstacles);
+    const edges = root.querySelectorAll('[data-kind="edge"] > *');
     const position = () => {
       const matrix = group.getScreenCTM();
       const rootMatrix = root.getScreenCTM();
       if (!matrix || !rootMatrix) {
         button.removeAttribute('data-positioned');
+        hideTaskKind();
         return;
       }
       const frame = viewport.getBoundingClientRect();
@@ -211,6 +243,7 @@ function Diagram({
       const end = new DOMPoint(x + width, y + height).matrixTransform(matrix);
       if (start.x >= frame.right || end.x <= frame.left || start.y >= frame.bottom || end.y <= frame.top) {
         button.removeAttribute('data-positioned');
+        hideTaskKind();
         return;
       }
       const right = frame.right - size.width - gap;
@@ -227,7 +260,8 @@ function Diagram({
         new DOMPoint(point.x, point.y).matrixTransform(rootMatrix)));
       // DOM bounds include rendered geometry and labels. Allow for the 4px
       // focus outline, subpixel rounding, and up to 2 SVG units of half-stroke.
-      const clearance = 5 + 2 * Math.max(Math.hypot(rootMatrix.a, rootMatrix.b), Math.hypot(rootMatrix.c, rootMatrix.d));
+      const scale = Math.max(Math.hypot(rootMatrix.a, rootMatrix.b), Math.hypot(rootMatrix.c, rootMatrix.d));
+      const clearance = 5 + 2 * scale;
       const obstacles = neighbors.map(neighbor => neighbor.getBoundingClientRect());
       const anchor = candidates.find(({ x, y }) =>
         x >= frame.left + gap && x <= right && y >= frame.top + gap && y <= bottom &&
@@ -237,15 +271,86 @@ function Diagram({
         !routes.some(points => points.some((point, index) => index > 0 &&
           segmentOverlaps(points[index - 1], point, x - 3, y - 3, x + size.width + 3, y + size.height + 3))));
       button.toggleAttribute('data-positioned', Boolean(anchor));
-      if (!anchor) return;
-      button.style.setProperty('--append-left', anchor.x - frame.left + 'px');
-      button.style.setProperty('--append-top', anchor.y - frame.top + 'px');
+      if (anchor) {
+        button.style.setProperty('--append-left', anchor.x - frame.left + 'px');
+        button.style.setProperty('--append-top', anchor.y - frame.top + 'px');
+      }
+      if (!kindButton || !options) return;
+
+      // Reserve the measured panel as well as its trigger. SVG route hit areas
+      // use bounding boxes, and authored labels can lie outside their shapes.
+      const hitAreas = [...obstacles, ...Array.from(group.children, node => node.getBoundingClientRect()),
+        ...Array.from(edges, node => node.getBoundingClientRect())];
+      const appendArea = anchor && new DOMRect(anchor.x, anchor.y, size.width, size.height);
+      if (appendArea) hitAreas.push(appendArea);
+      // Maintain 24 diagram units of clearance, with a minimum for focus rings.
+      const safety = Math.max(clearance, 24 * scale);
+      const overlaps = ({ x, y, width, height }: DOMRect, rect: DOMRect) =>
+        x - safety < rect.right && x + width + safety > rect.left &&
+        y - safety < rect.bottom && y + height + safety > rect.top;
+      const safe = (area: DOMRect) =>
+        area.left >= frame.left + gap && area.right <= frame.right - gap &&
+        area.top >= frame.top + gap && area.bottom <= frame.bottom - gap &&
+        !hitAreas.some(rect => overlaps(area, rect));
+      const kindSize = kindButton.getBoundingClientRect();
+      const menuSize = options.getBoundingClientRect();
+      const spacing = safety + 1;
+      const near = ({ width, height }: DOMRect, origin: DOMRect, alignToFrame: boolean) => {
+        const left = origin.left - width - spacing;
+        const right = origin.right + spacing;
+        const above = origin.top - height - spacing;
+        const below = origin.bottom + spacing;
+        const xs = [origin.left, origin.left + (origin.width - width) / 2, origin.right - width, left, right];
+        const ys = [origin.top, origin.top + (origin.height - height) / 2, origin.bottom - height, above, below];
+        if (alignToFrame) {
+          xs.push(frame.left + gap, frame.right - width - gap);
+          ys.push(frame.top + gap, frame.bottom - height - gap);
+        }
+        return [
+          ...ys.flatMap(y => [{ x: right, y }, { x: left, y }]),
+          ...xs.flatMap(x => [{ x, y: above }, { x, y: below }]),
+        ].map(({ x, y }) => new DOMRect(
+          Math.max(frame.left + gap, Math.min(x, frame.right - width - gap)),
+          Math.max(frame.top + gap, Math.min(y, frame.bottom - height - gap)),
+          width, height,
+        ));
+      };
+      const sourceArea = new DOMRect(start.x, start.y, end.x - start.x, end.y - start.y);
+      const candidatesFor = (size: DOMRect, alignToFrame: boolean) => [
+        ...(appendArea ? near(size, appendArea, alignToFrame) : []),
+        ...near(size, sourceArea, alignToFrame),
+      ];
+      const menuCandidates = candidatesFor(menuSize, true).filter(safe);
+      let menu: DOMRect | undefined;
+      const trigger = candidatesFor(kindSize, false).filter(safe).find(candidate => {
+        menu = near(menuSize, candidate, false).find(area => safe(area) && !overlaps(area, candidate)) ??
+          menuCandidates.find(area => !overlaps(area, candidate));
+        return Boolean(menu);
+      });
+      if (!menu || !trigger) {
+        hideTaskKind();
+        return;
+      }
+      for (const [control, point] of [[kindButton, trigger], [options, menu]] as const) {
+        control.style.setProperty('--kind-left', point.x - frame.left + 'px');
+        control.style.setProperty('--kind-top', point.y - frame.top + 'px');
+        control.setAttribute('data-positioned', '');
+      }
     };
     position();
     const observer = new ResizeObserver(position);
     observer.observe(viewport);
     observer.observe(button);
-    return () => observer.disconnect();
+    if (kindButton && options) {
+      observer.observe(kindButton);
+      observer.observe(options);
+      // A font swap can change the footprint of SVG labels without resizing the stage.
+      document.fonts.addEventListener('loadingdone', position);
+    }
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', position);
+    };
   }, [append, drawing.edges, svg, view]);
 
   function zoom(scale: number) {
@@ -340,6 +445,7 @@ function Diagram({
       }}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return;
+        setOpenTaskKind(undefined);
         clearDrag(event.pointerId);
         const group = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         const id = group?.dataset.element ?? '';
@@ -471,6 +577,40 @@ function Diagram({
           if (onAppend(append)) stage.current?.focus({ preventScroll: true });
         }}
       >Append user task</button>}
+      {taskKind && append && <div class="canvas-task-kind" data-open={taskKindOpen ? '' : undefined}
+        onPointerDown={event => event.stopPropagation()}
+        onPointerMove={event => event.stopPropagation()}
+        onPointerUp={event => event.stopPropagation()}
+        onPointerCancel={event => event.stopPropagation()}
+        onKeyDown={event => {
+          event.stopPropagation();
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeTaskKind();
+          }
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
+        onFocusOut={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenTaskKind(undefined);
+        }}
+      >
+        <button type="button" class="canvas-kind-trigger" ref={taskKindButton}
+          aria-expanded={taskKindOpen} aria-controls="canvas-task-kinds"
+          onClick={() => {
+            if (taskKindOpen) closeTaskKind();
+            else if (!lasso.current && !pan.current && !drag.current?.moved) setOpenTaskKind(append);
+          }}
+        >Change task type</button>
+        <div id="canvas-task-kinds" class="canvas-kind-options" role="group" aria-label="Task types"
+          ref={taskKindOptions} inert={!taskKindOpen} aria-hidden={!taskKindOpen}>
+          {taskTypes.filter(([type]) => type !== taskKind).map(([type, label]) =>
+            <button type="button" key={type} onClick={() => {
+              if (!taskKindOpen || lasso.current || pan.current || drag.current?.moved) return;
+              closeTaskKind();
+              onReplaceTask(append, type);
+            }}>{label}</button>)}
+        </div>
+      </div>}
     </div>
   </>;
 }
@@ -1142,6 +1282,8 @@ function App() {
             onMove={move} append={append} onAppend={({ source, diagramKey }) => apply({
               type: 'appendAuto', source, id: freshId('UserTask'), flowId: freshId('SequenceFlow'), elementType: 'UserTask',
             }, 'User task appended', diagramKey)}
+            onReplaceTask={({ source, diagramKey }, type) =>
+              apply({ type: 'replaceTask', id: source, elementType: type }, 'Task type changed', diagramKey)}
             diagramKey={generation + ':' + diagramKey} />
           <div class="canvas-footer"><span>{selection.length > 1 ? selection.length + ' selected' : selected ? displayName(entry) : 'Nothing selected'}</span>
             <span role="status">{message || (editable ? 'Drag to move · F2 to rename' : 'Drag the background to pan')}</span></div>
