@@ -2,9 +2,11 @@ import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
+  ArrangeMode,
   Bounds, Command, Diagnostic, DetailedDiff, DiAddress, Document, Drawing, EditorState,
-  Element, Json, Point, SimulationState, Simulator,
+  Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
+import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 
@@ -38,6 +40,9 @@ const value = (element: Element | undefined, name: string, uri = '') =>
 const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
 const displayName = (element?: Element) => value(element, 'name') || element?.id || typeName(element);
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+// Boundary events dock to their host, and containers can carry children.
+const snappable = (shape: Shape) =>
+  !['boundary', 'pool', 'lane', 'group'].includes(shape.kind) && !shape.expanded;
 
 function fileName(name: string) {
   return name.replace(/\.bpmn$|\.xml$/i, '');
@@ -56,26 +61,36 @@ function readFile(file: File): Promise<string> {
   return file.text();
 }
 
-type DiagramPointer = { id: string; diKey?: string; point: Point; original: Point; target: SVGGElement; x: number; y: number; moved: boolean };
+type SelectionItem = { id: string; key: string };
+type DiagramPointer = {
+  id: string; diKey?: string; pointerId: number; point: Point; original: Bounds;
+  targets: SVGGElement[]; guides?: GuideIndex; grid: boolean; moved: boolean;
+  preview?: SnapResult; overlay?: SVGGElement;
+};
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
 type Tab = 'properties' | 'lint' | 'simulation';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
 
 function Diagram({
-  drawing, shapeKeys, svg, selected, selectedDi, lintIds, tokenIds, editable, onSelect, onEdit, onMove, diagramKey,
+  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey,
 }: {
-  drawing: Drawing; shapeKeys: string[]; svg: string; selected: string; selectedDi: string; lintIds: Set<string>; tokenIds: Set<string>;
-  editable: boolean; onSelect: (id: string, diKey?: string) => void; onEdit: (id: string, diKey?: string) => void;
+  drawing: Drawing; shapeKeys: string[]; edgeKeys: string[]; svg: string; selection: SelectionItem[]; lintIds: Set<string>; tokenIds: Set<string>;
+  editable: boolean; onSelect: (id: string, diKey?: string, additive?: boolean) => void; onSelectArea: (items: SelectionItem[]) => void; onEdit: (id: string, diKey?: string) => void;
   onMove: (id: string, point: Point, diKey?: string) => void; diagramKey: string;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const drag = useRef<DiagramPointer | null>(null);
   const pan = useRef<PanPointer | null>(null);
+  const lasso = useRef<{ start: Point; rect: SVGRectElement } | null>(null);
+  const [areaMode, setAreaMode] = useState(false);
+  const [gridSnap, setGridSnap] = useState(false);
+  const [shapeSnap, setShapeSnap] = useState(false);
   const [view, setView] = useState(drawing.viewport);
   const viewport = drawing.viewport;
   const fitted = useRef(viewport);
 
-  useEffect(() => { setView(viewport); }, [diagramKey]);
+  useEffect(() => { setView(viewport); setAreaMode(false); }, [diagramKey]);
+  useEffect(() => { if (!editable) setAreaMode(false); }, [editable]);
   useEffect(() => {
     const previous = fitted.current;
     setView((current) => current === previous ? viewport : current);
@@ -86,11 +101,11 @@ function Diagram({
     element?.setAttribute('viewBox', [view.x, view.y, view.width, view.height].join(' '));
     for (const group of element?.querySelectorAll<SVGGElement>('[data-element]') ?? []) {
       const id = group.dataset.element || '';
-      group.classList.toggle('selected', selectedDi ? group.dataset.diKey === selectedDi : id === selected);
+      group.classList.toggle('selected', selection.some(item => item.key ? group.dataset.diKey === item.key : id === item.id));
       group.classList.toggle('has-finding', lintIds.has(id));
       group.classList.toggle('has-token', tokenIds.has(id));
     }
-  }, [svg, view, selected, selectedDi, lintIds, tokenIds]);
+  }, [svg, view, selection, lintIds, tokenIds]);
 
   function zoom(scale: number) {
     setView((before) => {
@@ -108,6 +123,56 @@ function Diagram({
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   }
 
+  function renderGuides(moving: DiagramPointer, snapped: SnapResult) {
+    const svg = stage.current?.querySelector('svg');
+    if (!svg) return;
+    if (snapped.guideX === undefined && snapped.guideY === undefined) {
+      moving.overlay?.remove();
+      moving.overlay = undefined;
+      return;
+    }
+    if (!moving.overlay) {
+      moving.overlay = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      moving.overlay.setAttribute('class', 'drag-snap-guides');
+      moving.overlay.setAttribute('aria-hidden', 'true');
+      svg.append(moving.overlay);
+    }
+    function line(x1: number, y1: number, x2: number, y2: number) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      for (const [name, value] of Object.entries({ x1, y1, x2, y2 })) node.setAttribute(name, String(value));
+      return node;
+    }
+    const { x, y, width, height } = view;
+    moving.overlay.replaceChildren(
+      ...(snapped.guideX === undefined ? [] : [line(snapped.guideX, y, snapped.guideX, y + height)]),
+      ...(snapped.guideY === undefined ? [] : [line(x, snapped.guideY, x + width, snapped.guideY)]),
+    );
+  }
+
+  function dragPosition(moving: DiagramPointer, point: Point): SnapResult {
+    const raw = { x: point.x - moving.point.x, y: point.y - moving.point.y };
+    if (Math.hypot(raw.x, raw.y) <= 3) return { delta: { x: 0, y: 0 } };
+    const matrix = stage.current?.querySelector('svg')?.getScreenCTM();
+    const scale = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
+    return snapDrag(moving.original, raw, { grid: moving.grid, guides: moving.guides, tolerance: 6 / (scale || 1) });
+  }
+
+  function clearDrag(pointerId: number) {
+    const moving = drag.current;
+    if (!moving || moving.pointerId !== pointerId) return;
+    drag.current = null;
+    moving.overlay?.remove();
+    for (const target of moving.targets) target.removeAttribute('transform');
+    return moving;
+  }
+
+  function selectionBounds(start: Point, end: Point) {
+    return {
+      x: Math.min(start.x, end.x), y: Math.min(start.y, end.y),
+      width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y),
+    };
+  }
+
   return <>
     <div class="stage-toolbar">
       <span>Diagram canvas</span>
@@ -116,11 +181,16 @@ function Diagram({
         <output aria-label="Zoom level">{Math.round(viewport.width / view.width * 100)}%</output>
         <button onClick={() => zoom(0.8)} aria-label="Zoom in">+</button>
         <button onClick={() => setView(viewport)}>Fit</button>
+        {editable && <>
+          <button aria-pressed={areaMode} onClick={() => setAreaMode(!areaMode)}>Select area</button>
+          <button aria-pressed={gridSnap} onClick={() => setGridSnap(!gridSnap)}>Snap to grid</button>
+          <button aria-pressed={shapeSnap} onClick={() => setShapeSnap(!shapeSnap)}>Snap to shapes</button>
+        </>}
       </div>
     </div>
     <div class="stage" ref={stage} data-testid="diagram" tabIndex={0} role="region" aria-label="Diagram viewport"
       onKeyDown={(event) => {
-        if (!event.altKey && editable && selected) return;
+        if (!event.altKey && editable && selection.length) return;
         const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
         if (!delta) return;
         event.preventDefault();
@@ -128,15 +198,42 @@ function Diagram({
         setView({ ...view, x: view.x + delta[0] * shift, y: view.y + delta[1] * shift });
       }}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || !event.isPrimary) return;
+        clearDrag(event.pointerId);
         const group = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         const id = group?.dataset.element ?? '';
         const diKey = group?.dataset.diKey;
+        if (editable && areaMode && !event.altKey) {
+          const svg = stage.current?.querySelector('svg');
+          if (!svg) return;
+          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          rect.setAttribute('class', 'selection-area');
+          svg.append(rect);
+          lasso.current = { start: coordinates(event), rect };
+          event.currentTarget.setPointerCapture(event.pointerId);
+          return;
+        }
         const shape = diKey ? drawing.shapes[shapeKeys.indexOf(diKey)] : drawing.shapes.find((shape) => shape.id === id);
-        if (id) onSelect(id, diKey);
+        const additive = editable && (event.shiftKey || event.ctrlKey || event.metaKey);
+        const staysSelected = selection.length > 1 && selection.some(item => item.key ? item.key === diKey : item.id === id);
+        if (id && (!staysSelected || additive)) onSelect(id, diKey, additive);
+        if (additive && id) return;
         if (group && shape && editable && !event.altKey) {
           const point = coordinates(event);
-          drag.current = { id, diKey, target: group, point, original: shape.bounds, x: 0, y: 0, moved: false };
+          const targets = staysSelected
+            ? Array.from(stage.current?.querySelectorAll<SVGGElement>('.selected[data-element]:not([data-kind="edge"])') ?? [])
+            : [group];
+          const targetKeys = new Set(targets.map(target => target.dataset.diKey));
+          const canSnap = (gridSnap || shapeSnap) && snappable(shape) && !drawing.shapes.some((other, index) =>
+            targetKeys.has(shapeKeys[index]) && !snappable(other),
+          );
+          const guides = shapeSnap && canSnap ? guideIndex(drawing.shapes.flatMap((other, index) =>
+            !targetKeys.has(shapeKeys[index]) && snappable(other) ? [other.bounds] : [],
+          )) : undefined;
+          drag.current = {
+            id, diKey, targets, point, pointerId: event.pointerId, original: shape.bounds,
+            moved: false, grid: gridSnap && canSnap, guides,
+          };
         } else if (!id || event.altKey) {
           const point = coordinates(event);
           pan.current = { x: point.x, y: point.y, view, moved: false };
@@ -144,15 +241,27 @@ function Diagram({
         }
       }}
       onPointerMove={(event) => {
+        if (!event.isPrimary) return;
         const point = coordinates(event);
-        if (drag.current) {
+        if (lasso.current) {
+          const { start, rect } = lasso.current;
+          for (const [name, value] of Object.entries(selectionBounds(start, point))) rect.setAttribute(name, String(value));
+        } else if (drag.current) {
           const moving = drag.current;
-          moving.x = point.x - moving.point.x;
-          moving.y = point.y - moving.point.y;
-          moving.moved ||= Math.hypot(moving.x, moving.y) > 3;
+          if (moving.pointerId !== event.pointerId) return;
+          // Capture starts only for a drag so ordinary clicks still target the
+          // shape. A release outside the stage before capture can be missed.
+          if ((event.buttons & 1) === 0) {
+            clearDrag(event.pointerId);
+            return;
+          }
+          moving.moved ||= Math.hypot(point.x - moving.point.x, point.y - moving.point.y) > 3;
           if (moving.moved) {
             if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
-            moving.target.setAttribute('transform', `translate(${moving.x} ${moving.y})`);
+            const snapped = dragPosition(moving, point);
+            moving.preview = snapped;
+            for (const target of moving.targets) target.setAttribute('transform', `translate(${snapped.delta.x} ${snapped.delta.y})`);
+            renderGuides(moving, snapped);
           }
         } else if (pan.current) {
           const moving = pan.current;
@@ -161,23 +270,46 @@ function Diagram({
           setView(next);
         }
       }}
-      onPointerUp={() => {
-        const moving = drag.current;
-        drag.current = null;
+      onPointerUp={(event) => {
+        if (!event.isPrimary) return;
+        if (lasso.current) {
+          const { start, rect } = lasso.current;
+          lasso.current = null;
+          rect.remove();
+          setAreaMode(false);
+          const area = selectionBounds(start, coordinates(event));
+          const contains = ({ x, y }: Point) => x >= area.x && y >= area.y &&
+            x <= area.x + area.width && y <= area.y + area.height;
+          const shapes = drawing.shapes.flatMap(({ id, bounds: b }, index) =>
+            contains(b) && contains({ x: b.x + b.width, y: b.y + b.height }) ? [{ id, key: shapeKeys[index] }] : []);
+          const edges = drawing.edges.flatMap(({ id, points }, index) =>
+            points.length && points.every(contains) ? [{ id, key: edgeKeys[index] }] : []);
+          onSelectArea([...shapes, ...edges]);
+          return;
+        }
+        const moving = clearDrag(event.pointerId);
         if (moving) {
-          moving.target.removeAttribute('transform');
-          if (moving.moved) onMove(moving.id, {
-            x: Math.round(moving.original.x + moving.x),
-            y: Math.round(moving.original.y + moving.y),
-          }, moving.diKey);
+          const { preview, original } = moving;
+          if (!preview || (!preview.delta.x && !preview.delta.y)) return;
+          const x = original.x + preview.delta.x;
+          const y = original.y + preview.delta.y;
+          // Free drags keep their existing integer commit; guides may land at fractions.
+          const next = {
+            x: moving.grid || preview.guideX !== undefined ? x : Math.round(x),
+            y: moving.grid || preview.guideY !== undefined ? y : Math.round(y),
+          };
+          if (next.x !== original.x || next.y !== original.y) onMove(moving.id, next, moving.diKey);
         } else if (pan.current && !pan.current.moved) onSelect('');
         pan.current = null;
       }}
-      onPointerCancel={() => {
-        drag.current?.target.removeAttribute('transform');
-        drag.current = null;
+      onPointerCancel={(event) => {
+        if (!event.isPrimary) return;
+        lasso.current?.rect.remove();
+        lasso.current = null;
+        clearDrag(event.pointerId);
         pan.current = null;
       }}
+      onLostPointerCapture={(event) => clearDrag(event.pointerId)}
       onDblClick={(event) => {
         const item = (event.target as globalThis.Element).closest<SVGGElement>('[data-element]');
         if (editable && item?.dataset.element) onEdit(item.dataset.element, item.dataset.diKey);
@@ -253,8 +385,10 @@ function App() {
   const [tab, setTab] = useState<Tab>('properties');
   const [diagramKey, setDiagramKey] = useState('');
   const [generation, setGeneration] = useState(0);
-  const [selected, setSelected] = useState('');
-  const [selectedDi, setSelectedDi] = useState('');
+  const [selection, setSelection] = useState<SelectionItem[]>([]);
+  const [clipboard, setClipboard] = useState({ xml: '', pastes: 0 });
+  const selected = selection.length === 1 ? selection[0].id : '';
+  const selectedDi = selection.length === 1 ? selection[0].key : '';
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [editLabel, setEditLabel] = useState('');
@@ -281,6 +415,10 @@ function App() {
   const preview = useMemo(() => state.model.elements.some((e) => e.type_name === 'bpmndi:BPMNDiagram') ? state : bpmn.layout(state), [state]);
   const details = useMemo(() => editor.drawDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const drawing = details.drawing;
+  const arrangeShapeKeys = useMemo(() => [...new Set(selection.flatMap(item => {
+    const index = item.key ? details.shape_keys.indexOf(item.key) : details.drawing.shapes.findIndex(s => s.id === item.id);
+    return index >= 0 ? [details.shape_keys[index]] : [];
+  }))], [details, selection]);
   const svg = useMemo(() => editor.renderSvgDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const lint = useMemo(() => editor.lint(), [editor, state]);
   const issues = [...state.diagnostics, ...drawing.diagnostics, ...lint];
@@ -301,6 +439,11 @@ function App() {
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
   const selectionShape = selectedDi ? drawing.shapes[details.shape_keys.indexOf(selectedDi)] : drawing.shapes.find((shape) => shape.id === selected);
+  const semanticParent = entry?.parent === undefined ? undefined : elements[entry.parent];
+  const canGrowSubprocess = Boolean(selectedDi && selectionShape && semanticParent?.id &&
+    /^bpmn:[A-Za-z]*Task$/.test(entry?.type_name ?? '') &&
+    drawing.shapes.some(shape => shape.id === semanticParent.id && shape.kind === 'subprocess' && shape.expanded));
+
   const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
   function associationSources(association?: Element) {
     if (!association || !['bpmn:DataInputAssociation', 'bpmn:DataOutputAssociation'].includes(association.type_name)) return [];
@@ -370,10 +513,14 @@ function App() {
     setBoundaryChoice('');
   }
 
-  function select(id: string, diKey = '') {
-    setSelected(id);
-    setSelectedDi(diKey);
-    if (editLabel !== id) setEditLabel('');
+  function select(id: string, key = '', additive = false) {
+    setSelection(current => {
+      if (!id) return [];
+      if (!additive) return [{ id, key }];
+      const previous = current.find(item => key && item.key ? item.key === key : item.id === id);
+      return previous ? current.filter(item => item !== previous) : [...current, { id, key }];
+    });
+    if (additive || editLabel !== id) setEditLabel('');
   }
 
   function edit(id: string, diKey = selected === id ? selectedDi : '') {
@@ -392,11 +539,12 @@ function App() {
       const next = diagramKey ? editor.applyOnDiagram(command, diagramKey) : editor.apply(command);
       stopSimulation();
       setState(next);
+      if (selection.length > 1) setSelection([]);
       setEditLabel('');
       setError('');
       setMessage(notice || 'Diagram updated');
       if (command.type === 'delete') select('');
-      if (command.type === 'create' || command.type === 'append' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
+      if (command.type === 'create' || command.type === 'append' || command.type === 'appendAuto' || command.type === 'connect' || command.type === 'reconnect' || command.type === 'reconnectDataSource') select(command.id);
       if (command.type === 'renameId') select(command.newId);
       return true;
     } catch (error) {
@@ -409,9 +557,123 @@ function App() {
     return diKey && details.diagram_key ? { diagramKey: details.diagram_key, diKey } : undefined;
   }
 
+  function applySelection(commands: Command[]) {
+    try {
+      const next = details.diagram_key ? editor.applyBatchOnDiagram(commands, details.diagram_key) : editor.applyBatch(commands);
+      stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage('Selection updated');
+      return true;
+    } catch (error) {
+      setError(errorText(error));
+      return false;
+    }
+  }
+
+  function copySelection(cut: boolean) {
+    const key = details.diagram_key;
+    if (!key || !selection.length) return;
+    const ids = [...new Set(selection.map(item => item.id))];
+    try {
+      const xml = cut ? editor.cutSelection(ids, key) : editor.copySelection(ids, key);
+      setClipboard({ xml, pastes: 0 });
+      if (cut) {
+        stopSimulation();
+        setState(editor.state());
+        select('');
+      }
+      setError('');
+      setMessage(cut ? 'Selection cut' : 'Selection copied');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function pasteSelection() {
+    const key = details.diagram_key;
+    if (!key || !clipboard.xml) return;
+    try {
+      const offset = 32 * (clipboard.pastes + 1);
+      const next = editor.pasteSelection(clipboard.xml, key, offset, offset);
+      stopSimulation();
+      setState(next);
+      select('');
+      setClipboard({ ...clipboard, pastes: clipboard.pastes + 1 });
+      setError('');
+      setMessage('Selection pasted');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function arrangeSelection(mode: ArrangeMode) {
+    const diagram = details.diagram_key;
+    if (!diagram) return;
+    try {
+      const next = editor.arrangeSelection(arrangeShapeKeys, diagram, mode);
+      if (next.xml !== state.xml) stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage(next.xml === state.xml ? 'Selection already arranged' : 'Selection arranged');
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  function moveSelection(dx: number, dy: number) {
+    const keyForDiagram = details.diagram_key;
+    if (!keyForDiagram) return;
+    const shapes = selection.flatMap(item => {
+      const index = item.key ? details.shape_keys.indexOf(item.key) : drawing.shapes.findIndex(shape => shape.id === item.id);
+      return index === -1 ? [] : [{ shape: drawing.shapes[index], key: details.shape_keys[index] }];
+    });
+    if (!shapes.length) return;
+    const hasNestedSelection = shapes.some(({ shape: parent }) =>
+      ['pool', 'lane', 'subprocess'].includes(parent.kind) &&
+      shapes.some(({ shape }) => shape !== parent &&
+        shape.bounds.x >= parent.bounds.x && shape.bounds.y >= parent.bounds.y &&
+        shape.bounds.x + shape.bounds.width <= parent.bounds.x + parent.bounds.width &&
+        shape.bounds.y + shape.bounds.height <= parent.bounds.y + parent.bounds.height));
+    if (hasNestedSelection) {
+      setError('Select the container or its contents for a group move.');
+      return;
+    }
+    // Moving a host already carries its boundary events along. Apply each
+    // boundary's absolute target after the hosts so it cannot be moved twice.
+    shapes.sort((a, b) => Number(a.shape.kind === 'boundary') - Number(b.shape.kind === 'boundary'));
+    applySelection(shapes.map(({ shape, key }) => ({
+      type: 'moveDi', diagramKey: keyForDiagram, diKey: key, x: shape.bounds.x + dx, y: shape.bounds.y + dy,
+    })));
+  }
+
+  function deleteSelection() {
+    const order = new Map(elements.map((item, index) => [item.id, index]));
+    const ids = [...new Set(selection.map(item => item.id))];
+    const edgeIds = new Set(drawing.edges.map(edge => edge.id));
+    // Remove explicitly selected edges before their endpoints and descendants before parents.
+    ids.sort((a, b) => Number(edgeIds.has(b)) - Number(edgeIds.has(a)) ||
+      (order.get(b) ?? 0) - (order.get(a) ?? 0));
+    if (applySelection(ids.map(id => ({ type: 'delete', id })))) select('');
+  }
+
+  function moveGrowingSubprocess(point: Point) {
+    const di = address(selectedDi);
+    if (!di) return;
+    try {
+      const next = editor.moveTaskGrowingSubprocess(di, point);
+      if (next.xml !== state.xml) stopSimulation();
+      setState(next);
+      setEditLabel('');
+      setError('');
+      setMessage(next.xml === state.xml ? 'Position unchanged' : 'Task position updated');
+    } catch (error) { setError(errorText(error)); }
+  }
+
   function move(id: string, point: Point, diKey = '') {
+    if (selection.length > 1) {
+      const shape = drawing.shapes[details.shape_keys.indexOf(diKey)];
+      if (shape) moveSelection(point.x - shape.bounds.x, point.y - shape.bounds.y);
+      return;
+    }
     const di = address(diKey);
-    return apply(di ? { type: 'moveDi', ...di, ...point } : { type: 'move', id, ...point });
+    apply(di ? { type: 'moveDi', ...di, ...point } : { type: 'move', id, ...point });
   }
 
   function history(direction: 'undo' | 'redo') {
@@ -419,8 +681,8 @@ function App() {
       const next = editor[direction]();
       stopSimulation();
       setState(next);
-      if (!next.model.elements.some((e) => e.id === selected)) select('');
-      if (selectedDi.startsWith('#')) setSelectedDi('');
+      if (selection.length > 1 || !next.model.elements.some((e) => e.id === selected)) select('');
+      else if (selectedDi.startsWith('#')) select(selected);
       if (!editor.drawDetailed().diagram_keys.includes(diagramKey)) setDiagramKey('');
       setEditLabel('');
       setError('');
@@ -478,12 +740,27 @@ function App() {
   function keyboard(event: KeyboardEvent) {
     if (event.defaultPrevented || !editable || (event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return;
     const command = event.ctrlKey || event.metaKey;
-    if (command && event.key.toLowerCase() === 'z') {
+    const key = event.key.toLowerCase();
+    if (command && (key === 'c' || key === 'x') && selection.length && window.getSelection()?.isCollapsed !== false) {
+      event.preventDefault();
+      copySelection(key === 'x');
+    } else if (command && key === 'v' && clipboard.xml) {
+      event.preventDefault();
+      pasteSelection();
+    } else if (command && key === 'z') {
       event.preventDefault();
       if (event.shiftKey ? state.canRedo : state.canUndo) history(event.shiftKey ? 'redo' : 'undo');
-    } else if (command && event.key.toLowerCase() === 'y') {
+    } else if (command && key === 'y') {
       event.preventDefault();
       if (state.canRedo) history('redo');
+    } else if (selection.length > 1 && event.key === 'Delete') {
+      event.preventDefault();
+      deleteSelection();
+    } else if (selection.length > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      const step = event.shiftKey ? 20 : 4;
+      moveSelection(event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
+        event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0);
     } else if (selected && (event.key === 'Delete' || event.key === 'F2')) {
       event.preventDefault();
       if (event.key === 'Delete') apply({ type: 'delete', id: selected });
@@ -644,17 +921,18 @@ function App() {
             <h2>Elements</h2>
             {visible.length ? <ul class="element-list">{visible.map(({ id, key }, index) => {
               const element = byId.get(id);
-              return <li key={id + index}><button aria-pressed={selectedDi ? selectedDi === key : selected === id} onClick={() => select(id, key)}
+              return <li key={id + index}><button aria-pressed={selection.some(item => item.key ? item.key === key : item.id === id)}
+                onClick={event => select(id, key, editable && (event.shiftKey || event.ctrlKey || event.metaKey))}
                 onDblClick={() => editable && edit(id, key)}><span>{displayName(element)}</span><small>{typeName(element)}{(representationCounts.get(id) ?? 0) > 1 ? ' · ' + key : ''}</small></button></li>;
             })}</ul> : <p class="muted">This diagram is empty.</p>}
           </section>
         </aside>
         <section class="canvas panel" aria-label="BPMN drawing">
-          <Diagram drawing={drawing} shapeKeys={details.shape_keys} svg={svg} selected={selected} selectedDi={selectedDi} lintIds={lintIds} tokenIds={tokenIds}
-            editable={editable} onSelect={select} onEdit={edit}
+          <Diagram drawing={drawing} shapeKeys={details.shape_keys} edgeKeys={details.edge_keys} svg={svg} selection={selection} lintIds={lintIds} tokenIds={tokenIds}
+            editable={editable} onSelect={select} onSelectArea={setSelection} onEdit={edit}
             onMove={move}
             diagramKey={generation + ':' + diagramKey} />
-          <div class="canvas-footer"><span>{selected ? displayName(entry) : 'Nothing selected'}</span>
+          <div class="canvas-footer"><span>{selection.length > 1 ? selection.length + ' selected' : selected ? displayName(entry) : 'Nothing selected'}</span>
             <span role="status">{message || (editable ? 'Drag to move · F2 to rename' : 'Drag the background to pan')}</span></div>
         </section>
         <aside class="inspector panel" aria-label="Inspector">
@@ -665,6 +943,20 @@ function App() {
               </button>)}
           </div>
           {tab === 'properties' && <section class="inspect-content">
+            {editable && (selection.length > 0 || clipboard.xml) && <div class="button-group" aria-label="Clipboard">
+              <button disabled={!selection.length} onClick={() => copySelection(false)}>Copy selection</button>
+              <button disabled={!selection.length} onClick={() => copySelection(true)}>Cut selection</button>
+              <button disabled={!clipboard.xml} onClick={pasteSelection}>Paste selection</button>
+            </div>}
+            {editable && arrangeShapeKeys.length >= 2 && <details>
+              <summary>Arrange selection</summary>
+              <div class="button-group">
+                <button onClick={() => arrangeSelection('alignLeft')}>Align left</button>
+                <button onClick={() => arrangeSelection('alignTop')}>Align top</button>
+                <button disabled={arrangeShapeKeys.length < 3} onClick={() => arrangeSelection('distributeHorizontal')}>Distribute horizontally</button>
+                <button disabled={arrangeShapeKeys.length < 3} onClick={() => arrangeSelection('distributeVertical')}>Distribute vertically</button>
+              </div>
+            </details>}
             {entry ? <>
               <div class="selection-title"><h2>{displayName(entry)}</h2><span>{typeName(entry)} · {entry.id}</span></div>
               {editable && <>
@@ -683,13 +975,18 @@ function App() {
                   <form class="stack" key={'position-' + state.xml} onSubmit={(event) => {
                     event.preventDefault();
                     const form = new FormData(event.currentTarget);
-                    move(selected, { x: Number(form.get('x')), y: Number(form.get('y')) }, selectedDi);
+                    const position = { x: Number(form.get('x')), y: Number(form.get('y')) };
+                    if (event.submitter?.getAttribute('value') === 'grow') moveGrowingSubprocess(position);
+                    else move(selected, position, selectedDi);
                   }}>
                     <div class="field-pair">
                       <label>X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x} required /></label>
                       <label>Y<input type="number" name="y" step="any" defaultValue={selectionShape.bounds.y} required /></label>
                     </div>
-                    <button>Move</button>
+                    <div class="button-group">
+                      <button>Move</button>
+                      {canGrowSubprocess && <button value="grow">Move and expand subprocess</button>}
+                    </div>
                   </form>
                   <form class="stack" key={state.xml} onSubmit={(event) => {
                     event.preventDefault();
@@ -713,8 +1010,13 @@ function App() {
                       event.preventDefault();
                       const data = new FormData(event.currentTarget);
                       const elementType = String(data.get('taskType'));
-                      apply({ type: 'append', source: selected, id: freshId(elementType), flowId: freshId('SequenceFlow'),
-                        elementType, name: String(data.get('taskName')), x: Number(data.get('x')), y: Number(data.get('y')) });
+                      const task = { source: selected, id: freshId(elementType), flowId: freshId('SequenceFlow'),
+                        elementType, name: String(data.get('taskName')) };
+                      if (event.submitter?.getAttribute('value') === 'auto') {
+                        apply({ type: 'appendAuto', ...task });
+                      } else {
+                        apply({ type: 'append', ...task, x: Number(data.get('x')), y: Number(data.get('y')) });
+                      }
                     }}>
                       <label>New task type<select name="taskType">{taskTypes.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
                       <label>New task name<input name="taskName" /></label>
@@ -722,7 +1024,10 @@ function App() {
                         <label>Append X<input type="number" name="x" step="any" defaultValue={selectionShape.bounds.x + selectionShape.bounds.width + 40} required /></label>
                         <label>Append Y<input type="number" name="y" step="any" defaultValue={selectionShape.bounds.y} required /></label>
                       </div>
-                      <button>Append task</button>
+                      <div class="button-group">
+                        <button type="submit">Append task</button>
+                        <button type="submit" value="auto" formNoValidate>Auto-place task</button>
+                      </div>
                     </form>
                   </details>}
                 {taskTypes.some(([type]) => 'bpmn:' + type === entry.type_name) &&
@@ -842,7 +1147,9 @@ function App() {
                   event.currentTarget.value = '';
                   if (file) try { await templateFile(file, selected); } catch (error) { setError(errorText(error)); }
                 }} /></label>}
-            </> : <p class="muted">Select an element to see its properties.</p>}
+            </> : selection.length > 1 && editable
+              ? <button class="danger" onClick={deleteSelection}>Delete selected elements</button>
+              : <p class="muted">Select an element to see its properties.</p>}
             {editable && <label class="file-button template">Load template catalog<input type="file" accept=".json" aria-label="Load template catalog"
               onChange={async (event) => {
                 const file = event.currentTarget.files?.[0];

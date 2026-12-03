@@ -4,6 +4,20 @@
 
 ### Added
 
+- Move a task and expand its subprocess to the right or bottom in one undoable Modeler edit. Plain moves and lane sizes are unchanged.
+
+- Opt into grid and edge/center guides when dragging shapes in the Modeler. Snapping preserves group offsets and does not change numeric positioning.
+
+- Align selected Modeler shapes to the left or top and distribute them with equal horizontal or vertical gaps. Each arrangement is one undoable edit.
+
+- Auto-place a connected task near its source without overlapping diagram shapes or leaving the source lane. Manual coordinate entry is still available.
+
+- Copy, cut, and paste flow-node selections in unpartitioned process diagrams. Internal connections and authored extensions follow the selection. Cut and paste each create one undo step.
+
+- Select multiple diagram elements with a modifier or selection rectangle. Move or delete the selection in one undo step.
+
+- Commit a batch of ordered edits as one atomic undo step with the MoonBit, JS and Wasm GC editor APIs.
+
 - Load an exact-version template catalog, update reopened BPMN, unlink template metadata, or remove template-owned fields. Typed conditions and host-generated UUIDs are committed with the edit.
 - Manually trigger a boundary timer against an active token or subprocess frame. Select multiple outgoing flows at inclusive gateways and join the arrivals within the current execution scope.
 
@@ -20,6 +34,8 @@
 ### Changed
 
 ### Fixed
+
+- Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.
 
 - Interoperable BPMN export trims whitespace around resolved references so other readers can resolve their IDs.
 

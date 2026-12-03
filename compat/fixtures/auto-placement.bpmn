@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  id="Definitions_AutoPlacement" targetNamespace="urn:bpmn-mbt:auto-placement">
+  <bpmn:process id="Placement">
+    <bpmn:laneSet id="PlacementLanes">
+      <bpmn:lane id="SourceLane" name="Source lane">
+        <bpmn:flowNodeRef>Source</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Occupied</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="OtherLane" name="Other lane"/>
+    </bpmn:laneSet>
+    <bpmn:task id="Source" name="Source task"/>
+    <bpmn:task id="Occupied" name="Occupied to the right"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="PlacementDiagram">
+    <bpmndi:BPMNPlane id="PlacementPlane" bpmnElement="Placement">
+      <bpmndi:BPMNShape id="SourceLaneShape" bpmnElement="SourceLane" isHorizontal="true">
+        <dc:Bounds x="0" y="0" width="540" height="330"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OtherLaneShape" bpmnElement="OtherLane" isHorizontal="true">
+        <dc:Bounds x="0" y="330" width="540" height="140"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SourceShape" bpmnElement="Source">
+        <dc:Bounds x="100" y="100" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="OccupiedShape" bpmnElement="Occupied">
+        <dc:Bounds x="260" y="100" width="120" height="76"/>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
