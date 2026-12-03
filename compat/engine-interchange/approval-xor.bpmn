@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:local="urn:bpmn-mbt:interchange:xor" xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  id="ApprovalInterchange" targetNamespace="urn:bpmn-mbt:interchange:xor">
+  <bpmn:process id="ApprovalProcess" isExecutable="true" camunda:historyTimeToLive="1">
+    <bpmn:startEvent id="Submitted"/>
+    <bpmn:exclusiveGateway id="Decision" default="ToRework"/>
+    <bpmn:userTask id="Approve" name="Approve"/>
+    <bpmn:userTask id="Rework" name="Rework"/>
+    <bpmn:endEvent id="Approved"/>
+    <bpmn:endEvent id="Returned"/>
+    <bpmn:sequenceFlow id="ToDecision" sourceRef="local:Submitted" targetRef="local:Decision"/>
+    <bpmn:sequenceFlow id="ToApprove" sourceRef="local:Decision" targetRef="local:Approve">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="ToRework" sourceRef="local:Decision" targetRef="local:Rework"/>
+    <bpmn:sequenceFlow id="ToApproved" sourceRef="local:Approve" targetRef="local:Approved"/>
+    <bpmn:sequenceFlow id="ToReturned" sourceRef="local:Rework" targetRef="local:Returned"/>
+  </bpmn:process>
+</bpmn:definitions>

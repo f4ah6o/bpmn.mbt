@@ -1,16 +1,20 @@
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 public final class Interchange {
   public static void main(String[] args) throws Exception {
-    if (args.length != 2) throw new IllegalArgumentException("Provide exported BPMN and an output directory");
-    var xml = Files.readString(Path.of(args[0]));
-    var output = Path.of(args[1]);
-    Files.writeString(output.resolve("camunda.bpmn"), testCamunda(xml));
-    Files.write(output.resolve("flowable.bpmn"), testFlowable(xml));
+    if (args.length != 1) throw new IllegalArgumentException("Provide the fixture output directory");
+    var output = Path.of(args[0]);
+    var straight = Files.readAllBytes(output.resolve("exported.bpmn"));
+    var approval = Files.readAllBytes(output.resolve("exported-approval.bpmn"));
+    testCamunda(straight, approval, output);
+    testFlowable(straight, approval, output);
   }
 
-  private static String testCamunda(String xml) {
+  private static void testCamunda(byte[] straight, byte[] approval, Path output) throws Exception {
     var configuration = org.camunda.bpm.engine.ProcessEngineConfiguration
         .createStandaloneInMemProcessEngineConfiguration()
         .setJdbcUrl("jdbc:h2:mem:camunda-interchange")
@@ -18,24 +22,40 @@ public final class Interchange {
         .setJobExecutorActivate(false);
     var engine = configuration.buildProcessEngine();
     try {
-      engine.getRepositoryService().createDeployment()
-          .addString("interchange.bpmn", xml).deploy();
-      var instance = engine.getRuntimeService().startProcessInstanceByKey("InterchangeProcess");
-      var task = engine.getTaskService().createTaskQuery()
-          .processInstanceId(instance.getId()).singleResult();
-      require(task != null && task.getTaskDefinitionKey().equals("Review"), "Camunda user task");
-      engine.getTaskService().complete(task.getId());
-      require(engine.getRuntimeService().createProcessInstanceQuery()
-          .processInstanceId(instance.getId()).count() == 0, "Camunda completion");
-      System.out.println("Camunda 7.24.0 deployed and completed the exported process");
-      var model = engine.getRepositoryService().getBpmnModelInstance(instance.getProcessDefinitionId());
-      return org.camunda.bpm.model.bpmn.Bpmn.convertToString(model);
+      var repository = engine.getRepositoryService();
+      repository.createDeployment()
+          .addInputStream("straight.bpmn", new ByteArrayInputStream(straight))
+          .addInputStream("approval.bpmn", new ByteArrayInputStream(approval)).deploy();
+      var straightId = runCamunda(engine, "InterchangeProcess", Map.of(), "Review");
+      var approvalId = runCamunda(engine, "ApprovalProcess", Map.of("approved", true), "Approve");
+      runCamunda(engine, "ApprovalProcess", Map.of("approved", false), "Rework");
+      Files.writeString(output.resolve("camunda.bpmn"),
+          org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(straightId)));
+      Files.writeString(output.resolve("camunda-approval.bpmn"),
+          org.camunda.bpm.model.bpmn.Bpmn.convertToString(repository.getBpmnModelInstance(approvalId)));
     } finally {
       engine.close();
     }
   }
 
-  private static byte[] testFlowable(String xml) {
+  private static String runCamunda(org.camunda.bpm.engine.ProcessEngine engine,
+      String key, Map<String, Object> variables, String expectedTask) {
+    var runtime = engine.getRuntimeService();
+    var tasks = engine.getTaskService();
+    var instance = runtime.startProcessInstanceByKey(key, variables);
+    var active = tasks.createTaskQuery().processInstanceId(instance.getId()).list();
+    var taskKeys = active.stream().map(task -> task.getTaskDefinitionKey()).toList();
+    var scenario = "Camunda 7.24.0 " + key + " " + variables;
+    require(taskKeys.equals(List.of(expectedTask)),
+        scenario + ": expected only " + expectedTask + ", got " + taskKeys);
+    tasks.complete(active.get(0).getId());
+    require(runtime.createProcessInstanceQuery().processInstanceId(instance.getId()).count() == 0,
+        scenario + ": instance did not complete");
+    System.out.println(scenario + " reached only " + expectedTask + " and completed");
+    return instance.getProcessDefinitionId();
+  }
+
+  private static void testFlowable(byte[] straight, byte[] approval, Path output) throws Exception {
     var configuration = org.flowable.engine.ProcessEngineConfiguration
         .createStandaloneInMemProcessEngineConfiguration()
         .setJdbcUrl("jdbc:h2:mem:flowable-interchange")
@@ -43,21 +63,36 @@ public final class Interchange {
         .setAsyncExecutorActivate(false);
     var engine = configuration.buildProcessEngine();
     try {
-      engine.getRepositoryService().createDeployment()
-          .addString("interchange.bpmn", xml).deploy();
-      var instance = engine.getRuntimeService().startProcessInstanceByKey("InterchangeProcess");
-      var task = engine.getTaskService().createTaskQuery()
-          .processInstanceId(instance.getId()).singleResult();
-      require(task != null && task.getTaskDefinitionKey().equals("Review"), "Flowable user task");
-      engine.getTaskService().complete(task.getId());
-      require(engine.getRuntimeService().createProcessInstanceQuery()
-          .processInstanceId(instance.getId()).count() == 0, "Flowable completion");
-      System.out.println("Flowable 7.2.0 deployed and completed the exported process");
-      var model = engine.getRepositoryService().getBpmnModel(instance.getProcessDefinitionId());
-      return new org.flowable.bpmn.converter.BpmnXMLConverter().convertToXML(model);
+      var repository = engine.getRepositoryService();
+      repository.createDeployment()
+          .addBytes("straight.bpmn", straight).addBytes("approval.bpmn", approval).deploy();
+      var straightId = runFlowable(engine, "InterchangeProcess", Map.of(), "Review");
+      var approvalId = runFlowable(engine, "ApprovalProcess", Map.of("approved", true), "Approve");
+      runFlowable(engine, "ApprovalProcess", Map.of("approved", false), "Rework");
+      var converter = new org.flowable.bpmn.converter.BpmnXMLConverter();
+      Files.write(output.resolve("flowable.bpmn"), converter.convertToXML(repository.getBpmnModel(straightId)));
+      Files.write(output.resolve("flowable-approval.bpmn"),
+          converter.convertToXML(repository.getBpmnModel(approvalId)));
     } finally {
       engine.close();
     }
+  }
+
+  private static String runFlowable(org.flowable.engine.ProcessEngine engine,
+      String key, Map<String, Object> variables, String expectedTask) {
+    var runtime = engine.getRuntimeService();
+    var tasks = engine.getTaskService();
+    var instance = runtime.startProcessInstanceByKey(key, variables);
+    var active = tasks.createTaskQuery().processInstanceId(instance.getId()).list();
+    var taskKeys = active.stream().map(task -> task.getTaskDefinitionKey()).toList();
+    var scenario = "Flowable 7.2.0 " + key + " " + variables;
+    require(taskKeys.equals(List.of(expectedTask)),
+        scenario + ": expected only " + expectedTask + ", got " + taskKeys);
+    tasks.complete(active.get(0).getId());
+    require(runtime.createProcessInstanceQuery().processInstanceId(instance.getId()).count() == 0,
+        scenario + ": instance did not complete");
+    System.out.println(scenario + " reached only " + expectedTask + " and completed");
+    return instance.getProcessDefinitionId();
   }
 
   private static void require(boolean condition, String operation) {

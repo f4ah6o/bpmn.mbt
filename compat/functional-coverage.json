@@ -359,13 +359,13 @@
         ]
       },
       "local": {
-        "behavior": "The Native export deploys and runs a user-task process on embedded Camunda 7 and Flowable. Reimport compares the engine-written model. Camunda 8 and hosted deployment remain unverified.",
+        "behavior": "The same Native CLI exports deploy on embedded Camunda 7 and Flowable. Each engine runs the straight-line user-task fixture and both routes of a Boolean exclusive gateway to completion. Reimport checks endpoints, the default flow and the condition body. Camunda 8 and hosted deployment remain unverified.",
         "paths": [
           "../cmd/main.mbt",
           "../bpmn_moddle/interoperable.mbt"
         ]
       },
-      "evidence": "[Standalone engine check and scope](engine-interchange/README.md).",
+      "evidence": "[Engine check and scope](engine-interchange/README.md).",
       "issues": []
     },
     {
