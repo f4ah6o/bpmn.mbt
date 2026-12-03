@@ -359,7 +359,7 @@
         ]
       },
       "local": {
-        "behavior": "The same Native CLI exports deploy on embedded Camunda 7 and Flowable. Each engine runs the straight-line user-task fixture and both routes of a Boolean exclusive gateway to completion. Reimport checks endpoints, the default flow and the condition body. Camunda 8 and hosted deployment remain unverified.",
+        "behavior": "The same Native CLI exports deploy on embedded Camunda 7 and Flowable. Each engine runs the straight-line fixture, both routes of a Boolean exclusive gateway, and two isolated cases waiting for a targeted intermediate message. Reimport checks endpoints, the default flow, condition body and message linkage. Camunda 8 and hosted deployment remain unverified.",
         "paths": [
           "../cmd/main.mbt",
           "../bpmn_moddle/interoperable.mbt"

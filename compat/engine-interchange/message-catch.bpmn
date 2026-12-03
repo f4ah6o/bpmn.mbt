@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:local="urn:bpmn-mbt:interchange:message" xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  id="MessageInterchange" targetNamespace="urn:bpmn-mbt:interchange:message">
+  <bpmn:message id="Notification" name="review-ready"/>
+  <bpmn:process id="NotificationProcess" isExecutable="true" camunda:historyTimeToLive="1">
+    <bpmn:startEvent id="Received"/>
+    <bpmn:intermediateCatchEvent id="WaitForNotification">
+      <bpmn:messageEventDefinition id="WaitDefinition" messageRef="local:Notification"/>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="ReviewNotification" name="Review notification"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="ToWait" sourceRef="local:Received" targetRef="local:WaitForNotification"/>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="local:WaitForNotification" targetRef="local:ReviewNotification"/>
+    <bpmn:sequenceFlow id="ToDone" sourceRef="local:ReviewNotification" targetRef="local:Done"/>
+  </bpmn:process>
+</bpmn:definitions>
