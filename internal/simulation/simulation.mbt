@@ -185,15 +185,74 @@ pub fn validate_graph(
 }
 
 ///|
-pub fn expanded(doc : Document, entry : @model.Entry) -> Bool {
-  let shapes = doc.entries.filter(fn(e) {
-    e.kind == "bpmndi:BPMNShape" && node_ref(doc, e, "bpmnElement") == id(entry)
-  })
-  if shapes.is_empty() {
-    true
-  } else {
-    shapes.any(fn(e) { is_true(doc, e, "isExpanded") })
+fn standard_element(
+  doc : Document,
+  entry : @model.Entry,
+  uri : String,
+  name : String,
+  canonical_kind : String,
+) -> Bool {
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  // These BPMN declarations are non-nillable, even for xsi:nil="false".
+  guard entry.node.uri == uri &&
+    entry.node.name_part == name &&
+    entry.kind == canonical_kind &&
+    entry.node.get("nil", uri=xsi) is None else {
+    return false
   }
+  guard entry.node.get("type", uri=xsi) is Some(value) else { return true }
+  // The index falls back to the tag type when xsi:type cannot be resolved.
+  let value = value.trim(chars=" \t\r\n")
+  let (prefix, local_name) = match value.split_once(":") {
+    Some((prefix, local_name)) => {
+      let prefix = prefix.to_owned()
+      guard @model.valid_id(prefix) else { return false }
+      (prefix, local_name.to_owned())
+    }
+    None => ("", value.to_owned())
+  }
+  entry.scope.get(prefix) == Some(uri) &&
+  doc.registry.xsi_type(uri, local_name) == Some(canonical_kind)
+}
+
+///|
+fn standard_di(doc : Document, entry : @model.Entry, name : String) -> Bool {
+  standard_element(doc, entry, @model.bpmndi, name, "bpmndi:" + name)
+}
+
+///|
+pub fn expanded(doc : Document, entry : @model.Entry) -> Bool {
+  // The index includes opaque XML. Only direct children in the root DI
+  // hierarchy describe subprocess views.
+  guard doc.entries.get(0) is Some(root) &&
+    standard_element(doc, root, @model.bpmn, "definitions", "bpmn:Definitions") else {
+    return true
+  }
+  let mut has_view = false
+  for diagram in doc.children(root) {
+    guard standard_di(doc, diagram, "BPMNDiagram") else { continue }
+    for plane in doc.children(diagram) {
+      guard standard_di(doc, plane, "BPMNPlane") else { continue }
+      for shape in doc.children(plane) {
+        guard standard_di(doc, shape, "BPMNShape") &&
+          shape.node.get("bpmnElement") is Some(reference) &&
+          doc.resolve(shape, reference.trim(chars=" \t\r\n").to_owned())
+          is Some(target) &&
+          target.index == entry.index else {
+          continue
+        }
+        let value = shape.node
+          .get("isExpanded")
+          .unwrap_or("")
+          .trim(chars=" \t\r\n")
+        if value == "true" || value == "1" {
+          return true
+        }
+        has_view = true
+      }
+    }
+  }
+  !has_view
 }
 
 ///|

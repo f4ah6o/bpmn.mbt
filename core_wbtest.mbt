@@ -188,6 +188,103 @@ test "simulation traces tokens independently from model edits" {
 }
 
 ///|
+let subprocess_di : String =
+  #|<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:ext="urn:metadata" targetNamespace="urn:simulation">
+  #|<bpmn:process id="P">
+  #|<bpmn:extensionElements><ext:meta>
+  #|<d:BPMNShape bpmnElement="Sub" isExpanded="true"><dc:Bounds x="0" y="0" width="80" height="60"/></d:BPMNShape>
+  #|</ext:meta></bpmn:extensionElements>
+  #|<bpmn:startEvent id="S"/>
+  #|<bpmn:subProcess id="Sub">
+  #|<bpmn:startEvent id="SubStart"/><bpmn:endEvent id="SubEnd"/>
+  #|<bpmn:sequenceFlow id="Within" sourceRef="SubStart" targetRef="SubEnd"/>
+  #|</bpmn:subProcess>
+  #|<bpmn:endEvent id="E"/>
+  #|<bpmn:sequenceFlow id="Enter" sourceRef="S" targetRef="Sub"/>
+  #|<bpmn:sequenceFlow id="Leave" sourceRef="Sub" targetRef="E"/>
+  #|</bpmn:process>
+  #|<d:BPMNDiagram><d:BPMNPlane bpmnElement="P">
+  #|<d:BPMNShape bpmnElement="Sub" isExpanded="false"><dc:Bounds x="100" y="0" width="180" height="120"/></d:BPMNShape>
+  #|</d:BPMNPlane></d:BPMNDiagram>
+  #|</bpmn:definitions>
+
+///|
+test "simulator reads subprocess expansion from genuine DI" {
+  let xml = subprocess_di
+  let (doc, _) = parse(xml)
+  let issues = validate_simulation(doc, "P")
+  assert_eq(issues.map(d => (d.code, d.element_id)), [
+    ("simulation-unsupported", Some("Sub")),
+  ])
+  let result = Ok(Simulator::new(doc, "P")) catch { e => Err(e) }
+  assert_true(result is Err(_))
+
+  fn with_competing_view(attribute : String) -> String {
+    let competing =
+      $|<d:BPMNDiagram><d:BPMNPlane bpmnElement="P">
+      $|<d:BPMNShape xmlns:i="http://www.w3.org/2001/XMLSchema-instance" \{attribute} bpmnElement="Sub" isExpanded="true"><dc:Bounds x="100" y="0" width="180" height="120"/></d:BPMNShape>
+      $|</d:BPMNPlane></d:BPMNDiagram>
+    xml.replace(
+      old="</bpmn:definitions>",
+      new=competing + "</bpmn:definitions>",
+    )
+  }
+  for
+    attribute in [
+      "i:type=\"ext:NotShape\"", "i:nil=\"true\"", "i:nil=\"false\"",
+    ] {
+    let (collapsed, _) = parse(with_competing_view(attribute))
+    assert_eq(
+      validate_simulation(collapsed, "P").map(d => (d.code, d.element_id)),
+      [("simulation-unsupported", Some("Sub"))],
+    )
+    assert_true(stringify(collapsed).contains(attribute))
+  }
+  let (typed, _) = parse(with_competing_view("i:type=\"d:BPMNShape\""))
+  assert_true(validate_simulation(typed, "P").is_empty())
+
+  let (expanded, _) = parse(
+    xml.replace(old="isExpanded=\"false\"", new="isExpanded=\"true\""),
+  )
+  assert_true(validate_simulation(expanded, "P").is_empty())
+  let simulator = Simulator::new(expanded, "P")
+  for at in ["Sub", "SubStart", "SubEnd", "E"] {
+    assert_eq(simulator.step().tokens.map(token => token.at), [at])
+  }
+  assert_true(simulator.step().tokens.is_empty())
+}
+
+///|
+test "simulator resolves a space-padded reference to collapsed subprocess DI" {
+  let xml = subprocess_di
+    .replace(old="isExpanded=\"true\"", new="isExpanded=\"false\"")
+    .replace(
+      old="bpmnElement=\"Sub\" isExpanded=\"false\"><dc:Bounds x=\"100\"",
+      new="xmlns:local=\"urn:simulation\" bpmnElement=\"local:Sub \" isExpanded=\"false\"><dc:Bounds x=\"100\"",
+    )
+  let (doc, _) = parse(xml)
+  assert_eq(validate_simulation(doc, "P").map(d => (d.code, d.element_id)), [
+    ("simulation-unsupported", Some("Sub")),
+  ])
+}
+
+///|
+test "simulator accepts a space-padded true on genuine subprocess DI" {
+  let (doc, _) = parse(
+    subprocess_di.replace(
+      old="isExpanded=\"false\"",
+      new="isExpanded=\" true \"",
+    ),
+  )
+  assert_true(validate_simulation(doc, "P").is_empty())
+  let simulator = Simulator::new(doc, "P")
+  for at in ["Sub", "SubStart", "SubEnd", "E"] {
+    assert_eq(simulator.step().tokens.map(token => token.at), [at])
+  }
+  assert_true(simulator.step().tokens.is_empty())
+}
+
+///|
 test "regenerating one root keeps other authored diagrams" {
   let xml = workflow.replace(
     old="</b:definitions>",
