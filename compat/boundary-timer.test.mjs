@@ -14,6 +14,14 @@ const withBoundary = (children = '', start = boundary) => draft
   .replace('</bpmn:process>', start + children + closing + outgoing + '</bpmn:process>');
 const add = minutes => ({ type: 'addBoundaryTimer', id: 'Timer', minutes });
 const reject = (editor, minutes, code) => assert.throws(() => editor.apply(add(minutes)), error => error.diagnostic?.code === code);
+const processId = 'BoundaryTimerProcess';
+const metadataRoutes = '<ext:routes><bpmn:complexGateway id="Metadata"/>'
+  + '<bpmn:sequenceFlow id="FakeIncoming" sourceRef="Metadata" targetRef="local:Timer"/>'
+  + '<bpmn:sequenceFlow id="FakeOutgoing" sourceRef="local:Timer" targetRef="Metadata"/>'
+  + '</ext:routes>';
+const paddedRoute = '<bpmn:sequenceFlow xmlns:q="urn:bpmn-mbt:boundary-timer" id="Expired"'
+  + ' sourceRef=" &#9;q:Timer&#10; " targetRef="&#13;q:Escalate &#9;"/>';
+const paddedContinuation = 'sourceRef=" &#10;Escalate " targetRef="&#9;TimeoutEnd&#13;"';
 
 for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
   test(name + ': appends only the timer definition, retaining qualified refs, extensions and DI', () => {
@@ -207,6 +215,78 @@ for (const [name, bpmn] of [['JS', js], ['Wasm GC', wasm]]) {
       } finally {
         editor.dispose();
       }
+    }
+  });
+
+  for (const [label, xml, preserved] of [
+    ['opaque BPMN graph entries', withBoundary('<bpmn:outgoing>local:Expired</bpmn:outgoing>')
+      .replace('<bpmn:userTask id="Review" name="Review"/>',
+      '<bpmn:userTask id="Review" name="Review"><bpmn:extensionElements>' + metadataRoutes
+      + '</bpmn:extensionElements></bpmn:userTask>'), [metadataRoutes]],
+    ['padded flow endpoints', withBoundary('<bpmn:outgoing>local:Expired</bpmn:outgoing>')
+      .replace(outgoing, paddedRoute)
+      .replace('sourceRef="Escalate" targetRef="TimeoutEnd"', paddedContinuation), [paddedRoute, paddedContinuation]],
+  ]) {
+    test(name + ': authors and manually runs a timer with ' + label, () => {
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        const before = editor.state().xml;
+        for (const fragment of preserved) assert.ok(before.includes(fragment));
+        assert.equal(editor.canAddBoundaryTimer('Timer'), true);
+        const authored = editor.apply(add('15'));
+        const insertion = /<bpmn:timerEventDefinition(?: xmlns:bpmn="[^"]+")?>\s*<bpmn:timeDuration(?: xmlns:bpmn="[^"]+")?>PT15M<\/bpmn:timeDuration>\s*<\/bpmn:timerEventDefinition>/;
+        assert.match(authored.xml, insertion);
+        assert.equal(authored.xml.replace(insertion, ''), before);
+        assert.deepEqual(bpmn.validateSimulation(authored, processId), []);
+        const sim = bpmn.createSimulator(authored, processId);
+        try {
+          assert.deepEqual(sim.step().tokens.map(token => token.at), ['Review']);
+          assert.deepEqual(sim.boundaryTargets().map(target => [target.boundary_id, target.host_id]), [['Timer', 'Review']]);
+          const fired = sim.triggerBoundary('Timer');
+          assert.deepEqual(fired.tokens.map(token => [token.at, token.arrived_by]), [['Escalate', 'Expired']]);
+          assert.ok(fired.transitions.some(t => t.action === 'cancel' && t.from === 'Review'));
+          assert.deepEqual(sim.step().tokens.map(token => token.at), ['TimeoutEnd']);
+          assert.deepEqual(sim.step().tokens, []);
+          assert.deepEqual(sim.reset().tokens.map(token => token.at), ['Start']);
+          assert.deepEqual(sim.step().tokens.map(token => token.at), ['Review']);
+          assert.deepEqual(sim.step().tokens.map(token => token.at), ['NormalEnd']);
+          assert.deepEqual(sim.step().tokens, []);
+        } finally {
+          sim.dispose();
+        }
+        assert.deepEqual(editor.state(), authored);
+        assert.equal(editor.undo().xml, before);
+        assert.equal(editor.redo().xml, authored.xml);
+      } finally {
+        editor.dispose();
+      }
+    });
+  }
+
+  test(name + ': still rejects real invalid routes in timer simulation', () => {
+    const editor = bpmn.createEditor(bpmn.parse(withBoundary().replace(outgoing, paddedRoute)));
+    let authored;
+    try {
+      assert.equal(editor.canAddBoundaryTimer('Timer'), true);
+      authored = editor.apply(add('15')).xml;
+    } finally {
+      editor.dispose();
+    }
+    for (const [id, xml, code = 'simulation-unsupported'] of [
+      ['Timer', authored.replace('targetRef="Review"', 'targetRef="Timer"')],
+      ['Timer', authored.replace('</bpmn:process>',
+        '<ext:extensionElements>' + metadataRoutes + '</ext:extensionElements></bpmn:process>')],
+      ['Expired', authored.replace('&#13;q:Escalate', '&#13;q:Metadata')
+        .replace('</bpmn:process>', '<bpmn:extensionElements><bpmn:userTask id="Metadata"/></bpmn:extensionElements></bpmn:process>')],
+      ['Expired', authored.replace('&#13;q:Escalate', '&#13;foreign:Escalate')],
+      ['Expired', authored.replace('&#13;q:Escalate', '&#13;q:Missing')],
+      ['Escalate', authored.replace('id="NormalEnd"', 'id="Escalate"')],
+      [processId, authored.replace('<bpmn:process id=', '<bpmn:process id="Outer"><bpmn:extensionElements><ext:payload><bpmn:process id=')
+        .replace('</bpmn:process>', '</bpmn:process></ext:payload></bpmn:extensionElements></bpmn:process>'), 'invalid-process'],
+    ]) {
+      const document = bpmn.parse(xml);
+      assert.ok(bpmn.validateSimulation(document, processId).some(d => d.element_id === id), id);
+      assert.throws(() => bpmn.createSimulator(document, processId), error => error.diagnostic?.code === code, id);
     }
   });
 

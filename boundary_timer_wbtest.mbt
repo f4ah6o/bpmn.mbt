@@ -6,9 +6,11 @@ let boundary_timer_source : String =
   #|<b:userTask id="Review"/>
   #|<b:boundaryEvent id="Timer" attachedToRef=" p:Review " cancelActivity="true"/>
   #|<b:endEvent id="Done"/>
+  #|<b:userTask id="Escalate"/>
   #|<b:sequenceFlow id="Begin" sourceRef="Start" targetRef="Review"/>
   #|<b:sequenceFlow id="Complete" sourceRef="Review" targetRef="Done"/>
-  #|<b:sequenceFlow id="Timeout" sourceRef="p:Timer" targetRef="p:Done"/>
+  #|<b:sequenceFlow id="Timeout" sourceRef="p:Timer" targetRef="p:Escalate"/>
+  #|<b:sequenceFlow id="Escalated" sourceRef="Escalate" targetRef="Done"/>
   #|</b:process>
   #|</b:definitions>
 
@@ -57,7 +59,7 @@ test "an authored boundary timer can be triggered with a padded attachment" {
   assert_eq(waiting.tokens.map(token => token.at), ["Review"])
   assert_eq(sim.boundary_targets().map(target => target.host_id), ["Review"])
   let triggered = sim.trigger_boundary("Timer")
-  assert_eq(triggered.tokens.map(token => token.at), ["Done"])
+  assert_eq(triggered.tokens.map(token => token.at), ["Escalate"])
   assert_true(
     triggered.transitions.any(transition => transition.action == "cancel"),
   )
@@ -65,6 +67,64 @@ test "an authored boundary timer can be triggered with a padded attachment" {
   assert_true(editor.undo())
   assert_eq(stringify(editor.document()), before)
   assert_false(editor.can_undo())
+}
+
+///|
+fn assert_authored_timer_route(xml : String) -> Unit raise {
+  let editor = Editor::new(parse(xml).0)
+  assert_eq(stringify(editor.document()), xml)
+  assert_true(editor.can_add_boundary_timer("Timer"))
+  ignore(editor.apply(AddBoundaryTimer(id="Timer", minutes="15")))
+  let authored = stringify(editor.document())
+  let doc = parse(authored).0
+  assert_eq(validate_simulation(doc, "Process").map(d => d.message), [])
+  let sim = Simulator::new(doc, "Process")
+  assert_eq(sim.step().tokens.map(token => token.at), ["Review"])
+  assert_eq(sim.boundary_targets().map(target => target.boundary_id), ["Timer"])
+  let fired = sim.trigger_boundary("Timer")
+  assert_eq(fired.tokens.map(token => token.at), ["Escalate"])
+  assert_eq(fired.tokens.map(token => token.arrived_by), [Some("Timeout")])
+  assert_true(
+    fired.transitions.any(t => t.action == "cancel" && t.from == Some("Review")),
+  )
+  assert_eq(sim.step().tokens.map(token => token.at), ["Done"])
+  assert_true(sim.step().tokens.is_empty())
+  assert_eq(stringify(sim.doc), authored)
+  assert_true(editor.undo())
+  assert_eq(stringify(editor.document()), xml)
+}
+
+///|
+test "timer simulation ignores BPMN graph entries inside opaque extensions" {
+  let xml = boundary_timer_source.replace(
+    old="<b:userTask id=\"Review\"/>",
+    new=(
+      #|<b:userTask id="Review"><b:extensionElements><v:routes xmlns:v="urn:vendor">
+      #|<b:complexGateway id="Metadata"/>
+      #|<b:sequenceFlow id="FakeIncoming" sourceRef="Metadata" targetRef="p:Timer"/>
+      #|<b:sequenceFlow id="FakeOutgoing" sourceRef="p:Timer" targetRef="Metadata"/>
+      #|</v:routes></b:extensionElements></b:userTask>
+    ),
+  )
+  assert_authored_timer_route(xml)
+}
+
+///|
+test "timer simulation resolves XML whitespace around scoped flow endpoints" {
+  let xml = boundary_timer_source
+    .replace(
+      old="sourceRef=\"p:Timer\" targetRef=\"p:Escalate\"",
+      new="sourceRef=\" &#9;q:Timer&#10; \" targetRef=\"&#13;q:Escalate &#9;\"",
+    )
+    .replace(
+      old="<b:sequenceFlow id=\"Timeout\"",
+      new="<b:sequenceFlow xmlns:q=\"urn:timer\" id=\"Timeout\"",
+    )
+    .replace(
+      old="sourceRef=\"Escalate\" targetRef=\"Done\"",
+      new="sourceRef=\" &#10;Escalate \" targetRef=\"&#9;Done&#13;\"",
+    )
+  assert_authored_timer_route(xml)
 }
 
 ///|

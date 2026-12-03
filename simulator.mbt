@@ -2,7 +2,7 @@
 using @simulation {validate_graph, expanded, unsupported}
 
 ///|
-using @graph {type Connections, connections, has_condition}
+using @graph {type Connections, has_condition}
 
 ///|
 using @model_ops {children_of, id, is_a, kind, node_ref}
@@ -60,8 +60,7 @@ pub fn Simulator::new(
   start_id? : String,
 ) -> Simulator raise Failure {
   let snapshot = doc.copy()
-  let graph = connections(snapshot.references(), from_endpoints=true)
-  let issues = validate_graph(snapshot, process_id, start_id, graph)
+  let (graph, issues) = validate_graph(snapshot, process_id, start_id)
   if issues.get(0) is Some(issue) {
     raise @model.Failure::Failure(issue)
   }

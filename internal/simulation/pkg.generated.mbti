@@ -15,7 +15,7 @@ pub fn expanded(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
 
 pub fn unsupported(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
 
-pub fn validate_graph(@bpmn_moddle.Document, String, String?, @graph.Connections) -> Array[@bpmn_moddle.Diagnostic]
+pub fn validate_graph(@bpmn_moddle.Document, String, String?) -> (@graph.Connections, Array[@bpmn_moddle.Diagnostic])
 
 pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
 
