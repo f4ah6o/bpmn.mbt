@@ -1,0 +1,143 @@
+///|
+fn export_standard_declaration(
+  doc : Document,
+  name : String,
+  tag : String,
+) -> Bool {
+  let kind = "bpmn:" + name
+  let schema_type = "t" + name
+  // A replacement can reuse the builtin tag, xsi:type and property metadata.
+  !doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(entry_fields) &&
+        entry_fields.get("name") is Some(String(key)) else {
+        return false
+      }
+      key == kind || (bpmn_prefix && key == name)
+    })
+  }) &&
+  doc.registry.type_for(bpmn, tag) == kind &&
+  doc.registry.xsi_type(bpmn, schema_type) == Some(kind) &&
+  doc.registry.type_by_name(kind) is Some(declaration) &&
+  declaration.uri == bpmn &&
+  declaration.tag == tag &&
+  declaration.xsi_name == schema_type
+}
+
+///|
+fn export_standard_element(
+  doc : Document,
+  entry : Entry,
+  name : String,
+  heads~ : Array[(String, String)] = [],
+) -> Bool {
+  guard entry.node.uri == bpmn && entry.kind == "bpmn:" + name else {
+    return false
+  }
+  let tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
+  guard entry.node.get("nil", uri=xsi) is None &&
+    export_standard_declaration(doc, name, tag) else {
+    return false
+  }
+  let physical = entry.node.name_part == tag
+  guard physical ||
+    heads.any(head => {
+      let (head_type, head_tag) = head
+      entry.node.name_part == head_tag &&
+      export_standard_declaration(doc, head_type, head_tag) &&
+      doc.registry.is_a(entry.kind, "bpmn:" + head_type)
+    }) else {
+    return false
+  }
+  match entry.node.get("type", uri=xsi) {
+    None => physical
+    Some(value) => {
+      // The index falls back to the physical type for unrecognized annotations.
+      let value = xml_reference_token(value)
+      if value.split_once(":") is Some((prefix, _)) &&
+        !valid_id(prefix.to_owned()) {
+        return false
+      }
+      resolve_name(value, entry.scope) == (bpmn, "t" + name)
+    }
+  }
+}
+
+///|
+fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
+  // The index also visits opaque children. Require a chain of standard BPMN
+  // flow containers all the way to definitions, including the property binding.
+  for child = event {
+    guard child.property == "flowElements" &&
+      doc.parent(child) is Some(owner) &&
+      doc.registry.is_a(child.kind, "bpmn:FlowElement") else {
+      return false
+    }
+    if owner.parent == Some(0) {
+      return owner.property == "rootElements" &&
+        export_standard_element(doc, doc.entries[0], "Definitions") &&
+        ["Process", "Choreography", "GlobalChoreographyTask"].any(name => {
+          export_standard_element(doc, owner, name, heads=[
+            ("RootElement", "rootElement"),
+          ])
+        })
+    }
+    guard ["SubProcess", "Transaction", "AdHocSubProcess", "SubChoreography"].any(name => {
+        export_standard_element(
+          doc,
+          owner,
+          name,
+          heads=if name == "Transaction" || name == "AdHocSubProcess" {
+            [("FlowElement", "flowElement"), ("SubProcess", "subProcess")]
+          } else {
+            [("FlowElement", "flowElement")]
+          },
+        )
+      },
+    ) else {
+      return false
+    }
+    continue owner
+  }
+}
+
+///|
+fn normalize_boundary_cancel_activity(copy : Document) -> Unit {
+  for entry in copy.entries {
+    guard export_standard_element(copy, entry, "BoundaryEvent", heads=[
+        ("FlowElement", "flowElement"),
+        ("Event", "event"),
+      ]) &&
+      export_boundary_flow_scope(copy, entry) &&
+      copy.registry
+      .properties(entry.kind)
+      .any(property => {
+        property.uri == bpmn &&
+        property.name == "cancelActivity" &&
+        property.kind == "Boolean" &&
+        property.attribute &&
+        !property.reference &&
+        !property.many
+      }) else {
+      continue
+    }
+    for attribute in entry.node.attributes {
+      if attribute.qualified != "cancelActivity" || attribute.uri != "" {
+        continue
+      }
+      let canonical = match xml_reference_token(attribute.value) {
+        "true" | "1" => "true"
+        "false" | "0" => "false"
+        _ => continue
+      }
+      if attribute.value != canonical {
+        attribute.value = canonical
+      }
+    }
+  }
+}

@@ -285,7 +285,7 @@ pub fn insert_clipboard(
   }
   // Local qualified references must continue to resolve under a new document namespace.
   let (normalized, _) = @model.parse(
-    @model.stringify_interoperable(copy),
+    @model.stringify_clipboard_references(copy),
     extensions=doc.extensions,
   )
   if doc.tree.root.get("targetNamespace") !=

@@ -366,6 +366,10 @@ test "interoperable export can preserve documentation while normalizing flow ref
     stringify_interoperable(doc),
     expected.replace(old=">q:S<", new=">S<").replace(old=">q:T<", new=">T<"),
   )
+  assert_eq(
+    @model.stringify_clipboard_references(doc),
+    expected.replace(old=">q:S<", new=">S<").replace(old=">q:T<", new=">T<"),
+  )
   assert_eq(stringify(doc), before)
 }
 
