@@ -16,6 +16,57 @@ function assertHistory(editor, before, after) {
 }
 
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  for (const [spelling, ownerRef] of [
+    ['exact QName', 's:Collaboration'],
+    ['space-padded QName', ' s:Collaboration '],
+    ['XML-whitespace character references', ' &#x9;s:Collaboration&#xD;&#xA; '],
+  ]) {
+    for (const command of [
+      { type: 'create', parent: 'Process', id: 'Created', elementType: 'Task', x: 390, y: 42 },
+      { type: 'append', source: 'Task', id: 'Appended', flowId: 'AddedFlow', x: 390, y: 42 },
+    ]) test(command.type + ' requires a unique resolved plane owner (' + spelling + ') · ' + backend, () => {
+      const xml = fixture('lane-transfer.bpmn').replace(
+        'bpmnElement="Collaboration"',
+        'xmlns:s="urn:lane-transfer" bpmnElement="' + ownerRef + '"',
+      );
+      const duplicate = '<bpmn:collaboration id="Collaboration"/>';
+      const unrelated = '<bpmn:collaboration id="Unrelated"/>';
+      for (const [variant, source] of [
+        ['unique owner', xml.replace('</bpmn:collaboration>', '</bpmn:collaboration>' + unrelated.repeat(2))],
+        ['empty duplicate first', xml.replace('<bpmn:collaboration', duplicate + '<bpmn:collaboration')],
+        ['empty duplicate last', xml.replace('</bpmn:collaboration>', '</bpmn:collaboration>' + duplicate)],
+      ]) {
+        const editor = api.createEditor({ xml: source });
+        try {
+          const original = editor.state();
+          const checkpoint = editor.apply({ type: 'setName', id: 'Task', name: 'First edit' });
+          const future = editor.apply({ type: 'setName', id: 'Task', name: 'Second edit' });
+          const before = editor.undo();
+          assert.deepEqual(before, { ...checkpoint, canRedo: true });
+          if (variant === 'unique owner') {
+            const after = editor.applyOnDiagram(command, 'Diagram');
+            const created = after.model.elements.find(e => e.id === command.id);
+            assert.equal(after.model.elements[created?.parent]?.id, 'Process');
+            if (command.flowId) {
+              const flow = after.model.elements.find(e => e.id === command.flowId);
+              const ref = property => flow?.attributes.find(a => a.name === property)?.value;
+              assert.equal(ref('sourceRef'), 'Task');
+              assert.equal(ref('targetRef'), command.id);
+            }
+            assertHistory(editor, before, after);
+          } else {
+            assert.throws(() => editor.applyOnDiagram(command, 'Diagram'), code('invalid-containment'), variant);
+            assert.deepEqual(editor.state(), before);
+            assert.deepEqual(editor.redo(), future);
+            assert.equal(editor.undo().xml, before.xml);
+            assert.equal(editor.undo().xml, original.xml);
+            assert.equal(editor.state().canUndo, false);
+          }
+        } finally { editor.dispose(); }
+      }
+    });
+  }
+
   test('append creates the task and flow inside the source lane in one edit · ' + backend, async () => {
     const xml = intake.replace('<bpmn:startEvent', '<bpmn:laneSet id="Lanes"><bpmn:lane id="Lane"><bpmn:flowNodeRef>Review</bpmn:flowNodeRef></bpmn:lane></bpmn:laneSet><bpmn:startEvent');
     const editor = api.createEditor(api.layout({ xml }));

@@ -270,6 +270,12 @@ fn in_plane(doc : Document, plane : @model.Entry, entry : @model.Entry) -> Bool 
     value
   }
   guard doc.resolve(plane, owner_ref) is Some(root) else { return false }
+  let root_id = root.id()
+  guard !doc.diagnostics.any(issue => {
+    issue.code == "duplicate-id" && issue.element_id == root_id
+  }) else {
+    return false
+  }
   descendant(doc, entry, root) ||
   (
     kind(root, "Collaboration") &&
