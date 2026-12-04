@@ -44,6 +44,12 @@ function templateFingerprint(value: Json): string {
 }
 const value = (element: Element | undefined, name: string, uri = '') =>
   element?.attributes.find((attribute) => attribute.name === name && attribute.uri === uri)?.value ?? '';
+function annotationBody(elements: Element[], annotation: Element) {
+  const text = elements.find(element => element.uri === MODEL && element.tag === 'text' &&
+    element.parent !== undefined && elements[element.parent] === annotation)?.text ?? '';
+  // Compare against the textarea's line endings without rewriting the authored XML.
+  return text.replace(/\r\n?/g, '\n');
+}
 const typeName = (element?: Element) => element?.type_name.split(':').at(-1)?.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Element';
 const flowChoiceLabel = ({ id, name }: DefaultFlowChoice) => name.trim() ? name + ' (' + id + ')' : id;
 const displayName = (element?: Element) => value(element, 'name') || element?.id || typeName(element);
@@ -873,6 +879,7 @@ function App() {
   const simulator = useRef<Simulator | null>(null);
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   const nameInput = useRef<HTMLInputElement>(null);
+  const annotationInput = useRef<HTMLTextAreaElement>(null);
   const selectionTitle = useRef<HTMLHeadingElement>(null);
   const propertyFocus = useRef('');
   const importRequest = useRef(0);
@@ -912,6 +919,7 @@ function App() {
   const representationCounts = new Map<string, number>();
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
+  const savedAnnotationBody = entry?.type_name === 'bpmn:TextAnnotation' ? annotationBody(elements, entry) : undefined;
   const { canAddBoundaryTimer, boundaryTimerMinutes } = useMemo(
     () => {
       if (!editable || tab !== 'properties' || entry?.type_name !== 'bpmn:BoundaryEvent') {
@@ -1029,7 +1037,7 @@ function App() {
   }) : [];
   const boundaryTargets = simulation ? simulator.current?.boundaryTargets() ?? [] : [];
 
-  useLayoutEffect(() => { if (editLabel) nameInput.current?.focus(); }, [editLabel]);
+  useLayoutEffect(() => { if (editLabel) (annotationInput.current ?? nameInput.current)?.focus(); }, [editLabel]);
   useLayoutEffect(() => {
     if (reconnect && connectionDetails.current) connectionDetails.current.open = true;
   }, [reconnect, tab, editable]);
@@ -1062,6 +1070,7 @@ function App() {
     selectionRef.current = items;
     const owner = reconnectRef.current;
     if (owner && !ownsReconnect(owner, items, details)) resetConnection();
+    setEditLabel(id => items.length === 1 && items[0].id === id ? id : '');
     setSelection(items);
   }
 
@@ -1088,7 +1097,6 @@ function App() {
     const previous = additive && current.find(item => key && item.key ? item.key === key : item.id === id);
     updateSelection(!id ? [] : !additive ? [{ id, key }]
       : previous ? current.filter(item => item !== previous) : [...current, { id, key }]);
-    if (additive || editLabel !== id) setEditLabel('');
   }
 
   function armReconnect() {
@@ -1117,9 +1125,7 @@ function App() {
     const item = byId.get(id);
     if (!item) return;
     select(id, diKey);
-    setLabelDraft(value(item, 'name') || (item.type_name === 'bpmn:TextAnnotation'
-      ? elements.find((e) => e.tag === 'text' && e.parent !== undefined && elements[e.parent] === item)?.text ?? ''
-      : ''));
+    setLabelDraft(item.type_name === 'bpmn:TextAnnotation' ? annotationBody(elements, item) : value(item, 'name'));
     setTab('properties');
     setEditLabel(id);
   }
@@ -1668,11 +1674,21 @@ function App() {
               {editable && !settingsProcess && <>
                 <form class="stack" key={'name-' + selected + state.xml} onSubmit={(event) => {
                   event.preventDefault();
-                  const name = new FormData(event.currentTarget).get('name')?.toString() || '';
+                  const name = savedAnnotationBody === undefined
+                    ? new FormData(event.currentTarget).get('name')?.toString() || ''
+                    : annotationInput.current?.value ?? savedAnnotationBody;
+                  if (name === savedAnnotationBody) {
+                    setEditLabel('');
+                    return;
+                  }
                   apply({ type: 'setName', id: selected, name });
                 }}>
-                  <label>Name<input ref={nameInput} name="name" value={editLabel === selected ? labelDraft : undefined}
-                    defaultValue={value(entry, 'name')} onInput={(event) => setLabelDraft(event.currentTarget.value)} /></label>
+                  <label>Name{savedAnnotationBody === undefined
+                    ? <input ref={nameInput} name="name" value={editLabel === selected ? labelDraft : undefined}
+                      defaultValue={value(entry, 'name')} onInput={(event) => setLabelDraft(event.currentTarget.value)} />
+                    : <textarea class="annotation-body" ref={annotationInput} name="name" rows={3} value={editLabel === selected ? labelDraft : undefined}
+                      defaultValue={savedAnnotationBody} onInput={(event) => setLabelDraft(event.currentTarget.value)} />}
+                  </label>
                   <div class="button-group"><button type="submit">Save name</button>
                     <button type="button" class="danger" onClick={() => apply({ type: 'delete', id: selected })}>Delete</button></div>
                 </form>

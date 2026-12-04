@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input, select { font: inherit; }
+button, input, select, textarea.annotation-body { font: inherit; }
 button, .file-button {
   min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: white;
   color: #263b50; padding: 6px 10px; cursor: pointer; font-weight: 600;
@@ -20,7 +20,7 @@ button, .file-button {
 button:not(:disabled):hover, .file-button:hover { background: #eff5fb; border-color: #a9bdd1; }
 button:disabled { color: #6b7a86; cursor: default; opacity: .7; }
 button[aria-pressed="true"] { background: var(--blue-soft); color: #144888; border-color: #a7c8f2; }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, .file-button:focus-within {
+button:focus-visible, input:focus-visible, select:focus-visible, textarea.annotation-body:focus-visible, summary:focus-visible, .file-button:focus-within {
   outline: 2px solid var(--blue); outline-offset: 2px;
 }
 h1, h2, p { margin: 0; }
@@ -120,10 +120,11 @@ small { font-size: .78rem; color: var(--muted); }
 .stack, label:not(.file-button, .checkbox) { display: grid; gap: 5px; min-width: 0; }
 .stack { gap: 9px; }
 label:not(.file-button, .checkbox) { font-size: .83rem; color: #405871; font-weight: 650; }
-input:not([type="checkbox"]), select {
+input:not([type="checkbox"]), select, textarea.annotation-body {
   min-height: 35px; min-width: 0; max-width: 100%; width: 100%; padding: 6px 8px; border: 1px solid #b9c9d9;
   background: #fff; border-radius: 5px; color: #1b2b3d;
 }
+textarea.annotation-body { resize: vertical; }
 .property-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 5px; }
 .property-field label { overflow-wrap: anywhere; }
 .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
