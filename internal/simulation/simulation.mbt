@@ -139,7 +139,8 @@ pub fn validate_graph(
         kind(e, "SubProcess") ||
         [
           "bpmn:ExclusiveGateway", "bpmn:ParallelGateway", "bpmn:StartEvent", "bpmn:EndEvent",
-          "bpmn:IntermediateCatchEvent", "bpmn:BoundaryEvent", "bpmn:InclusiveGateway",
+          "bpmn:IntermediateCatchEvent", "bpmn:IntermediateThrowEvent", "bpmn:BoundaryEvent",
+          "bpmn:InclusiveGateway",
         ].contains(e.kind)) {
         reject("Unsupported execution semantics for " + e.kind)
         continue
@@ -149,6 +150,12 @@ pub fn validate_graph(
       if outgoing.any(fn(f) { f.parent != e.parent }) ||
         incoming.any(fn(f) { f.parent != e.parent }) {
         reject("Connected sequence flow belongs to another scope")
+      }
+      if kind(e, "IntermediateThrowEvent") &&
+        !none_throw_route(doc, e, incoming, outgoing) {
+        reject(
+          "A none intermediate throw requires one unconditional incoming and one unconditional outgoing sequence flow",
+        )
       }
       if task_default(doc, e, outgoing) is Err(_) {
         reject(invalid_task_default)
@@ -501,11 +508,117 @@ pub fn expanded(doc : Document, entry : @model.Entry) -> Bool {
 }
 
 ///|
+// Whitelist the XML shape, not just the known event definitions: unresolved,
+// opaque or extension children and attributes may carry execution semantics.
+fn standard_none_throw(doc : Document, event : @model.Entry) -> Bool {
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  let generic = if standard_flow_element_head(doc) {
+    Some("flowElement")
+  } else {
+    None
+  }
+  guard event.parent is Some(parent) &&
+    doc.entries.get(parent) is Some(process) &&
+    process.parent == Some(0) &&
+    standard_bpmn(doc, doc.entries[0], "Definitions") &&
+    standard_bpmn(doc, process, "Process", generic="rootElement") &&
+    standard_bpmn(doc, event, "IntermediateThrowEvent", generic?) &&
+    doc.registry.type_for(@model.bpmn, "intermediateThrowEvent") == event.kind &&
+    @model.valid_id(id(event)) &&
+    !simulation_types_replaced(doc, [
+      "Definitions", "Process", "BaseElement", "FlowElement", "FlowNode", "Event",
+      "ThrowEvent", "IntermediateThrowEvent", "SequenceFlow",
+    ]) &&
+    event.node.attributes.all(attr => {
+      (attr.uri == "" && ["id", "name"].contains(attr.name_part)) ||
+      (attr.uri == xsi && attr.name_part == "type")
+    }) else {
+    return false
+  }
+  event.node.content.all(content => {
+    match content {
+      Child(node) =>
+        node.uri == @model.bpmn &&
+        ["documentation", "incoming", "outgoing"].contains(node.name_part)
+      Text(value) | CData(value) => value.trim(chars=" \t\r\n").is_empty()
+      Comment(_) => true
+      _ => false
+    }
+  })
+}
+
+///|
+fn none_throw_route(
+  doc : Document,
+  event : @model.Entry,
+  incoming : Array[@model.Entry],
+  outgoing : Array[@model.Entry],
+) -> Bool {
+  guard incoming is [before] &&
+    outgoing is [after] &&
+    before.index != after.index else {
+    return false
+  }
+  let generic = if standard_flow_element_head(doc) {
+    Some("flowElement")
+  } else {
+    None
+  }
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  for flow in [before, after] {
+    guard flow.parent == event.parent &&
+      @model.valid_id(id(flow)) &&
+      standard_bpmn(doc, flow, "SequenceFlow", generic?) &&
+      doc.registry.type_for(@model.bpmn, "sequenceFlow") == flow.kind &&
+      flow.node.attributes.all(attr => {
+        (
+          attr.uri == "" &&
+          ["id", "name", "sourceRef", "targetRef", "isImmediate"].contains(
+            attr.name_part,
+          )
+        ) ||
+        (attr.uri == xsi && attr.name_part == "type")
+      }) &&
+      doc
+      .children(flow)
+      .all(child => {
+        child.node.uri == @model.bpmn && child.node.name_part == "documentation"
+      }) else {
+      return false
+    }
+  }
+  for (name, flow) in [("incoming", before), ("outgoing", after)] {
+    let markers = doc
+      .children(event)
+      .filter(child => {
+        child.node.uri == @model.bpmn && child.node.name_part == name
+      })
+    match markers {
+      [] => ()
+      [marker] =>
+        if !(marker.node.attributes.is_empty() &&
+          doc.children(marker).is_empty() &&
+          doc.resolve(
+            marker,
+            marker.node.text().trim(chars=" \t\r\n").to_owned(),
+          )
+          is Some(target) &&
+          target.index == flow.index) {
+          return false
+        }
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
 pub fn unsupported(doc : Document, e : @model.Entry) -> Bool {
   [
     "bpmn:ComplexGateway", "bpmn:EventBasedGateway", "bpmn:CallActivity", "bpmn:AdHocSubProcess",
-    "bpmn:Transaction", "bpmn:IntermediateThrowEvent",
+    "bpmn:Transaction",
   ].contains(e.kind) ||
+  (kind(e, "IntermediateThrowEvent") && !standard_none_throw(doc, e)) ||
   (kind(e, "BoundaryEvent") && boundary_host(doc, e) is None) ||
   is_true(doc, e, "triggeredByEvent") ||
   is_true(doc, e, "isForCompensation") ||
@@ -636,7 +749,7 @@ pub fn boundary_non_interrupting(
   doc.registry.xsi_type(@model.bpmn, "tBoundaryEvent") == Some(boundary.kind) &&
   doc.registry.xsi_type(@model.bpmn, "tTimerEventDefinition") ==
   Some(timer.kind) &&
-  !boundary_timer_types_replaced(doc, names) &&
+  !simulation_types_replaced(doc, names) &&
   doc.registry
   .properties(boundary.kind)
   .any(property => {
@@ -734,12 +847,12 @@ pub fn literal_boundary_duration(
   } else {
     guard duration.kind == expression else { return false }
   }
-  !boundary_timer_types_replaced(doc, canonical_types) &&
+  !simulation_types_replaced(doc, canonical_types) &&
   literal_duration(duration.node.text().trim(chars=" \t\r\n"))
 }
 
 ///|
-fn boundary_timer_types_replaced(doc : Document, names : Array[String]) -> Bool {
+fn simulation_types_replaced(doc : Document, names : Array[String]) -> Bool {
   // A replacement can keep the same tag, xsi:type, or property declaration.
   doc.extensions.any(descriptor => {
     guard descriptor is Object(fields) &&

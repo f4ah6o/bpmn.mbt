@@ -4,6 +4,8 @@
 
 ### Added
 
+- Step through a plain none intermediate throw as a milestone in Modeler or Viewer simulation. It records the transition without waiting for an external trigger or changing the BPMN.
+
 - Use **Save BPMN with preview layout** in the Modeler to download a BPMN file with the displayed layout for an eligible single process without diagram information. The open document keeps its original layout state.
 
 - Update a supported interrupting boundary timer in the Modeler Inspector, including after reopening a BPMN file. The Inspector shows the current whole-minute duration and a change takes one Undo step.

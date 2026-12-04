@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { bpmn } from '../dist/bindings/js.mjs';
 
 const definitions = (middle, root = '', start = '', end = '') => ({
@@ -23,7 +24,6 @@ for (const [name, middle] of Object.entries({
   'transaction': '<transaction id="Middle"><startEvent id="Inner"/></transaction>',
   'event subprocess': '<subProcess id="Middle" triggeredByEvent="true"><startEvent id="Inner"/></subProcess>',
   'ad hoc subprocess': '<adHocSubProcess id="Middle"><startEvent id="Inner"/></adHocSubProcess>',
-  'intermediate throw': '<intermediateThrowEvent id="Middle"/>',
 })) {
   test('simulation preflight rejects ' + name, () => {
     const root = name === 'call activity' ? '<process id="Called"/>' : '';
@@ -32,6 +32,30 @@ for (const [name, middle] of Object.entries({
       issue.element_id === 'Middle' && issue.message.startsWith('Unsupported execution semantics')));
   });
 }
+
+test('a plain none intermediate throw advances and leaves a flow transition', () => {
+  const xml = readFileSync(new URL('./fixtures/simulation/none-milestone.bpmn', import.meta.url), 'utf8');
+  assert.deepEqual(bpmn.validateSimulation({ xml }, 'Approval'), []);
+  const simulator = bpmn.createSimulator({ xml }, 'Approval');
+  try {
+    for (const at of ['Recorded', 'Review', 'End']) {
+      const state = simulator.step();
+      assert.deepEqual(state.diagnostics, []);
+      assert.deepEqual(state.tokens.map(token => token.at), [at]);
+    }
+    const state = simulator.step();
+    assert.deepEqual(state.tokens, []);
+    assert.deepEqual(state.transitions.map(step => [step.action, step.from, step.to, step.via]), [
+      ['start', undefined, 'Start', undefined],
+      ['flow', 'Start', 'Recorded', 'A'],
+      ['flow', 'Recorded', 'Review', 'B'],
+      ['flow', 'Review', 'End', 'C'],
+      ['end', 'End', undefined, undefined],
+    ]);
+  } finally {
+    simulator.dispose();
+  }
+});
 
 const eventTypes = [
   'timer', 'message', 'signal', 'conditional', 'link', 'escalation',
