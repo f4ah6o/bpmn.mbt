@@ -297,3 +297,51 @@ for (const colliding of [false, true]) {
     expect(await save(page)).toContain(extra);
   });
 }
+
+for (const [kind, labelX, collision] of [
+  ['near authored', 128, true], ['far authored', 615, false], ['implicit', undefined, true],
+]) {
+  test(`palette avoids existing ${kind} flow lettering, not its line`, async ({ page }) => {
+    const breakPoint = { x: 165, y: 120 };
+    const edgeLabel = labelX === undefined ? '' :
+      `<bpmndi:BPMNLabel><dc:Bounds x="${labelX}" y="100" width="100" height="28"/></bpmndi:BPMNLabel>`;
+    const edge = `<bpmndi:BPMNEdge id="Flow_di" bpmnElement="Flow"><di:waypoint x="390" y="182.5"/><di:waypoint x="${breakPoint.x}" y="${breakPoint.y}"/><di:waypoint x="570" y="182.5"/>${edgeLabel}</bpmndi:BPMNEdge>`;
+    const next = shape('Next', [570, 145, 120, 75]);
+    const input = name => fixture({ extra: next + edge }).replace('targetNamespace="urn:placement"',
+      'xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:placement"')
+      .replace('name="Existing B"/></bpmn:process>', 'name="Existing B"/><bpmn:task id="Next" name="Next task"/>' +
+        `<bpmn:sequenceFlow id="Flow" sourceRef="B" targetRef="Next"${name ? ' name="Urgent requests"' : ''}/></bpmn:process>`);
+    await page.goto('/');
+    await open(page, 'unnamed-flow', input(false));
+    await diagramPicker(page).selectOption('DB');
+    await expect(canvasShape(page, 'Flow').locator('text')).toHaveCount(0);
+    await button(page, 'Start event').click();
+    const originalBody = await nodeBounds(page, 'StartEvent_1');
+    const originalLabel = await labelBounds(page, 'StartEvent_1');
+    // The edge can cross the old candidate without acting as an obstacle.
+    expect(breakPoint.x).toBeGreaterThan(originalBody.x);
+    expect(breakPoint.x).toBeLessThan(originalBody.x + originalBody.width);
+    expect(breakPoint.y).toBeGreaterThan(originalBody.y);
+    expect(breakPoint.y).toBeLessThan(originalBody.y + originalBody.height);
+    await save(page);
+
+    await open(page, 'named-flow', input(true));
+    await diagramPicker(page).selectOption('DB');
+    const baseline = await save(page);
+    const flowText = await labelBounds(page, 'Flow');
+    expect(overlaps(flowText, originalBody) || overlaps(flowText, originalLabel)).toBe(collision);
+    await button(page, 'Start event').click();
+    const body = await nodeBounds(page, 'StartEvent_1');
+    const label = await labelBounds(page, 'StartEvent_1');
+    if (collision) expect(body).not.toEqual(originalBody);
+    else expect(body).toEqual(originalBody);
+    for (const placed of [body, label]) {
+      expectInside(placed, await rect(page, 'PoolB'), true);
+      expect(overlaps(placed, flowText)).toBe(false);
+    }
+    expect(await labelBounds(page, 'Flow')).toEqual(flowText);
+    expect(await save(page)).toContain(edge);
+    await button(page, 'Undo').click();
+    expect(await save(page)).toBe(baseline);
+  });
+}

@@ -7,7 +7,8 @@ const taskSize: Size = { width: 120, height: 76 };
 const eventSize: Size = { width: 36, height: 36 };
 const gatewaySize: Size = { width: 54, height: 54 };
 const SVG = 'http://www.w3.org/2000/svg';
-const externalLabelKinds = ['start', 'end', 'intermediate', 'gateway', 'boundary', 'data', 'store'];
+// Select the visible lettering, not the geometry of an edge's route.
+const externalLabelKinds = ['start', 'end', 'intermediate', 'gateway', 'boundary', 'data', 'store', 'edge'];
 
 export function poolPaletteSize(type: string): Size | undefined {
   switch (type) {
