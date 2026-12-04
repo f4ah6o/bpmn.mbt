@@ -46,6 +46,10 @@ test "boundary export requires a standard declaration and real flow scope" {
     #|    <b:boundaryEvent id="House" x:type="b:tBoundaryEvent" cancelActivity="1" f:cancelActivity=" 0 "/>
     #|    <b:flowElement id="Head" x:type="b:tBoundaryEvent" cancelActivity="0"/>
     #|    <b:subProcess id="Nested"><b:flowElement id="NestedHead" x:type="b:tBoundaryEvent" cancelActivity="0"/></b:subProcess>
+    #|    <b:subProcess id="Tx" x:type="t:tTransaction"><b:boundaryEvent id="TxBoundary" cancelActivity="0"/></b:subProcess>
+    #|    <b:event id="EventHead" x:type="b:tBoundaryEvent" cancelActivity="0"/>
+    #|    <b:subProcess id="ForeignTx" xmlns:t="urn:foreign" x:type="t:tTransaction"><b:boundaryEvent id="ForeignTxBoundary" cancelActivity="0"/></b:subProcess>
+    #|    <b:catchEvent id="CatchHead" x:type="b:tBoundaryEvent" cancelActivity="0"/>
     #|    <b:flowElement xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="DefaultScope" x:type="tBoundaryEvent" cancelActivity="0"/>
     #|    <b:boundaryEvent id="BareType" x:type="tBoundaryEvent" cancelActivity="1"/>
     #|    <b:boundaryEvent id="MissingTypePrefix" x:type="missing:tBoundaryEvent" cancelActivity="1"/>
@@ -78,9 +82,19 @@ test "boundary export requires a standard declaration and real flow scope" {
       new="id=\"NestedHead\" x:type=\"b:tBoundaryEvent\" cancelActivity=\"false\"",
     )
     .replace(
+      old="id=\"TxBoundary\" cancelActivity=\"0\"",
+      new="id=\"TxBoundary\" cancelActivity=\"false\"",
+    )
+    .replace(
+      old="id=\"EventHead\" x:type=\"b:tBoundaryEvent\" cancelActivity=\"0\"",
+      new="id=\"EventHead\" x:type=\"b:tBoundaryEvent\" cancelActivity=\"false\"",
+    )
+    .replace(
       old="id=\"DefaultScope\" x:type=\"tBoundaryEvent\" cancelActivity=\"0\"",
       new="id=\"DefaultScope\" x:type=\"tBoundaryEvent\" cancelActivity=\"false\"",
     )
   assert_eq(stringify_interoperable(doc), expected)
+  assert_eq(stringify_interoperable_preserving_documentation(doc), ordinary)
+  assert_eq(stringify_clipboard_references(doc), ordinary)
   assert_eq(stringify(doc), ordinary)
 }

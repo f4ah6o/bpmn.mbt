@@ -92,3 +92,106 @@ test('descriptor-backed custom aliases and shadowed standard declarations stay l
       bareBoundaryExportReferences(standardWithExtension.xml).replace('cancelActivity="0"', 'cancelActivity="false"'));
   }
 });
+
+const bpmnNamespace = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
+const schema = JSON.parse(readFileSync(new URL('../upstream/schema/bpmn.json', import.meta.url)));
+
+function boundaryInProcess({
+  event = '<b:boundaryEvent id="Reminder" attachedToRef="Host" cancelActivity="0"/>',
+  parentTag = 'b:subProcess',
+  parentScope = '',
+  parentType = ' x:type="b:tTransaction"',
+  processTag = 'b:process',
+  processType = '',
+} = {}) {
+  return `<b:definitions xmlns:b="${bpmnNamespace}" xmlns:x="http://www.w3.org/2001/XMLSchema-instance" xmlns:v="urn:foreign" xmlns:t="urn:target" xmlns:q="${bpmnNamespace}" targetNamespace="urn:target"><${processTag} id="P"${processType}><${parentTag}${parentScope} id="Wrapper"${parentType}><b:userTask id="Host"/>${event}</${parentTag}></${processTag}></b:definitions>`;
+}
+
+test('explicit export accepts only canonical scoped transaction and boundary event heads', () => {
+  const event = (tag, type = '', scope = '') =>
+    `<${tag}${scope} id="Reminder"${type} attachedToRef="Host" cancelActivity="0"/>`;
+  const typedBoundary = ' x:type="b:tBoundaryEvent"';
+  const contexts = [
+    ['typed transaction', {}, true],
+    ['concrete transaction', { parentTag: 'b:transaction', parentType: '' }, true],
+    ['generic flowElement transaction', { parentTag: 'b:flowElement' }, true],
+    ['foreign transaction head', { parentTag: 'v:subProcess' }, false],
+    ['scoped transaction type', { parentType: ' x:type="q:tTransaction"' }, true],
+    ['rebound transaction type', { parentScope: ' xmlns:q="urn:foreign"', parentType: ' x:type="q:tTransaction"' }, false],
+    ['unrecognized transaction type', { parentType: ' x:type="b:tUnknown"' }, false],
+    ['noncanonical transaction type', { parentType: ' x:type="b:Transaction"' }, false],
+    ['other subprocess subtype', { parentType: ' x:type="b:tAdHocSubProcess"' }, false],
+    ['event head', { event: event('b:event', typedBoundary) }, true],
+    ['generic flowElement boundary', { event: event('b:flowElement', typedBoundary) }, true],
+    ['untyped event head', { event: event('b:event') }, false],
+    ['catchEvent head', { event: event('b:catchEvent', typedBoundary) }, false],
+    ['foreign event head', { event: event('v:event', typedBoundary) }, false],
+    ['rebound boundary type', { event: event('b:event', ' x:type="q:tBoundaryEvent"', ' xmlns:q="urn:foreign"') }, false],
+    ['unrecognized boundary type', { event: event('b:event', ' x:type="b:tUnknown"') }, false],
+  ];
+  for (const api of [bpmn, wasm]) {
+    for (const [label, options, normalize] of contexts) {
+      const source = boundaryInProcess(options);
+      const doc = api.parse(source);
+      assert.equal(doc.xml, source, label);
+      assert.equal(api.stringifyInteroperable(doc), normalize
+        ? source.replace('cancelActivity="0"', 'cancelActivity="false"')
+        : source, label);
+      assert.equal(api.stringifyInteroperable(doc, { preserveDocumentation: true }), source, label);
+      assert.equal(api.stringify(doc), source, label);
+    }
+  }
+});
+
+test('canonical replacement keys block normalization while custom reference cleanup still runs', () => {
+  const event = '<b:boundaryEvent id="Reminder" attachedToRef="t:Host" cancelActivity="0" exampleLink="t:Host"/>';
+  const source = boundaryInProcess({ event });
+  const boundary = schema.types.find(type => type.name === 'BoundaryEvent');
+  const replacement = (prefix, type) => ({
+    name: 'Custom declaration',
+    prefix,
+    uri: bpmnNamespace,
+    xml: { tagAlias: 'lowerCase', typePrefix: 't' },
+    types: [type],
+  });
+  const properties = [
+    ...boundary.properties.map(property => property.name === 'cancelActivity'
+      ? { ...property, default: false }
+      : property),
+    { name: 'exampleLink', type: 'bpmn:Activity', isAttr: true, isReference: true },
+  ];
+  const cases = [
+    ['same key', source, replacement('bpmn', { ...boundary, properties }), true, false],
+    ['explicit key', source, replacement('v', {
+      ...boundary, name: 'bpmn:BoundaryEvent', superClass: ['bpmn:CatchEvent'], properties,
+    }), true, false],
+    ['harmless bpmn extension', source, replacement('bpmn', { name: 'OtherEvent' }), false, true],
+  ];
+  for (const [key, options] of [
+    ['Definitions', {}],
+    ['Process', {}],
+    ['RootElement', { processTag: 'b:rootElement', processType: ' x:type="b:tProcess"' }],
+    ['Transaction', {}],
+    ['SubProcess', {}],
+    ['FlowElement', { parentTag: 'b:flowElement' }],
+    ['Event', { event: '<b:event id="Reminder" x:type="b:tBoundaryEvent" attachedToRef="t:Host" cancelActivity="0"/>' }],
+  ]) {
+    cases.push([key, boundaryInProcess(options),
+      replacement('bpmn', schema.types.find(type => type.name === key)), false, false]);
+  }
+  for (const api of [bpmn, wasm]) {
+    for (const [label, xml, extension, customRef, normalize] of cases) {
+      const withBareAttachment = xml.replace('attachedToRef="t:Host"', 'attachedToRef="Host"');
+      assert.equal(api.stringifyInteroperable(api.parse(xml)),
+        withBareAttachment.replace('cancelActivity="0"', 'cancelActivity="false"'), label);
+      const doc = api.parse(xml, [extension]);
+      assert.equal(doc.xml, xml, label);
+      assert.equal(doc.model.elements.find(e => e.id === 'Reminder').type_name, 'bpmn:BoundaryEvent', label);
+      let expected = withBareAttachment;
+      if (customRef) expected = expected.replace('exampleLink="t:Host"', 'exampleLink="Host"');
+      if (normalize) expected = expected.replace('cancelActivity="0"', 'cancelActivity="false"');
+      assert.equal(api.stringifyInteroperable(doc), expected, label);
+      assert.equal(api.stringify(doc), xml, label);
+    }
+  }
+});

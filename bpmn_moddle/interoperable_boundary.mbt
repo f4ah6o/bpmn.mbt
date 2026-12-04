@@ -6,6 +6,21 @@ fn export_standard_declaration(
 ) -> Bool {
   let kind = "bpmn:" + name
   let schema_type = "t" + name
+  // A replacement can reuse the builtin tag, xsi:type and property metadata.
+  !doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(entry_fields) &&
+        entry_fields.get("name") is Some(String(key)) else {
+        return false
+      }
+      key == kind || (bpmn_prefix && key == name)
+    })
+  }) &&
   doc.registry.type_for(bpmn, tag) == kind &&
   doc.registry.xsi_type(bpmn, schema_type) == Some(kind) &&
   doc.registry.type_by_name(kind) is Some(declaration) &&
@@ -19,7 +34,7 @@ fn export_standard_element(
   doc : Document,
   entry : Entry,
   name : String,
-  head? : (String, String),
+  heads~ : Array[(String, String)] = [],
 ) -> Bool {
   guard entry.node.uri == bpmn && entry.kind == "bpmn:" + name else {
     return false
@@ -31,11 +46,11 @@ fn export_standard_element(
   }
   let physical = entry.node.name_part == tag
   guard physical ||
-    (
-      head is Some((head_type, head_tag)) &&
+    heads.any(head => {
+      let (head_type, head_tag) = head
       entry.node.name_part == head_tag &&
       export_standard_declaration(doc, head_type, head_tag)
-    ) else {
+    }) else {
     return false
   }
   match entry.node.get("type", uri=xsi) {
@@ -66,12 +81,9 @@ fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
       return owner.property == "rootElements" &&
         export_standard_element(doc, doc.entries[0], "Definitions") &&
         ["Process", "Choreography", "GlobalChoreographyTask"].any(name => {
-          export_standard_element(
-            doc,
-            owner,
-            name,
-            head=("RootElement", "rootElement"),
-          )
+          export_standard_element(doc, owner, name, heads=[
+            ("RootElement", "rootElement"),
+          ])
         })
     }
     guard ["SubProcess", "Transaction", "AdHocSubProcess", "SubChoreography"].any(name => {
@@ -79,7 +91,11 @@ fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
           doc,
           owner,
           name,
-          head=("FlowElement", "flowElement"),
+          heads=if name == "Transaction" {
+            [("FlowElement", "flowElement"), ("SubProcess", "subProcess")]
+          } else {
+            [("FlowElement", "flowElement")]
+          },
         )
       },
     ) else {
@@ -92,12 +108,10 @@ fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
 ///|
 fn normalize_boundary_cancel_activity(copy : Document) -> Unit {
   for entry in copy.entries {
-    guard export_standard_element(
-        copy,
-        entry,
-        "BoundaryEvent",
-        head=("FlowElement", "flowElement"),
-      ) &&
+    guard export_standard_element(copy, entry, "BoundaryEvent", heads=[
+        ("FlowElement", "flowElement"),
+        ("Event", "event"),
+      ]) &&
       export_boundary_flow_scope(copy, entry) &&
       copy.registry
       .properties(entry.kind)
