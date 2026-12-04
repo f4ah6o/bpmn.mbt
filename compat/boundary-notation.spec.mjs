@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { bpmn } from '../dist/bindings/js.mjs';
-import { boundaryNotationCases, boundaryNotationSource, boundaryRings } from './fixtures/boundary-notation.mjs';
+import {
+  boundaryNotationCases, boundaryNotationSource,
+  boundaryParentNotationCases, boundaryParentNotationSource, boundaryRings,
+} from './fixtures/boundary-notation.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const ringAttributes = ['cx', 'cy', 'rx', 'ry', 'fill', 'stroke-width', 'stroke-dasharray'];
@@ -12,9 +15,16 @@ async function download(page, label, filename) {
   return readFile(await file.path());
 }
 
-for (const [name, value, dashed] of boundaryNotationCases) {
+const cases = [
+  ...boundaryNotationCases.map(([name, value, dashed]) =>
+    [name, () => boundaryNotationSource(bpmn, value), dashed]),
+  ...boundaryParentNotationCases.map(([name, options]) =>
+    [name, () => boundaryParentNotationSource(bpmn, options), false]),
+];
+
+for (const [name, makeSource, dashed] of cases) {
   test(`Workbench shows and downloads both BoundaryEvent rings · ${name}`, async ({ page }) => {
-    const source = boundaryNotationSource(bpmn, value);
+    const source = makeSource();
     const ordinary = Buffer.from(source);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Request intake', exact: true })).toBeVisible();

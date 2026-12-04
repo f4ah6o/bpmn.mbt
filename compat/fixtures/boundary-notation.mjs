@@ -23,3 +23,33 @@ export function boundaryNotationSource(api, value) {
   const laidOut = api.layout(api.parse(readFileSync(fixture, 'utf8'))).xml;
   return laidOut.replace(' cancelActivity="false"', value === null ? '' : ` cancelActivity="${value}"`);
 }
+
+export const boundaryParentNotationCases = [
+  ['direct-transaction', { tag: 'bpmn:transaction' }, 'Transaction'],
+  ['typed-transaction', { type: 'bpmn:tTransaction' }, 'Transaction'],
+  ['padded-typed-transaction', { type: ' bpmn:tTransaction ' }, 'SubProcess'],
+  ['padded-typed-adhoc', { type: `${xml4}bpmn:tAdHocSubProcess${xml4}`, adHoc: true }, 'SubProcess'],
+];
+
+export function boundaryParentNotationSource(api, {
+  tag = 'bpmn:subProcess', type, attributes = '', rootAttributes = '', adHoc = false,
+} = {}) {
+  let source = readFileSync(fixture, 'utf8');
+  if (adHoc) {
+    source = source.replace(/^.*id="(?:Start|NormalEnd|TimeoutEnd|ToReview|ToNormalEnd|ToTimeoutEnd)".*\n/gm, '');
+  }
+  // Lay out the physical subprocess before authoring the xsi:type spelling.
+  const nested = source
+    .replace(/(<bpmn:process[^>]*>)/, '$1<bpmn:startEvent id="Enter"/><bpmn:subProcess id="Wrapper">')
+    .replace('</bpmn:process>', '</bpmn:subProcess><bpmn:endEvent id="Done"/>'
+      + '<bpmn:sequenceFlow id="EnterWrapper" sourceRef="Enter" targetRef="Wrapper"/>'
+      + '<bpmn:sequenceFlow id="LeaveWrapper" sourceRef="Wrapper" targetRef="Done"/></bpmn:process>');
+  const laidOut = api.layout(api.parse(nested)).xml;
+  const annotation = type === undefined ? '' :
+    ` xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="${type}"`;
+  return laidOut
+    .replace('<bpmn:definitions ', `<bpmn:definitions${rootAttributes} `)
+    .replace('<bpmn:subProcess ', `<${tag}${annotation}${attributes} `)
+    .replace('</bpmn:subProcess>', `</${tag}>`)
+    .replace(' cancelActivity="false"', ' cancelActivity=" true "');
+}
