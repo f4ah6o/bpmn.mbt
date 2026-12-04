@@ -81,6 +81,8 @@ Use `validate_simulation(doc, process_id, start_id?)` or `validateSimulation(doc
 
 The Compare view accepts two source files and offers semantic, geometry, and XML views. Geometry includes DI bounds, waypoints and style properties. For a lexical comparison, pass the original strings to `diff_xml(before, after)` or `diffXml(before, after)`. Each returned line starts with a space for context, a minus for removal, or a plus for insertion.
 
+Compare reports changes in conditional branch order at an Exclusive Gateway only when the conditions have matching in-scope namespace bindings. A change to an unused binding can also suppress the order row.
+
 Use MoonBit `diff_detailed`, JS or Wasm GC `diffDetailed`, or CLI
 `diff --di-identity` for geometry rows with `di_kind`, `di_key` and optional
 `di_id`. The workbench displays this identity in its Geometry view.
