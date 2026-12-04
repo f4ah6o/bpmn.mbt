@@ -904,6 +904,8 @@ function App() {
   const [boundaryChoice, setBoundaryChoice] = useState('');
   const simulator = useRef<Simulator | null>(null);
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
+  // File reads can finish between renders. Commit against this Map, then publish it for rendering.
+  const templateCatalog = useRef(templates);
   const nameInput = useRef<HTMLInputElement>(null);
   const annotationInput = useRef<HTMLTextAreaElement>(null);
   const selectionTitle = useRef<HTMLHeadingElement>(null);
@@ -1441,7 +1443,7 @@ function App() {
   }
 
   function mergeCatalog(input: Json) {
-    const next = new Map(templates);
+    const next = new Map(templateCatalog.current);
     const definitions = Array.isArray(input) ? input : [input];
     for (const definition of definitions) {
       const issues = bpmn.validateTemplate(definition);
@@ -1450,23 +1452,30 @@ function App() {
       }
       const key = definitionKey(definition);
       const existing = next.get(key);
-      if (existing && templateFingerprint(existing) !== templateFingerprint(definition)) {
+      if (!existing) {
+        next.set(key, definition);
+      } else if (templateFingerprint(existing) !== templateFingerprint(definition)) {
         throw new Error('Conflicting template definition for ' + definition.id + ' version ' + (definition.version ?? 'unversioned'));
       }
-      next.set(key, definition);
     }
     return next;
+  }
+
+  function publishCatalog(next: Map<string, Template>) {
+    templateCatalog.current = next;
+    setTemplates(next);
   }
 
   async function templateFile(file: File, id: string) {
     const input: Json = JSON.parse(await readFile(file));
     const next = mergeCatalog(input);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose one template definition to apply');
-    if (appliedTemplateId && !currentTemplate &&
-      definitionKey(input) !== templateKey(appliedTemplateId, appliedTemplateVersion)) {
+    const appliedKey = templateKey(appliedTemplateId, appliedTemplateVersion);
+    const previous = templateCatalog.current.get(appliedKey);
+    if (appliedTemplateId && !previous && definitionKey(input) !== appliedKey) {
       throw new Error('Load the exact applied template definition before changing it.');
     }
-    if (apply({ type: 'applyTemplate', id, template: input, previous: currentTemplate }, 'Template applied')) setTemplates(next);
+    if (apply({ type: 'applyTemplate', id, template: input, previous }, 'Template applied')) publishCatalog(next);
   }
 
   function beginSimulation() {
@@ -1978,7 +1987,7 @@ function App() {
                 event.currentTarget.value = '';
                 if (!file) return;
                 try {
-                  setTemplates(mergeCatalog(JSON.parse(await readFile(file))));
+                  publishCatalog(mergeCatalog(JSON.parse(await readFile(file))));
                   setError('');
                   setMessage('Template catalog loaded');
                 } catch (error) { setError(errorText(error)); }
