@@ -48,6 +48,8 @@ pub fn move_task_growing_subprocess(@bpmn_moddle.Document, @di.DiAddress, Double
 
 pub fn move_task_to_lane(@bpmn_moddle.Document, @di.DiAddress, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
 
+pub fn preserve_group_routes(@bpmn_moddle.Document, @bpmn_moddle.Document, String, Array[String], @di.Point?) -> Unit raise @bpmn_moddle.Failure
+
 pub fn rebind_message(@bpmn_moddle.Document, @bpmn_moddle.Entry, MessageBinding) -> Unit raise @bpmn_moddle.Failure
 
 pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, @bpmn_moddle.Entry, source_occurrence? : Int32) -> Unit raise @bpmn_moddle.Failure

@@ -473,6 +473,39 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       }
       editor_state(editor, diagnostics~)
     }
+    "moveSelection" => {
+      let editor = require_editor(args)
+      guard @schema.get(args, "moves") is Array(moves) else {
+        raise issue(
+          "invalid-move-list", "Provide an array of shape destinations",
+        )
+      }
+      let positions = moves.map(fn(destination) {
+        let point : @bpmn.Point = {
+          x: number(destination, "x"),
+          y: number(destination, "y"),
+        }
+        (string(destination, "diKey"), point)
+      })
+      // JSON serializes nonfinite values as null. Keep invalid supplied
+      // hints distinct from an omitted hint.
+      let delta : @bpmn.Point? = match args {
+        Object(fields) =>
+          fields
+          .get("delta")
+          .map(hint => {
+            x: optional_number(hint, "x").unwrap_or(@double.not_a_number),
+            y: optional_number(hint, "y").unwrap_or(@double.not_a_number),
+          })
+        _ => None
+      }
+      let diagnostics = editor.move_selection(
+        positions,
+        string(args, "diagramKey"),
+        delta?,
+      )
+      editor_state(editor, diagnostics~)
+    }
     "moveTaskGrowingSubprocess" => {
       let editor = require_editor(args)
       let diagnostics = editor.move_task_growing_subprocess(
