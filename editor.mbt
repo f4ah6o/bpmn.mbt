@@ -222,13 +222,15 @@ pub fn Editor::apply_batch_on_diagram(
 ///|
 /// Move addressed shapes together in one history entry, preserving eligible
 /// sequence flows between selected tasks on this diagram.
+/// A supplied delta must reproduce the final positions of both endpoints.
 pub fn Editor::move_selection(
   self : Editor,
   moves : Array[(String, Point)],
   diagram_key : String,
+  delta? : Point,
 ) -> Array[Diagnostic] raise Failure {
-  let commands = moves.map(fn(move) {
-    let (di_key, point) = move
+  let commands = moves.map(fn(destination) {
+    let (di_key, point) = destination
     MoveDi(address={ diagram_key, di_key, }, x=point.x, y=point.y)
   })
   if commands.length() < 2 {
@@ -251,7 +253,8 @@ pub fn Editor::move_selection(
     self.current,
     candidate,
     diagram_key,
-    moves.map(move => move.0),
+    moves.map(destination => destination.0),
+    delta.map(internal_point),
   )
   self.commit_edit(candidate, diagnostics)
 }

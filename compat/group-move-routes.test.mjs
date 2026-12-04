@@ -5,6 +5,7 @@ import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
 const xml = readFileSync(new URL('./fixtures/group-move-routes.bpmn', import.meta.url), 'utf8');
+const fractionalXml = readFileSync(new URL('./fixtures/group-move-routes-fractional.bpmn', import.meta.url), 'utf8');
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const diagram = 'Diagram1';
 const authored = [[260, 175], [280, 175], [280, 95], [350, 95], [350, 200], [380, 200]];
@@ -144,5 +145,68 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       assert.deepEqual(coordinates(route(generic)), [[280, 175], [340, 175], [340, 200], [400, 200]]);
       assert.deepEqual(route(generic).label_bounds, label);
     } finally { generic.dispose(); }
+  });
+
+  test('fractional group moves use the exact shared operation delta · ' + backend, () => {
+    const delta = { x: 20, y: -20 };
+    const moves = [
+      { diKey: 'A_di', x: 250.1 + delta.x, y: 140.1 + delta.y },
+      { diKey: 'B_di', x: 380.2 + delta.x, y: 165.2 + delta.y },
+    ];
+    const editor = api.createEditor({ xml: fractionalXml });
+    const legacy = api.createEditor({ xml: fractionalXml });
+    try {
+      const before = editor.state();
+      const original = editor.draw(diagram);
+      const base = ['A', 'B'].map(id => original.shapes.find(shape => shape.id === id).bounds);
+      const edge = route(editor);
+      assert.deepEqual(base.map(({ x }) => x), [250.1, 380.2]);
+      const ordinary = legacyMove(legacy, moves);
+      const after = editor.moveSelection(moves, diagram, delta);
+      const drawing = editor.draw(diagram);
+      const next = ['A', 'B'].map(id => drawing.shapes.find(shape => shape.id === id).bounds);
+      assert.deepEqual(next, base.map(box => ({ ...box, x: box.x + delta.x, y: box.y + delta.y })));
+      assert.notEqual(next[0].x - base[0].x, next[1].x - base[1].x);
+      assert.deepEqual(coordinates(route(editor)), coordinates(edge).map(([x, y]) => [x + delta.x, y + delta.y]));
+      assert.deepEqual(route(editor).label_bounds, {
+        ...edge.label_bounds, x: edge.label_bounds.x + delta.x, y: edge.label_bounds.y + delta.y,
+      });
+      for (const id of ['ToReview', 'ToEnd']) assert.deepEqual(route(editor, id), route(legacy, id));
+      assert.equal(editor.undo().xml, before.xml);
+      assert.equal(editor.state().canUndo, false);
+      assert.equal(editor.redo().xml, after.xml);
+      assert.equal(editor.state().canRedo, false);
+
+      const mismatch = [moves[0], { ...moves[1], y: moves[1].y + 1 }];
+      assert.equal(legacy.undo().xml, before.xml);
+      const ordinaryMismatch = legacyMove(legacy, mismatch);
+      for (const [positions, hint, expected] of [
+        [moves, undefined, ordinary],
+        [moves, { x: delta.x + 1, y: delta.y }, ordinary],
+        [mismatch, delta, ordinaryMismatch],
+      ]) {
+        assert.equal(editor.undo().xml, before.xml);
+        assert.equal(editor.moveSelection(positions, diagram, hint).xml, expected.xml);
+      }
+    } finally {
+      legacy.dispose();
+      editor.dispose();
+    }
+
+    // These destinations would preserve the route if an invalid hint were
+    // treated as absent, since both subtractions yield exactly the same delta.
+    const invalidHintEditor = api.createEditor({ xml });
+    const ordinaryEditor = api.createEditor({ xml });
+    try {
+      const positions = destinations(20, 0);
+      const expected = legacyMove(ordinaryEditor, positions);
+      for (const hint of [{ x: 21, y: 0 }, { x: Infinity, y: 0 }, { x: 20, y: NaN }]) {
+        assert.equal(invalidHintEditor.moveSelection(positions, diagram, hint).xml, expected.xml);
+        invalidHintEditor.undo();
+      }
+    } finally {
+      ordinaryEditor.dispose();
+      invalidHintEditor.dispose();
+    }
   });
 }

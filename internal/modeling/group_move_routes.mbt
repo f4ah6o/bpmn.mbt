@@ -105,6 +105,7 @@ pub fn preserve_group_routes(
   candidate : Document,
   diagram_key : String,
   shape_keys : Array[String],
+  delta : Point?,
 ) -> Unit raise Failure {
   if @di.diagrams(original).is_empty() {
     return
@@ -144,7 +145,20 @@ pub fn preserve_group_routes(
       before.width == after.width &&
       before.height == after.height &&
       (before.x != after.x || before.y != after.y) {
-      moved[shape.index] = { x: after.x - before.x, y: after.y - before.y, }
+      let shift = match delta {
+        Some(shift) => {
+          // Subtracting rounded Float64 positions can produce different
+          // offsets for endpoints moved by the same operation.
+          guard translated_coordinates(before.x, before.y, shift) is Some(next) &&
+            next.x == after.x &&
+            next.y == after.y else {
+            continue
+          }
+          shift
+        }
+        None => { x: after.x - before.x, y: after.y - before.y, }
+      }
+      moved[shape.index] = shift
       moved_tasks.insert(task.index)
     }
   }

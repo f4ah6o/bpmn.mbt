@@ -6,6 +6,7 @@ import { bpmn } from '../dist/bindings/js.mjs';
 import { validateBpmnWithJaxp } from './fixtures/validate-bpmn.mjs';
 
 const fixture = await readFile(new URL('./fixtures/group-move-routes.bpmn', import.meta.url), 'utf8');
+const fractionalFixture = await readFile(new URL('./fixtures/group-move-routes-fractional.bpmn', import.meta.url), 'utf8');
 const schema = fileURLToPath(import.meta.resolve('bpmn-moddle/resources/bpmn/xsd/BPMN20.xsd'));
 const authored = [[260, 175], [280, 175], [280, 95], [350, 95], [350, 200], [380, 200]];
 const pointList = points => points.map(point => point.join(',')).join(' ');
@@ -16,6 +17,86 @@ async function openXml(page, name, xml) {
     name: name + '.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
   });
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+}
+
+for (const operation of ['Shift+ArrowRight', 'pointer drag']) {
+  test(`Modeler preserves a fractional authored route after ${operation}`, async ({ page }) => {
+    await page.goto('/');
+    await openXml(page, 'fractional-group-route', fractionalFixture);
+    const stage = page.getByTestId('diagram');
+    const group = id => stage.locator(`[data-element="${id}"]`).first();
+    const list = page.getByRole('complementary', { name: 'Diagram elements' });
+    const before = await downloadXml(page);
+    const drawing = xml => bpmn.draw(bpmn.parse(xml), 'Diagram1');
+    const original = drawing(before);
+    const bounds = view => ['A', 'B'].map(id => view.shapes.find(shape => shape.id === id).bounds);
+    const edge = view => view.edges.find(candidate => candidate.id === 'Route');
+    const starting = bounds(original);
+    const route = edge(original);
+    expect(starting.map(box => box.x)).toEqual([250.1, 380.2]);
+    expect(route.points).toHaveLength(6);
+    await list.getByRole('button', { name: /^Review request/ }).click();
+    await list.getByRole('button', { name: /^Archive decision/ }).click({ modifiers: ['Shift'] });
+    await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+
+    let dx = 20;
+    let dy = 0;
+    if (operation === 'pointer drag') {
+      const box = await group('A').locator('rect').first().boundingBox();
+      expect(box).not.toBeNull();
+      const x = Math.round(box.x + box.width / 4);
+      const y = Math.round(box.y + box.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 35, y + 20, { steps: 8 });
+      await expect(group('A')).toHaveAttribute('transform', /^translate\(/);
+      const preview = await group('A').getAttribute('transform');
+      await expect(group('B')).toHaveAttribute('transform', preview);
+      const [previewX, previewY] = preview.slice('translate('.length, -1).split(' ').map(Number);
+      // Measure the SVG preview from the CSS-pixel drag, then account for
+      // the free-drag anchor's existing integer commit before moving the group.
+      dx = Math.round(starting[0].x + previewX) - starting[0].x;
+      dy = Math.round(starting[0].y + previewY) - starting[0].y;
+      expect(dx).toBeGreaterThan(0);
+      expect(dy).toBeGreaterThan(0);
+      expect(Number.isInteger(dx)).toBe(false);
+      await page.mouse.up();
+    } else {
+      await stage.press(operation);
+    }
+
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    const after = await downloadXml(page);
+    const moved = drawing(after);
+    const final = bounds(moved);
+    const expectTranslated = (newBox, oldBox) => {
+      if (operation === 'pointer drag') {
+        expect(newBox.x).toBeCloseTo(oldBox.x + dx, 10);
+        expect(newBox.y).toBeCloseTo(oldBox.y + dy, 10);
+      } else {
+        expect([newBox.x, newBox.y]).toEqual([oldBox.x + dx, oldBox.y + dy]);
+      }
+    };
+    final.forEach((box, i) => {
+      expectTranslated(box, starting[i]);
+      expect([box.width, box.height]).toEqual([starting[i].width, starting[i].height]);
+    });
+    expect(final[0].x - starting[0].x).not.toBe(final[1].x - starting[1].x);
+    const movedRoute = edge(moved);
+    expect(movedRoute.points).toHaveLength(route.points.length);
+    movedRoute.points.forEach((point, i) => expectTranslated(point, route.points[i]));
+    expectTranslated(movedRoute.label_bounds, route.label_bounds);
+    expect([movedRoute.label_bounds.width, movedRoute.label_bounds.height])
+      .toEqual([route.label_bounds.width, route.label_bounds.height]);
+
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+    expect(await downloadXml(page)).toBe(before);
+    await button(page, 'Redo').click();
+    await expect(button(page, 'Redo')).toBeDisabled();
+    expect(await downloadXml(page)).toBe(after);
+  });
 }
 
 async function downloadXml(page) {

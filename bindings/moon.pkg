@@ -2,6 +2,7 @@ import {
   "f4ah6o/bpmn",
   "f4ah6o/bpmn/bpmn_moddle" @model,
   "f4ah6o/bpmn/moddle" @schema,
+  "moonbitlang/core/double",
   "moonbitlang/core/json",
 }
 

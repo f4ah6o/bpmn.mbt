@@ -1286,7 +1286,7 @@ function App() {
     shapes.sort((a, b) => Number(a.shape.kind === 'boundary') - Number(b.shape.kind === 'boundary'));
     applySelection(() => editor.moveSelection(shapes.map(({ shape, key }) => ({
       diKey: key, x: shape.bounds.x + dx, y: shape.bounds.y + dy,
-    })), keyForDiagram));
+    })), keyForDiagram, { x: dx, y: dy }));
   }
 
   function deleteSelection() {
