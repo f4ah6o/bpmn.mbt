@@ -948,9 +948,7 @@ function App() {
   const tokenIds = new Set(simulation?.tokens.map((token) => token.at));
   const elements = state.model.elements;
   const processes = elements.filter((e) => e.type_name === 'bpmn:Process' && e.id);
-  // The diagram supplies the default only before the first run in this document.
-  const implicitSimProcess = simulation ? startedSimulationProcess
-    : startedSimulationProcess ? undefined : activeProcessId;
+  const implicitSimProcess = simulation ? startedSimulationProcess : activeProcessId;
   const simProcess = simulationProcess || implicitSimProcess || processes[0]?.id || '';
   const simStarts = elements.filter((e) => e.type_name === 'bpmn:StartEvent' && e.id && e.parent !== undefined && elements[e.parent]?.id === simProcess);
   const startId = simulationStart || simStarts[0]?.id;
@@ -1094,6 +1092,7 @@ function App() {
     simulator.current?.dispose();
     simulator.current = null;
     setSimulation(null);
+    setStartedSimulationProcess('');
     setSerial('');
     setChoice('');
     setInclusiveChoices([]);
@@ -1404,7 +1403,6 @@ function App() {
     setDiagramKey('');
     setSimulationProcess('');
     setSimulationStart('');
-    setStartedSimulationProcess('');
     setGeneration((value) => value + 1);
     resetConnection();
     updateSelection([]);

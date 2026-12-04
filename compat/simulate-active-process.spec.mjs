@@ -83,6 +83,13 @@ async function highlighted(page, id) {
   await expect(stage(page).locator(`[data-element="${id}"].has-token`)).toHaveCount(1);
 }
 
+async function renameBetaTask(page, name) {
+  await button(page, 'Properties').click();
+  await stage(page).locator('[data-element="ReviewBeta"]').click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  await button(page, 'Save name').click();
+}
+
 for (const [mode, unsupportedAlpha] of [['Modeler', false], ['Viewer', true]]) {
   test(`${mode} starts and steps Beta with its diagram open`, async ({ page }) => {
     await page.goto('/');
@@ -134,13 +141,15 @@ test('an implicit running Alpha stays active on Beta and Reset keeps the origina
   await button(page, 'Step').click();
   await expect(token(page)).toHaveText('2 · Review Alpha');
   await expect(stage(page).locator('.has-token')).toHaveCount(0);
+  await button(page, 'Viewer').click();
+  await expect(select(page, 'Process')).toHaveValue('Alpha');
   await button(page, 'Reset').click();
   await expect(token(page)).toHaveText('1 · Start Alpha');
   await select(page, 'Diagram').selectOption('AlphaView');
   await highlighted(page, 'StartAlpha');
 });
 
-test('an explicit Process overrides the diagram before the first run', async ({ page }) => {
+test('an explicit Process survives diagram and mode switches and an edit that ends the run', async ({ page }) => {
   await page.goto('/');
   await open(page, 'choose-alpha', twoProcesses());
   await select(page, 'Diagram').selectOption('BetaView');
@@ -151,26 +160,61 @@ test('an explicit Process overrides the diagram before the first run', async ({ 
   await expect(select(page, 'Process')).toHaveValue('Alpha');
   await button(page, 'Start simulation').click();
   await expect(token(page)).toHaveText('1 · Start Alpha');
+
+  await renameBetaTask(page, 'Renamed Beta review');
+  await button(page, 'Viewer').click();
+  await button(page, 'Simulate').click();
+  await expect(select(page, 'Diagram')).toHaveValue('BetaView');
+  await expect(select(page, 'Token')).toHaveCount(0);
+  await expect(select(page, 'Process')).toHaveValue('Alpha');
+  await button(page, 'Start simulation').click();
+  await expect(token(page)).toHaveText('1 · Start Alpha');
 });
 
-test('a Modeler edit ends the session and restores the prior implicit fallback', async ({ page }) => {
+test('a Modeler edit ends the Beta run and the next implicit start uses visible Beta', async ({ page }) => {
   await page.goto('/');
-  await open(page, 'edit-after-start', twoProcesses());
+  const xml = twoProcesses({ unsupportedAlpha: true });
+  await open(page, 'edit-after-start', xml);
   await select(page, 'Diagram').selectOption('BetaView');
   await button(page, 'Simulate').click();
   await expect(select(page, 'Process')).toHaveValue('Beta');
   await button(page, 'Start simulation').click();
   await highlighted(page, 'StartBeta');
+  await button(page, 'Step').click();
+  await expect(token(page)).toHaveText('2 · Review Beta');
+  await highlighted(page, 'ReviewBeta');
 
-  await button(page, 'Properties').click();
-  await stage(page).locator('[data-element="ReviewBeta"]').click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Renamed Beta review');
-  await button(page, 'Save name').click();
+  await renameBetaTask(page, 'Renamed Beta review');
   await expect(button(page, 'Undo')).toBeEnabled();
   await button(page, 'Simulate').click();
   await expect(select(page, 'Diagram')).toHaveValue('BetaView');
+  await expect(stage(page).locator('[data-element="StartBeta"]')).toBeVisible();
+  await expect(stage(page).locator('[data-element="StartAlpha"]')).toHaveCount(0);
+  await expect(select(page, 'Token')).toHaveCount(0);
+  await expect(stage(page).locator('.has-token')).toHaveCount(0);
+  await expect(select(page, 'Process')).toHaveValue('Beta');
+  await expect(button(page, 'Start simulation')).toBeEnabled();
+  await button(page, 'Start simulation').click();
+  await expect(token(page)).toHaveText('1 · Start Beta');
+  await highlighted(page, 'StartBeta');
+  await button(page, 'Step').click();
+  await expect(token(page)).toHaveText('2 · Renamed Beta review');
+
+  const download = page.waitForEvent('download');
+  await button(page, 'BPMN ↓').click();
+  expect(await readFile(await (await download).path(), 'utf8')).toContain('name="Renamed Beta review"');
+  await button(page, 'Undo').click();
+  await expect(button(page, 'Redo')).toBeEnabled();
+  await expect(select(page, 'Token')).toHaveCount(0);
+  await expect(select(page, 'Process')).toHaveValue('Beta');
+  await button(page, 'Start simulation').click();
+  await button(page, 'Step').click();
+  await expect(token(page)).toHaveText('2 · Review Beta');
+
+  await select(page, 'Process').selectOption('Alpha');
   await expect(select(page, 'Process')).toHaveValue('Alpha');
-  await expect(token(page)).toHaveCount(0);
+  await expect(page.getByText(/Unsupported execution semantics for bpmn:CallActivity/)).toBeVisible();
+  await expect(button(page, 'Start simulation')).toBeDisabled();
 });
 
 test('choosing only a Start event keeps its process through diagram switches and Reset', async ({ page }) => {
@@ -181,6 +225,7 @@ test('choosing only a Start event keeps its process through diagram switches and
   await select(page, 'Start event').selectOption('StartBetaAlternate');
 
   await select(page, 'Diagram').selectOption('AlphaView');
+  await button(page, 'Viewer').click();
   await expect(select(page, 'Process')).toHaveValue('Beta');
   await expect(select(page, 'Start event')).toHaveValue('StartBetaAlternate');
   await button(page, 'Start simulation').click();
