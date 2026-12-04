@@ -137,9 +137,21 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       generic, vendor, 'bpmn:Expression', false],
     ['foreign eventDefinitionRef attribute', vendorRef, undefined, 'bpmn:Expression', false],
     ['genuine referenced timer', referenced, undefined, 'bpmn:Expression', true],
-    ['canonical formal expression', typed('bpmn:tFormalExpression'), undefined, 'bpmn:FormalExpression', false],
     ['padded canonical formal expression', typed('  bpmn:tFormalExpression  '), undefined, 'bpmn:Expression', false],
   ];
+  for (const [tag, customType, xsiType, superclass, durationKind] of [
+    ['boundaryEvent', 'BoundaryEvent', 'BoundaryEvent', 'CatchEvent', 'bpmn:Expression'],
+    ['timerEventDefinition', 'TimerEventDefinition', 'TimerEventDefinition', 'EventDefinition', 'bpmn:Expression'],
+    ['timeDuration', 'TimeDuration', 'FormalExpression', 'Expression', 'bpmn:FormalExpression'],
+  ]) {
+    const source = xml.replace(`<bpmn:${tag}`, `<bpmn:${tag} xsi:type="bpmn:t${xsiType}"`);
+    const extension = {
+      ...descriptor, prefix: 'vendor', xml: { ...descriptor.xml, typePrefix: 'v' },
+      types: [{ name: customType, superClass: [`bpmn:${superclass}`] }],
+    };
+    cases.push([`canonical xsi:type on ${tag}`, source, undefined, durationKind, false]);
+    cases.push([`canonical xsi:type on a shadowed ${tag}`, source, extension, durationKind, true]);
+  }
   for (const [value, repeatable] of [
     ['PT0.5S', false], ['PT0H15M', false], ['P1D', false],
     ['P2W', true], ['PT0,5S', true], ['P1.5D', true], ['-PT15M', true],

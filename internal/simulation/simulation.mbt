@@ -535,19 +535,22 @@ pub fn literal_boundary_duration(
   doc : Document,
   boundary : @model.Entry,
 ) -> Bool {
+  // An explicit xsi:type can resolve even when the physical tag is shadowed.
   guard standard_bpmn(doc, boundary, "BoundaryEvent", generic="flowElement") &&
-    (
-      boundary.node.name_part != "flowElement" ||
+    (if boundary.node.name_part == "flowElement" {
       standard_flow_element_head(doc)
-    ) &&
+    } else {
+      doc.registry.type_for(@model.bpmn, "boundaryEvent") == boundary.kind
+    }) &&
     event_defs(doc, boundary) is [timer] &&
     timer.parent == Some(boundary.index) &&
     standard_bpmn(doc, timer, "TimerEventDefinition", generic="eventDefinition") &&
-    (
-      timer.node.name_part != "eventDefinition" ||
+    (if timer.node.name_part == "eventDefinition" {
       doc.registry.type_for(@model.bpmn, "eventDefinition") ==
       "bpmn:EventDefinition"
-    ) &&
+    } else {
+      doc.registry.type_for(@model.bpmn, "timerEventDefinition") == timer.kind
+    }) &&
     !doc
     .children(boundary)
     .any(child => {
@@ -568,9 +571,11 @@ pub fn literal_boundary_duration(
       !standard_bpmn(doc, child, "Documentation") &&
       !standard_bpmn(doc, child, "ExtensionElements")
     })
+  // The duration property has no direct tag mapping in the standard registry.
   guard specs is [duration] &&
     duration.node.uri == @model.bpmn &&
     duration.node.name_part == "timeDuration" &&
+    doc.registry.type_for(@model.bpmn, "timeDuration") == "" &&
     duration.node.children().is_empty() &&
     doc.registry
     .properties(timer.kind)
