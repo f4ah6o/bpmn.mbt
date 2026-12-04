@@ -1,5 +1,5 @@
 ///|
-fn builtin_group_task_declaration(
+fn builtin_group_declaration(
   doc : Document,
   name : String,
   tag : String,
@@ -48,16 +48,29 @@ fn standard_group_task(doc : Document, task : @model.Entry) -> Bool {
   }
   let concrete_tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
   let direct = tag == concrete_tag
-  guard has_canonical_route_type(task, @model.bpmn, "t" + name, direct) else {
+  guard has_canonical_route_type(task, @model.bpmn, "t" + name, direct) &&
+    builtin_group_declaration(doc, name, concrete_tag) else {
     return false
   }
-  if direct || tag == "flowElement" {
+  if direct {
     return true
   }
+  if tag == "flowElement" {
+    return builtin_group_declaration(doc, "FlowElement", tag)
+  }
   tag == "task" &&
-  builtin_group_task_declaration(doc, "Task", tag) &&
-  builtin_group_task_declaration(doc, name, concrete_tag) &&
+  builtin_group_declaration(doc, "Task", tag) &&
   doc.is_a(task, "bpmn:Task")
+}
+
+///|
+fn standard_group_sequence_flow(doc : Document, flow : @model.Entry) -> Bool {
+  standard_sequence_flow(flow) &&
+  builtin_group_declaration(doc, "SequenceFlow", "sequenceFlow") &&
+  (
+    flow.node.name_part != "flowElement" ||
+    builtin_group_declaration(doc, "FlowElement", "flowElement")
+  )
 }
 
 ///|
@@ -212,7 +225,7 @@ pub fn preserve_group_routes(
     guard standard_route_di(edge, "BPMNEdge") &&
       !duplicates.contains(id(edge)) &&
       original.resolve_ref_attribute(edge, "bpmnElement") is Some(flow) &&
-      standard_sequence_flow(flow) &&
+      standard_group_sequence_flow(original, flow) &&
       identified_entry(flow, duplicates) &&
       representations.get(flow.index) == Some(1) &&
       original.resolve_ref_attribute(flow, "sourceRef") is Some(source) &&

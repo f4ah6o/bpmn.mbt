@@ -214,6 +214,70 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     }
   });
 
+  test('group routes require built-in task and sequence flow declarations · ' + backend, () => {
+    const schema = JSON.parse(readFileSync(new URL('../upstream/schema/bpmn.json', import.meta.url)));
+    const replacement = name => {
+      const type = schema.types.find(type => type.name === name);
+      return [{
+        name: 'Shadow', uri: schema.uri, prefix: schema.prefix, xml: schema.xml,
+        types: [{
+          ...type,
+          properties: [...type.properties, { name: 'shadowMarker', type: 'String', isAttr: true }],
+        }],
+      }];
+    };
+    const xsiType = name => `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:t${name}"`;
+    const typedTask = xml.replace('<bpmn:userTask id="A"', `<bpmn:userTask ${xsiType('UserTask')} id="A"`);
+    const genericTask = typedTask.replace('<bpmn:userTask xmlns:xsi', '<bpmn:flowElement xmlns:xsi');
+    const genericFlow = xml.replace('<bpmn:sequenceFlow id="Route"',
+      `<bpmn:flowElement ${xsiType('SequenceFlow')} id="Route"`);
+    const traits = [{
+      name: 'RouteTraits', uri: 'urn:route-traits', prefix: 'traits', xml: schema.xml,
+      types: ['FlowElement', 'UserTask', 'SequenceFlow'].map(name => ({
+        name, extends: ['bpmn:' + name],
+      })),
+    }];
+    const cases = [
+      ['direct task', xml, 'UserTask'],
+      ['typed direct task', typedTask, 'UserTask'],
+      ['generic task', genericTask, 'UserTask'],
+      ['generic task head', genericTask, 'FlowElement'],
+      ['direct sequence flow', xml, 'SequenceFlow'],
+      ['generic sequence flow', genericFlow, 'SequenceFlow'],
+      ['generic sequence flow head', genericFlow, 'FlowElement'],
+    ];
+    const delta = { x: 20, y: 0 };
+    const moves = destinations(delta.x, delta.y);
+    for (const [name, source, replaced] of cases) {
+      for (const extensions of [[], traits, replacement(replaced)]) {
+        const editor = api.createEditor({ xml: source, extensions });
+        const legacy = api.createEditor({ xml: source, extensions });
+        const context = `${name} / ${extensions[0]?.name ?? 'built-ins'}`;
+        try {
+          const before = editor.state();
+          for (const [id, kind] of [['A', 'UserTask'], ['Route', 'SequenceFlow']]) {
+            assert.equal(before.model.elements.find(element => element.id === id).type_name, 'bpmn:' + kind, context);
+          }
+          const ordinary = legacyMove(legacy, moves);
+          const after = editor.moveSelection(moves, diagram, delta);
+          if (extensions[0]?.name === 'Shadow') {
+            assert.equal(after.xml, ordinary.xml, context);
+            assert.equal(route(editor).points.length, 4, context);
+            assert.deepEqual(route(editor).label_bounds, label, context);
+          } else {
+            assert.deepEqual(coordinates(route(editor)), authored.map(([x, y]) => [x + delta.x, y]), context);
+            assert.deepEqual(route(editor).label_bounds, { ...label, x: label.x + delta.x }, context);
+          }
+          assert.equal(editor.undo().xml, before.xml, context);
+          assert.equal(editor.redo().xml, after.xml, context);
+        } finally {
+          legacy.dispose();
+          editor.dispose();
+        }
+      }
+    }
+  });
+
   test('fractional group moves use the exact shared operation delta · ' + backend, () => {
     const delta = { x: 20, y: -20 };
     const moves = [
