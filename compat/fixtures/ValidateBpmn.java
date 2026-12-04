@@ -5,6 +5,10 @@ import javax.xml.validation.SchemaFactory;
 
 class ValidateBpmn {
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("--probe")) {
+            System.out.println("ValidateBpmn source launch OK");
+            return;
+        }
         var factory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "file");

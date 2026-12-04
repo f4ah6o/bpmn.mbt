@@ -31,17 +31,17 @@ jobs:
           npx playwright test compat/viewer-snapshots.spec.mjs --update-snapshots=all
           cp -R compat/viewer-snapshots.spec.mjs-snapshots test-results/viewer-baselines
       - if: '!inputs.update-viewer-snapshots'
-        run: npm test
-        env:
-          BOUNDARY_TIMER_BROWSER_XML: ${{ runner.temp }}/boundary-timer.bpmn
-          BOUNDARY_TIMER_UPDATED_BROWSER_XML: ${{ runner.temp }}/boundary-timer-updated.bpmn
-      - if: '!inputs.update-viewer-snapshots'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
           cache-dependency-path: compat/engine-interchange/pom.xml
+      - if: '!inputs.update-viewer-snapshots'
+        run: npm test
+        env:
+          BOUNDARY_TIMER_BROWSER_XML: ${{ runner.temp }}/boundary-timer.bpmn
+          BOUNDARY_TIMER_UPDATED_BROWSER_XML: ${{ runner.temp }}/boundary-timer-updated.bpmn
       - if: '!inputs.update-viewer-snapshots'
         name: Verify executable BPMN with Camunda and Flowable
         run: bash compat/engine-interchange/check.sh

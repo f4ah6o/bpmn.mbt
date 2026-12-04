@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { documentation, legacyDocumentation, withDocumentationQNames } from './fixtures/documentation-qnames.mjs';
+import { validateBpmnWithJaxp } from './fixtures/validate-bpmn.mjs';
 
 const intake = new URL('./fixtures/intake.bpmn', import.meta.url);
 const previewExportLabel = 'Save BPMN with preview layout';
@@ -499,15 +499,13 @@ test('invoice with a padded generic data type preserves the Workbench path and d
   await openXml(page, reopened, downloaded);
   expect(await downloadBpmn(page, 'BPMN ↓')).toEqual({ name: reopened + '.bpmn', bytes: downloaded });
 
-  await test.step('JAXP canary validates padded xsi:type against pinned BPMN20.xsd', async () => {
+  await test.step('JAXP canary validates padded xsi:type against pinned BPMN20.xsd', async step => {
     // libxml2 can reject the padded prefix before applying QName whitespace collapse.
     const schema = fileURLToPath(import.meta.resolve('bpmn-moddle/resources/bpmn/xsd/BPMN20.xsd'));
-    const validator = fileURLToPath(new URL('./fixtures/ValidateBpmn.java', import.meta.url));
-    try {
-      await promisify(execFile)('java', [validator, schema, originalPath, downloadPath]);
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      info.annotations.push({ type: 'XSD validation unavailable', description: 'The padded QName canary requires Java 11 or later.' });
+    const unavailable = await validateBpmnWithJaxp(schema, originalPath, downloadPath);
+    if (unavailable) {
+      info.annotations.push({ type: 'XSD validation unavailable', description: unavailable });
+      step.skip(true, unavailable);
     }
   });
 });

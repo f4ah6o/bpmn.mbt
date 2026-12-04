@@ -210,7 +210,20 @@ pub fn validate_graph(
 }
 
 ///|
+fn standard_flow_element_head(doc : Document) -> Bool {
+  let name = "bpmn:FlowElement"
+  doc.registry.type_for(@model.bpmn, "flowElement") == name &&
+  doc.registry.type_by_name(name) is Some(head) &&
+  head.uri == @model.bpmn &&
+  head.tag == "flowElement" &&
+  head.xsi_name == "tFlowElement"
+}
+
+///|
 fn passive_data(doc : Document, entry : @model.Entry) -> Bool {
+  let generic = entry.node.uri == @model.bpmn &&
+    entry.node.name_part == "flowElement"
+  guard !generic || standard_flow_element_head(doc) else { return false }
   if ["DataObject", "DataObjectReference"].any(type_name => {
       standard_bpmn(doc, entry, type_name, generic="flowElement")
     }) {
@@ -219,14 +232,8 @@ fn passive_data(doc : Document, entry : @model.Entry) -> Bool {
   // The model can retain the substitution head for a whitespace-padded QName.
   // Resolve it here only to decide whether this artifact needs execution.
   let xsi = "http://www.w3.org/2001/XMLSchema-instance"
-  guard entry.node.uri == @model.bpmn &&
-    entry.node.name_part == "flowElement" &&
+  guard generic &&
     entry.kind == "bpmn:FlowElement" &&
-    doc.registry.type_for(@model.bpmn, "flowElement") == entry.kind &&
-    doc.registry.type_by_name(entry.kind) is Some(head) &&
-    head.uri == @model.bpmn &&
-    head.tag == "flowElement" &&
-    head.xsi_name == "tFlowElement" &&
     entry.node.get("nil", uri=xsi) is None &&
     entry.node.get("type", uri=xsi) is Some(value) &&
     scoped_type_name(entry, value, @model.bpmn) is Some(schema_type) else {

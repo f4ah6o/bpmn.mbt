@@ -23,11 +23,21 @@ let padded_data_object = " &#9;b:tDataObject&#10;&#13; "
 let padded_data_reference = " &#9;tDataObjectReference&#10;&#13; "
 
 ///|
-fn approval_with_generic_data(object : Bool, reference : Bool) -> String {
+fn approval_with_generic_data(
+  object : Bool,
+  reference : Bool,
+  padded~ : Bool = true,
+) -> String {
+  let object_type = if padded { padded_data_object } else { "b:tDataObject" }
+  let reference_type = if padded {
+    padded_data_reference
+  } else {
+    "tDataObjectReference"
+  }
   let xml = if object {
     approval_with_data.replace(
       old="<dataObject id=",
-      new="<b:flowElement xsi:type=\"\{padded_data_object}\" id=",
+      new="<b:flowElement xsi:type=\"\{object_type}\" id=",
     )
   } else {
     approval_with_data
@@ -35,7 +45,7 @@ fn approval_with_generic_data(object : Bool, reference : Bool) -> String {
   if reference {
     xml.replace(
       old="<dataObjectReference id=",
-      new="<flowElement xsi:type=\"\{padded_data_reference}\" id=",
+      new="<flowElement xsi:type=\"\{reference_type}\" id=",
     )
   } else {
     xml
@@ -408,18 +418,6 @@ test "passive BPMN data exemption does not hide custom types or unsupported exec
     validate_simulation(doc, "P").map(issue => (issue.element_id, issue.message)),
     [(Some("Data"), "Unsupported execution semantics for bpmn:FlowElement")],
   )
-  let replaced_head = @json.parse(
-    (
-      #|{"name":"Foreign","prefix":"bpmn","uri":"urn:extension","xml":{"tagAlias":"lowerCase","typePrefix":"t"},"types":[{"name":"FlowElement","superClass":["bpmn:BaseElement"]}]}
-    ),
-  )
-  let (doc, _) = parse(approval_with_generic_data(true, false), extensions=[
-    replaced_head,
-  ])
-  assert_eq(
-    validate_simulation(doc, "P").map(issue => (issue.element_id, issue.message)),
-    [(Some("Data"), "Unsupported execution semantics for bpmn:FlowElement")],
-  )
 
   let (doc, _) = parse(
     approval_with_data
@@ -446,4 +444,64 @@ test "passive BPMN data exemption does not hide custom types or unsupported exec
       ),
     ],
   )
+}
+
+///|
+test "generic passive BPMN data require the standard flowElement declaration" {
+  let replaced_head = @json.parse(
+    (
+      #|{"name":"Foreign","prefix":"bpmn","uri":"urn:extension","xml":{"tagAlias":"lowerCase","typePrefix":"t"},"types":[{"name":"FlowElement","superClass":["bpmn:BaseElement"]}]}
+    ),
+  )
+  for padded in [false, true] {
+    let xml = approval_with_generic_data(true, true, padded~)
+    let (standard, diagnostics) = parse(xml)
+    assert_eq(diagnostics.length(), 0)
+    assert_eq(validate_simulation(standard, "P").length(), 0)
+    let (doc, diagnostics) = parse(xml, extensions=[replaced_head])
+    assert_eq(diagnostics.length(), 0)
+    let before = stringify(doc)
+    let expected = []
+    for
+      (id, concrete) in [
+        ("Data", "bpmn:DataObject"),
+        ("Form", "bpmn:DataObjectReference"),
+      ] {
+      let kind = if padded { "bpmn:FlowElement" } else { concrete }
+      assert_eq(doc.lookup(id).unwrap().kind, kind)
+      expected.push(
+        (
+          "simulation-unsupported",
+          Some(id),
+          "Unsupported execution semantics for " + kind,
+        ),
+      )
+    }
+    assert_eq(
+      validate_simulation(doc, "P").map(issue => {
+        (issue.code, issue.element_id, issue.message)
+      }),
+      expected,
+    )
+    let result = Ok(Simulator::new(doc, "P")) catch { error => Err(error) }
+    assert_true(result is Err(_))
+    assert_eq(stringify(doc), before)
+  }
+  for
+    xml in [
+      approval_with_data,
+      approval_with_data
+      .replace(
+        old="<dataObject id=",
+        new="<dataObject xsi:type=\"b:tDataObject\" id=",
+      )
+      .replace(
+        old="<dataObjectReference id=",
+        new="<dataObjectReference xsi:type=\"tDataObjectReference\" id=",
+      ),
+    ] {
+    let (doc, diagnostics) = parse(xml, extensions=[replaced_head])
+    assert_eq(diagnostics.length(), 0)
+    assert_eq(validate_simulation(doc, "P").length(), 0)
+  }
 }
