@@ -13,9 +13,9 @@ fn xml_token(value : String) -> String {
 }
 
 ///|
-fn allows_non_nil(entry : @model.Entry) -> Bool {
-  entry.node.get("nil", uri=xsi_uri).map(xml_token)
-  is (None | Some("false" | "0"))
+fn has_no_xsi_nil(entry : @model.Entry) -> Bool {
+  // These standard BPMN elements are non-nillable, even for xsi:nil="false".
+  entry.node.get("nil", uri=xsi_uri) is None
 }
 
 ///|
@@ -108,7 +108,7 @@ fn flow_scope(
 ) -> Array[(String, String)]? {
   let path = []
   for cursor = scope {
-    guard allows_non_nil(cursor) &&
+    guard has_no_xsi_nil(cursor) &&
       index.unique(cursor) &&
       doc.parent(cursor) is Some(parent) else {
       return None
@@ -117,7 +117,7 @@ fn flow_scope(
     if standard_tag(cursor, "Process", "process") {
       guard parent.index == 0 &&
         standard_tag(parent, "Definitions", "definitions") &&
-        allows_non_nil(parent) else {
+        has_no_xsi_nil(parent) else {
         return None
       }
       return Some(path)
@@ -191,7 +191,7 @@ fn text_only(entry : @model.Entry) -> Bool {
 ///|
 fn condition_signature(doc : Document, entry : @model.Entry) -> Json? {
   guard entry.node.uri == @model.bpmn &&
-    allows_non_nil(entry) &&
+    has_no_xsi_nil(entry) &&
     text_only(entry) &&
     xml_token(entry.node.text()) != "" else {
     return None
@@ -208,7 +208,7 @@ fn condition_signature(doc : Document, entry : @model.Entry) -> Json? {
     }
   }
   guard entry.node.attributes.all(a => {
-    (a.uri == xsi_uri && a.name_part is ("type" | "nil")) ||
+    (a.uri == xsi_uri && a.name_part == "type") ||
     (
       a.uri == "" &&
       (
@@ -274,7 +274,7 @@ fn outgoing_agrees(
 ///|
 fn standard_target(doc : Document, target : @model.Entry) -> Bool {
   target.node.uri == @model.bpmn &&
-  allows_non_nil(target) &&
+  has_no_xsi_nil(target) &&
   target.node.get("type", uri=xsi_uri) is None &&
   is_a(doc, target, "FlowNode") &&
   target.kind == doc.registry.type_for(@model.bpmn, target.node.name_part) &&
@@ -308,7 +308,7 @@ fn xor_order(
   gateway : @model.Entry,
 ) -> XorOrder? {
   guard standard_tag(gateway, "ExclusiveGateway", "exclusiveGateway") &&
-    allows_non_nil(gateway) &&
+    has_no_xsi_nil(gateway) &&
     index.unique(gateway) &&
     doc.parent(gateway) is Some(parent) &&
     !index.unknown_sources.contains(parent.index) &&
@@ -343,16 +343,13 @@ fn xor_order(
   // The index visits siblings in physical XML order.
   for flow in flows {
     guard standard_tag(flow, "SequenceFlow", "sequenceFlow") &&
-      allows_non_nil(flow) &&
+      has_no_xsi_nil(flow) &&
       flow.parent == gateway.parent &&
       index.unique(flow) &&
       flow.node.attributes.all(a => {
-        (a.uri == xsi_uri && a.name_part == "nil") ||
-        (
-          a.uri == "" &&
-          a.name_part
-          is ("id" | "name" | "sourceRef" | "targetRef" | "isImmediate")
-        )
+        a.uri == "" &&
+        a.name_part
+        is ("id" | "name" | "sourceRef" | "targetRef" | "isImmediate")
       }) &&
       resolve_local(doc, index, flow, flow.node.get("sourceRef").unwrap_or(""))
       is Some(source) &&

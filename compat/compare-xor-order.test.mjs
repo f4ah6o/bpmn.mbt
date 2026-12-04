@@ -58,6 +58,11 @@ const withQNames = (xml, prefix) => xml
   .replaceAll(/\b(sourceRef|targetRef|default)="([^"]+)"/g, `$1=" &#x9;${prefix}:$2&#xD; "`)
   .replace('<bpmn:process ', '<bpmn:process xmlns:請求="urn:approval" xmlns:alias="urn:approval" ')
   .replace('id="Payment"', 'id="Payment_請求"');
+const withLocalQNames = xml => withQNames(xml, 'loc')
+  .replace('<bpmn:process ', '<bpmn:process xmlns:loc="urn:approval" ')
+  .replace('id="ToPay"', 'xmlns:loc="urn:approval" id="ToPay"')
+  // Keep the condition's in-scope bindings identical when rebinding the flow.
+  .replace(payCondition, `xmlns:loc="urn:approval" ${payCondition}`);
 const withGeometry = xml => xml.replace('</bpmn:definitions>', `
   <bpmndi:BPMNDiagram xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI">
     <bpmndi:BPMNPlane bpmnElement="Payment">
@@ -107,8 +112,6 @@ const controls = [
   ['duplicate authored target ID', before, after.replace('id="Done"', 'id="Pay"')],
   ['opaque duplicate branch ID', before, after.replace('<bpmn:process ',
     '<bpmn:extensionElements><ext:opaque xmlns:ext="urn:opaque" id="ToPay"/></bpmn:extensionElements><bpmn:process ')],
-  ['foreign binding despite matching local ID', withQNames(before, 'loc'),
-    withQNames(after, 'loc').replace('id="ToPay"', 'xmlns:loc="urn:foreign" id="ToPay"')],
   ['malformed qualified name', before, after.replace('sourceRef="Decision"', 'sourceRef="a:b:Decision"')],
   ['non-XML whitespace in local reference', before, after.replace('sourceRef="Decision"', 'sourceRef="&#160;Decision"')],
   ['foreign sequence flow', before, after.replace('id="ToPay"', 'xmlns:bpmn="urn:foreign" id="ToPay"')],
@@ -139,6 +142,16 @@ for (const [name, api] of [['Native', null], ['JS', js], ['Wasm GC', wasm]]) {
     assert.deepEqual(await diff(withQNames(before, '請求'), withQNames(after, 'alias')), withOrder);
     assert.deepEqual(await diff(explicitBefore, withOutgoing(after, ['ToEscalate', 'ToPay', 'ToReview'])), withOrder);
 
+    await t.test('a branch-local foreign QName binding prevents comparison', async () => {
+      const a = withLocalQNames(before);
+      const b = withLocalQNames(after);
+      assert.deepEqual(await diff(a, b), withOrder);
+      const foreign = b.replace('xmlns:loc="urn:approval" id="ToPay"',
+        'xmlns:loc="urn:foreign" id="ToPay"');
+      assert.notEqual(foreign, b);
+      assert.deepEqual((await diff(a, foreign)).semantic.filter(change => change.property === property), []);
+    });
+
     await t.test('XPath condition order requires matching in-scope namespaces', async () => {
       const a = withXPath(before, xpathCondition, 'urn:paid');
       const same = withXPath(after, xpathCondition, 'urn:paid');
@@ -153,23 +166,28 @@ for (const [name, api] of [['Native', null], ['JS', js], ['Wasm GC', wasm]]) {
       assert.deepEqual(await diff(a, same.replace('xmlns:d="urn:paid"', 'xmlns:d="urn:paid" xmlns:unused="urn:unused"')), empty);
     });
 
-    await t.test('xsi:nil is checked on the branch and its enclosing path', async () => {
+    await t.test('xsi:nil must be absent from the gateway, its branches and their enclosing path', async () => {
       for (const [label, a, b, site] of [
         ['definitions', before, after, 'targetNamespace="urn:approval"'],
         ['process', before, after, 'id="Payment"'],
         ['nested scope', inSubprocess(before), inSubprocess(after), 'id="Nested"'],
+        ['gateway', before, after, 'id="Decision"'],
         ['destination', before, after, 'id="Pay"'],
         ['sequence flow', before, after, 'id="ToPay"'],
+        ['default flow', before, after, 'id="ToReview"'],
         ['condition', before, after, payCondition],
       ]) {
-        for (const value of ['true', '1', 'invalid']) {
+        for (const value of ['false', '0', ' &#x9;false&#xD; ', 'true', '1', 'invalid']) {
           assert.deepEqual(await diff(withNilAt(a, site, value), withNilAt(b, site, value)), empty, `${label} ${value}`);
         }
-        for (const value of [' &#x9;false&#xD; ', '0']) {
-          assert.deepEqual(await diff(withNilAt(a, site, value), withNilAt(b, site, value)), withOrder, `${label} ${value}`);
-        }
       }
+    });
+
+    await t.test('unrelated xsi:nil and eligible foreign:nil preserve branch comparison', async () => {
       assert.deepEqual(await diff(withNilAt(before, 'id="Done"', 'true'), withNilAt(after, 'id="Done"', 'true')), withOrder);
+      const foreignNil = xml => xml.replace(gateway, gateway.slice(0, -2) +
+        ' xmlns:foreign="urn:foreign" foreign:nil="true"/>');
+      assert.deepEqual(await diff(foreignNil(before), foreignNil(after)), withOrder);
     });
 
     await t.test('explicit outgoing preserves ordinary branch movement', async () => {
@@ -209,8 +227,8 @@ for (const [name, api] of [['Native', null], ['JS', js], ['Wasm GC', wasm]]) {
     for (const [label, transform, forward, reverse] of [
       ['schema:nil true', withNil(' &#x9;true&#xD; '), empty, empty],
       ['schema:nil one', withNil('1'), empty, empty],
-      ['schema:nil false', withNil(' &#x9;false&#xA; '), withOrder, withReverseOrder],
-      ['schema:nil zero', withNil('0'), withOrder, withReverseOrder],
+      ['schema:nil false', withNil(' &#x9;false&#xA; '), empty, empty],
+      ['schema:nil zero', withNil('0'), empty, empty],
       ['schema:nil with non-XML whitespace', withNil('&#160;false'), empty, empty],
       ['condition on the active default', withDefaultCondition, empty, empty],
     ]) {
