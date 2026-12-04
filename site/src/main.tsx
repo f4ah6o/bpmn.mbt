@@ -7,6 +7,7 @@ import type {
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import { readBpmnFile } from './bpmn-file';
+import { poolTaskPosition } from './pool-placement';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 
@@ -144,6 +145,20 @@ function uniqueAttributeTarget(document: Document, owner: number, property: stri
   const id = elements[target]?.id;
   // The reference snapshot can point to the first occurrence of a duplicate ID.
   if (id && elements.filter(element => element.id === id).length === 1) return target;
+}
+
+function visibleParticipantPool(document: Document, details: DetailedDrawing, planeIndex: number, participant: number) {
+  const { elements, references } = document.model;
+  const id = elements[participant].id;
+  if (!id || elements.filter(element => element.id === id).length !== 1) return;
+
+  // Count authored DI as well as visible shapes: an invalid duplicate can be
+  // omitted by the renderer and must not silently make the pool unique.
+  const representations = references.filter(ref => ref.property === 'bpmnElement' && ref.target === participant &&
+    elements[ref.owner].parent === planeIndex && elements[ref.owner].type_name === 'bpmndi:BPMNShape');
+  if (representations.length !== 1) return;
+  const pools = details.drawing.shapes.filter(shape => shape.id === id);
+  if (pools.length === 1 && pools[0].kind === 'pool' && pools[0].pool_with_process) return pools[0];
 }
 
 function activeProcess(state: Document, preview: Document, details: DetailedDrawing, requestedKey: string) {
@@ -1428,6 +1443,7 @@ function App() {
     const planeRoot = planeElements[target];
     const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
     let parent: string | undefined;
+    let implicitParticipant: number | undefined;
     if (type === 'Participant') {
       if (planeRoot.type_name === 'bpmn:Collaboration') parent = planeRoot.id;
     } else if (useParent) {
@@ -1448,17 +1464,41 @@ function App() {
       if (participants.length === 1) {
         const processTarget = uniqueAttributeTarget(preview, participants[0], 'processRef');
         const process = processTarget === undefined ? undefined : planeElements[processTarget];
-        if (process?.type_name === 'bpmn:Process' && process.uri === MODEL && process.parent === 0) parent = process.id;
+        if (process?.type_name === 'bpmn:Process' && process.uri === MODEL && process.parent === 0) {
+          parent = process.id;
+          if (type === 'Task' || type === 'UserTask' || type === 'ServiceTask') {
+            const laneSets = new Set(planeElements.flatMap((element, index) =>
+              element.parent === processTarget && element.uri === MODEL && element.type_name === 'bpmn:LaneSet' ? [index] : []));
+            const hasLanes = planeElements.some(element => element.parent !== undefined && laneSets.has(element.parent) &&
+              element.uri === MODEL && element.type_name === 'bpmn:Lane') || drawing.shapes.some(shape => shape.kind === 'lane');
+            if (!hasLanes) implicitParticipant = participants[0];
+          }
+        }
       }
     }
     if (!parent) { setError(incompatibleOwner); return; }
     const host = type === 'BoundaryEvent' ? selectionShape : undefined;
     const parentShape = useParent ? selectionShape : undefined;
-    const x = host ? host.bounds.x + host.bounds.width - 44 : parentShape ? parentShape.bounds.x + 30 : drawing.viewport.x + 70;
-    const y = host ? host.bounds.y + host.bounds.height - 18 : parentShape ? parentShape.bounds.y + 45 : drawing.viewport.y + drawing.viewport.height - 36;
+    let position = {
+      x: host ? host.bounds.x + host.bounds.width - 44 : parentShape ? parentShape.bounds.x + 30 : drawing.viewport.x + 70,
+      y: host ? host.bounds.y + host.bounds.height - 18 : parentShape ? parentShape.bounds.y + 45 : drawing.viewport.y + drawing.viewport.height - 36,
+    };
+    if (implicitParticipant !== undefined) {
+      const pool = visibleParticipantPool(preview, details, active.planeIndex, implicitParticipant);
+      if (!pool) {
+        setError(`Cannot place ${label} without one visible pool shape on this diagram.`);
+        return;
+      }
+      const free = poolTaskPosition(pool, drawing.shapes);
+      if (!free) {
+        setError(`No free space in this pool for ${label}. Move existing elements or enlarge the pool, then try again.`);
+        return;
+      }
+      position = free;
+    }
     // Use the resolved drawing's address even when the diagram was selected implicitly.
     apply({ type: 'create', id: freshId(type), parent, elementType: type, name: label,
-      x, y, attachedTo: host?.id }, label + ' added', active.key);
+      ...position, attachedTo: host?.id }, label + ' added', active.key);
   }
 
   function keyboard(event: KeyboardEvent) {
