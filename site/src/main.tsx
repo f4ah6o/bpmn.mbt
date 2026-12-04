@@ -7,7 +7,7 @@ import type {
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import { readBpmnFile } from './bpmn-file';
-import { poolTaskPosition } from './pool-placement';
+import { poolPalettePosition, poolPaletteSize } from './pool-placement';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 
@@ -940,6 +940,7 @@ function App() {
   const [simulationProcess, setSimulationProcess] = useState('');
   const [simulationStart, setSimulationStart] = useState('');
   const [startedSimulationProcess, setStartedSimulationProcess] = useState('');
+  const canvas = useRef<HTMLElement>(null);
 
   const editable = mode === 'Modeler';
   const preview = useMemo(() => state.model.elements.some((e) => e.type_name === 'bpmndi:BPMNDiagram') ? state : bpmn.layout(state), [state]);
@@ -1444,6 +1445,7 @@ function App() {
     const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
     let parent: string | undefined;
     let implicitParticipant: number | undefined;
+    const poolSize = poolPaletteSize(type);
     if (type === 'Participant') {
       if (planeRoot.type_name === 'bpmn:Collaboration') parent = planeRoot.id;
     } else if (useParent) {
@@ -1466,7 +1468,7 @@ function App() {
         const process = processTarget === undefined ? undefined : planeElements[processTarget];
         if (process?.type_name === 'bpmn:Process' && process.uri === MODEL && process.parent === 0) {
           parent = process.id;
-          if (type === 'Task' || type === 'UserTask' || type === 'ServiceTask') {
+          if (poolSize) {
             const laneSets = new Set(planeElements.flatMap((element, index) =>
               element.parent === processTarget && element.uri === MODEL && element.type_name === 'bpmn:LaneSet' ? [index] : []));
             const hasLanes = planeElements.some(element => element.parent !== undefined && laneSets.has(element.parent) &&
@@ -1483,13 +1485,14 @@ function App() {
       x: host ? host.bounds.x + host.bounds.width - 44 : parentShape ? parentShape.bounds.x + 30 : drawing.viewport.x + 70,
       y: host ? host.bounds.y + host.bounds.height - 18 : parentShape ? parentShape.bounds.y + 45 : drawing.viewport.y + drawing.viewport.height - 36,
     };
-    if (implicitParticipant !== undefined) {
+    if (implicitParticipant !== undefined && poolSize) {
       const pool = visibleParticipantPool(preview, details, active.planeIndex, implicitParticipant);
       if (!pool) {
         setError(`Cannot place ${label} without one visible pool shape on this diagram.`);
         return;
       }
-      const free = poolTaskPosition(pool, drawing.shapes);
+      const rendered = canvas.current?.querySelector<SVGSVGElement>('.stage-drawing > svg');
+      const free = poolPalettePosition(pool, drawing.shapes, poolSize, label, rendered);
       if (!free) {
         setError(`No free space in this pool for ${label}. Move existing elements or enlarge the pool, then try again.`);
         return;
@@ -1751,7 +1754,7 @@ function App() {
             })}</ul> : <p class="muted">This diagram is empty.</p>}
           </section>
         </aside>
-        <section class="canvas panel" aria-label="BPMN drawing">
+        <section ref={canvas} class="canvas panel" aria-label="BPMN drawing">
           <Diagram drawing={drawing} shapeKeys={details.shape_keys} edgeKeys={details.edge_keys} svg={svg} selection={selection} lintIds={lintIds} tokenIds={tokenIds}
             editable={editable} onSelect={select} onSelectArea={items => { setProcessSettingsSelection(''); updateSelection(items); }} onEdit={edit}
             onMove={move} append={append} onAppend={({ source, diagramKey }) => apply({
