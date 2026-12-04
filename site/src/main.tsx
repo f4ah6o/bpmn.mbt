@@ -135,10 +135,10 @@ function drawingPlane(preview: Document, details: DetailedDrawing) {
   if (plane.type_name === 'bpmndi:BPMNPlane') return { diagram, plane, planeIndex, key };
 }
 
-function planeTarget(preview: Document, planeIndex: number) {
-  const { elements, references } = preview.model;
-  if (elements[planeIndex].attributes.filter(attribute => attribute.uri === '' && attribute.name === 'bpmnElement').length !== 1) return;
-  const refs = references.filter(ref => ref.owner === planeIndex && ref.property === 'bpmnElement');
+function uniqueAttributeTarget(document: Document, owner: number, property: string) {
+  const { elements, references } = document.model;
+  if (elements[owner].attributes.filter(attribute => attribute.uri === '' && attribute.name === property).length !== 1) return;
+  const refs = references.filter(ref => ref.owner === owner && ref.property === property);
   const target = refs[0]?.target;
   if (refs.length !== 1 || target === undefined) return;
   const id = elements[target]?.id;
@@ -165,7 +165,7 @@ function activeProcess(state: Document, preview: Document, details: DetailedDraw
       root?.uri !== MODEL || root.tag !== 'definitions' || root.type_name !== 'bpmn:Definitions' ||
       plane.uri !== BPMNDI || plane.tag !== 'BPMNPlane' || (plane.id && !uniqueId(plane.id))) return;
 
-  const target = planeTarget(preview, planeIndex);
+  const target = uniqueAttributeTarget(preview, planeIndex, 'bpmnElement');
   if (target === undefined) return;
   const process = elements[target];
   if (process.type_name !== 'bpmn:Process' || process.uri !== MODEL || process.tag !== 'process' ||
@@ -1422,29 +1422,35 @@ function App() {
   function add(type: string, label: string) {
     const incompatibleOwner = 'Select a compatible process, subprocess or collaboration.';
     const active = drawingPlane(preview, details);
-    const target = active && planeTarget(preview, active.planeIndex);
+    const target = active && uniqueAttributeTarget(preview, active.planeIndex, 'bpmnElement');
     if (!active || target === undefined) { setError(incompatibleOwner); return; }
     const planeElements = preview.model.elements;
     const planeRoot = planeElements[target];
     const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
-    if (type !== 'Participant' && type !== 'BoundaryEvent' && !useParent &&
-        planeRoot.type_name === 'bpmn:Collaboration' &&
-        planeRoot.uri === MODEL && planeRoot.parent === 0 &&
-        planeElements.filter(element => element.parent === target && element.uri === MODEL &&
-          element.type_name === 'bpmn:Participant').length > 1) {
-      setError(`Cannot add a standalone ${label} on a collaboration diagram with multiple pools.`);
-      return;
+    let parent: string | undefined;
+    if (type === 'Participant') {
+      if (planeRoot.type_name === 'bpmn:Collaboration') parent = planeRoot.id;
+    } else if (useParent) {
+      parent = selected;
+    } else if (type === 'BoundaryEvent') {
+      if (entry?.parent !== undefined) parent = elements[entry.parent]?.id;
+    } else if (planeRoot.type_name === 'bpmn:Process') {
+      parent = planeRoot.id;
+    } else if (planeRoot.type_name === 'bpmn:Collaboration' && planeRoot.uri === MODEL && planeRoot.parent === 0) {
+      const participants = planeElements.flatMap((element, index) =>
+        element.parent === target && element.uri === MODEL && element.type_name === 'bpmn:Participant' ? [index] : []);
+      if (participants.length > 1) {
+        setError(`Cannot add a standalone ${label} on a collaboration diagram with multiple pools.`);
+        return;
+      }
+      // Only the displayed collaboration can supply the implicit process. Use the
+      // participant's resolved QName rather than looking for a process by raw text.
+      if (participants.length === 1) {
+        const processTarget = uniqueAttributeTarget(preview, participants[0], 'processRef');
+        const process = processTarget === undefined ? undefined : planeElements[processTarget];
+        if (process?.type_name === 'bpmn:Process' && process.uri === MODEL && process.parent === 0) parent = process.id;
+      }
     }
-    // The collaboration fallback prefers a process referenced by a participant.
-    const defaultParent = planeRoot.type_name === 'bpmn:Process' ? planeRoot.id
-      : planeRoot.type_name === 'bpmn:Collaboration'
-        ? processes.find((process) => elements.some((e) => e.type_name === 'bpmn:Participant' && value(e, 'processRef') === process.id))?.id
-          || processes[0]?.id
-        : undefined;
-    const parent = type === 'Participant'
-      ? planeRoot.type_name === 'bpmn:Collaboration' && planeRoot.id
-      : useParent ? selected : type === 'BoundaryEvent' && entry?.parent !== undefined
-        ? elements[entry.parent]?.id : defaultParent;
     if (!parent) { setError(incompatibleOwner); return; }
     const host = type === 'BoundaryEvent' ? selectionShape : undefined;
     const parentShape = useParent ? selectionShape : undefined;

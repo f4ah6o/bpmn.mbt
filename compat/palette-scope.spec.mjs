@@ -130,6 +130,92 @@ test('standalone Task and User task use the active one-pool collaboration despit
   }
 });
 
+const separateProcessA = '<bpmn:process id="PA"><bpmn:task id="A" name="Existing A"/></bpmn:process>';
+const poolShape = (pool, node) => `<bpmndi:BPMNShape id="${pool}_di" bpmnElement="${pool}" isHorizontal="true"><dc:Bounds x="100" y="100" width="780" height="180"/></bpmndi:BPMNShape>
+  <bpmndi:BPMNShape id="${node}_di" bpmnElement="${node}"><dc:Bounds x="270" y="145" width="120" height="75"/></bpmndi:BPMNShape>`;
+const separateDiagramA = `<bpmndi:BPMNDiagram id="DA"><bpmndi:BPMNPlane id="PlaneA" bpmnElement="CA">${poolShape('PoolA', 'A')}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`;
+const separateCollaborations = (poolAttributes, extraProcess = '') => `<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" targetNamespace="urn:separate">
+  ${separateProcessA}
+  <bpmn:process id="PB"><bpmn:task id="B" name="Existing B"/></bpmn:process>
+  ${extraProcess}
+  <bpmn:collaboration id="CA"><bpmn:participant id="PoolA" processRef="PA"/></bpmn:collaboration>
+  <bpmn:collaboration id="CB"><bpmn:participant id="PoolB" ${poolAttributes}/></bpmn:collaboration>
+  ${separateDiagramA}
+  <bpmndi:BPMNDiagram id="DB"><bpmndi:BPMNPlane id="PlaneB" bpmnElement="CB">${poolShape('PoolB', 'B')}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+
+for (const [name, poolAttributes] of [
+  ['bare processRef', 'processRef="PB"'],
+  ['locally declared QName', 'xmlns:scope="urn:separate" processRef="scope:PB"'],
+]) {
+  test(`palette uses the second independent single-pool diagram · ${name}`, async ({ page }) => {
+    await page.goto('/');
+    await open(page, 'separate-collaborations', separateCollaborations(poolAttributes));
+    await diagram(page).selectOption('DB');
+    await expect(item(page, 'Existing B Task')).toBeVisible();
+    const before = await exportedXml(page);
+
+    await button(page, 'Task').click();
+    await expect(item(page, 'Task Task', true)).toBeVisible();
+    const afterTask = await exportedXml(page);
+    await button(page, 'User task').click();
+    await expect(item(page, 'User task User Task', true)).toBeVisible();
+    const after = await exportedXml(page);
+    const { elements, references } = bpmn.parse(after).model;
+    for (const id of ['Task_1', 'UserTask_1']) {
+      const index = elements.findIndex(element => element.id === id);
+      expect(elements[elements[index]?.parent]?.id).toBe('PB');
+      const shapes = references.filter(ref => ref.property === 'bpmnElement' && ref.target === index)
+        .map(ref => elements[ref.owner]);
+      expect(shapes.map(shape => [shape.type_name, elements[shape.parent].id])).toEqual([['bpmndi:BPMNShape', 'PlaneB']]);
+    }
+    expect(after).toContain(separateProcessA);
+    expect(after).toContain(separateDiagramA);
+    const authoredPool = /<bpmn:participant\b[^>]*\bid="PoolB"[^>]*\/>/;
+    expect(before.match(authoredPool)?.[0]).toBeTruthy();
+    expect(after.match(authoredPool)?.[0]).toBe(before.match(authoredPool)?.[0]);
+
+    await button(page, 'Undo').click();
+    expect(await exportedXml(page)).toBe(afterTask);
+    await button(page, 'Undo').click();
+    expect(await exportedXml(page)).toBe(before);
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Redo').click();
+    expect(await exportedXml(page)).toBe(afterTask);
+    await button(page, 'Redo').click();
+    expect(await exportedXml(page)).toBe(after);
+    await expect(button(page, 'Redo')).toBeDisabled();
+
+    await open(page, 'separate-collaborations-reopened', after);
+    await expect(item(page, 'Existing A Task')).toBeVisible();
+    await expect(item(page, 'Task Task')).toHaveCount(0);
+    await diagram(page).selectOption('DB');
+    await expect(item(page, 'Task Task')).toBeVisible();
+    await expect(item(page, 'User task User Task')).toBeVisible();
+    expect(await exportedXml(page)).toBe(after);
+  });
+}
+
+for (const [name, attributes, extraProcess] of [
+  ['black-box pool', ''],
+  ['unresolved processRef', 'processRef="Missing"'],
+  ['foreign QName with a local lookalike', 'xmlns:scope="urn:foreign" processRef="scope:PB"'],
+  ['duplicate local process ID', 'processRef="PB"', '<bpmn:process id="PB"/>'],
+]) {
+  test(`palette leaves collaboration unchanged · ${name}`, async ({ page }) => {
+    await page.goto('/');
+    await open(page, 'separate-collaborations-invalid', separateCollaborations(attributes, extraProcess));
+    await diagram(page).selectOption('DB');
+    const before = await exportedXml(page);
+    await button(page, 'Task').click();
+    await expect(page.getByRole('alert')).toContainText('Select a compatible process, subprocess or collaboration.');
+    await expect(item(page, 'Task Task')).toHaveCount(0);
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(button(page, 'Redo')).toBeDisabled();
+    expect(await exportedXml(page)).toBe(before);
+  });
+}
+
 const typedProcess = secondProcess.replace('<bpmn:process', '<bpmn:rootElement xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tProcess"')
   .replace('</bpmn:process>', '</bpmn:rootElement>');
 const padding = '&#32;&#9;&#10;&#13;';
