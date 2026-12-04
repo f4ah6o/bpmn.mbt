@@ -75,6 +75,11 @@ function readFile(file: File): Promise<string> {
   return file.text();
 }
 
+function confirmBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = 'true'; // Legacy browsers also check returnValue.
+}
+
 type SelectionItem = { id: string; key: string };
 type ReconnectOwner = SelectionItem & { diagramKey?: string; requestedDiagram: string };
 
@@ -871,6 +876,7 @@ function App() {
   const [state, setState] = useState<EditorState>(() => editor.state());
   const editorRef = useRef(editor);
   const checkpointXml = useRef(state.xml);
+  useLayoutEffect(() => () => window.removeEventListener('beforeunload', confirmBeforeUnload), []);
   const [filename, setFilename] = useState('Request intake');
   const [mode, setMode] = useState<Mode>('Modeler');
   const [tab, setTab] = useState<Tab>('properties');
@@ -1103,6 +1109,7 @@ function App() {
   }
 
   function updateDocumentState(next: EditorState, defaultDetails?: DetailedDrawing) {
+    syncBeforeUnload(next.xml);
     const tokens = templateApplyTokens.current;
     const pending = pendingTemplateApplies.current;
     // Invalidate removed targets synchronously, even if Undo restores them before rendering.
@@ -1343,8 +1350,17 @@ function App() {
     } catch (error) { setError(errorText(error)); }
   }
 
+  function hasUnsavedChanges(xml: string) {
+    return xml !== checkpointXml.current;
+  }
+
+  function syncBeforeUnload(xml: string) {
+    if (hasUnsavedChanges(xml)) window.addEventListener('beforeunload', confirmBeforeUnload);
+    else window.removeEventListener('beforeunload', confirmBeforeUnload);
+  }
+
   function confirmReplacement(action: 'New' | 'Open') {
-    return editorRef.current.state().xml === checkpointXml.current || window.confirm(
+    return !hasUnsavedChanges(editorRef.current.state().xml) || window.confirm(
       `You have unsaved BPMN changes. Choose OK to discard them and continue with ${action}, or Cancel to keep editing.`,
     );
   }
@@ -1371,6 +1387,7 @@ function App() {
     stopSimulation();
     editorRef.current = next;
     checkpointXml.current = nextState.xml;
+    syncBeforeUnload(nextState.xml);
     setEditor(next);
     setState(nextState);
     setFilename(filename);
@@ -1639,6 +1656,7 @@ function App() {
           <button onClick={() => {
             download(filename + '.bpmn', state.xml, 'application/xml');
             checkpointXml.current = state.xml;
+            syncBeforeUnload(editorRef.current.state().xml);
           }}>BPMN ↓</button>
           <button onClick={() => {
             try {
