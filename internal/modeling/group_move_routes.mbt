@@ -1,5 +1,32 @@
 ///|
-fn standard_group_task(task : @model.Entry) -> Bool {
+fn builtin_group_task_declaration(
+  doc : Document,
+  name : String,
+  tag : String,
+) -> Bool {
+  let key = "bpmn:" + name
+  let uri = @model.bpmn
+  // Matching registry keys alone cannot distinguish a descriptor replacement.
+  doc.registry.type_for(uri, tag) == key &&
+  doc.registry.xsi_type(uri, "t" + name) == Some(key) &&
+  !doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(fields) &&
+        fields.get("name") is Some(String(type_name)) else {
+        return false
+      }
+      type_name == key || (bpmn_prefix && type_name == name)
+    })
+  })
+}
+
+///|
+fn standard_group_task(doc : Document, task : @model.Entry) -> Bool {
   guard task.kind.split_once(":") is Some((prefix, task_name)) &&
     prefix == "bpmn" else {
     return false
@@ -19,9 +46,18 @@ fn standard_group_task(task : @model.Entry) -> Bool {
     | "ReceiveTask") else {
     return false
   }
-  let direct = tag == name[:1].to_owned().to_lower() + name[1:].to_owned()
-  (direct || tag == "flowElement") &&
-  has_canonical_route_type(task, @model.bpmn, "t" + name, direct)
+  let concrete_tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
+  let direct = tag == concrete_tag
+  guard has_canonical_route_type(task, @model.bpmn, "t" + name, direct) else {
+    return false
+  }
+  if direct || tag == "flowElement" {
+    return true
+  }
+  tag == "task" &&
+  builtin_group_task_declaration(doc, "Task", tag) &&
+  builtin_group_task_declaration(doc, name, concrete_tag) &&
+  doc.is_a(task, "bpmn:Task")
 }
 
 ///|
@@ -138,7 +174,7 @@ pub fn preserve_group_routes(
       !duplicates.contains(id(shape)) &&
       original.resolve_ref_attribute(shape, "bpmnElement") is Some(task) &&
       identified_entry(task, duplicates) &&
-      standard_group_task(task) &&
+      standard_group_task(original, task) &&
       unique_geometry_child(shape.node, @model.dc, "Bounds").bind(read_bounds)
       is Some(before) &&
       next_members.get(i).bind(bounds_node).bind(read_bounds) is Some(after) &&

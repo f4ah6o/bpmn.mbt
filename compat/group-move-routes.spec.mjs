@@ -119,10 +119,14 @@ for (const scenario of [
   { name: 'keyboard right', key: 'Shift+ArrowRight', delta: [20, 0], reverse: false },
   { name: 'keyboard up in reverse selection order', key: 'Shift+ArrowUp', delta: [0, -20], reverse: true },
   { name: 'pointer drop in reverse selection order', reverse: true },
+  { name: 'keyboard right with a declared user task', key: 'Shift+ArrowRight', delta: [20, 0], typed: true },
 ]) {
   test(`Modeler preserves an authored task route after ${scenario.name}`, async ({ page }, info) => {
+    const source = scenario.typed ? fixture.replace('<bpmn:userTask id="A"',
+      '<bpmn:task xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tUserTask" id="A"') : fixture;
+    if (scenario.typed) await validateDownloadedXml(info.outputPath('input.bpmn'), source);
     await page.goto('/');
-    await openXml(page, 'group-route', fixture);
+    await openXml(page, 'group-route', source);
     const stage = page.getByTestId('diagram');
     const shape = id => stage.locator(`[data-element="${id}"] rect`).first();
     const route = id => stage.locator(`[data-element="${id}"] polyline`).first();
@@ -177,6 +181,9 @@ for (const scenario of [
     await expectMovedDiagram();
     const after = await downloadXml(page);
     const exported = bpmn.parse(after);
+    if (scenario.typed) {
+      expect(exported.model.elements.find(element => element.id === 'A').type_name).toBe('bpmn:UserTask');
+    }
     const edge = bpmn.draw(exported, 'Diagram1').edges.find(e => e.id === 'Route');
     expect(edge.points.map(({ x, y }) => [x, y])).toEqual(translated);
     expect(edge.label_bounds).toEqual({ x: 295 + dx, y: 72 + dy, width: 60, height: 18 });

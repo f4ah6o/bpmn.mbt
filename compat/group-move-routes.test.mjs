@@ -147,6 +147,73 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     } finally { generic.dispose(); }
   });
 
+  test('a physical task head requires a canonical built-in Task subtype · ' + backend, () => {
+    const uri = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
+    const typedTask = (type, declarations = '', head = 'bpmn:task') =>
+      xml.replace('<bpmn:userTask id="A"',
+        `<${head} xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" ${declarations} xsi:type="${type}" id="A"`);
+    const typed = typedTask('bpmn:tUserTask');
+    const schema = JSON.parse(readFileSync(new URL('../upstream/schema/bpmn.json', import.meta.url)));
+    const shadow = (name, prefix = 'bpmn', typePrefix = 't') => {
+      const type = schema.types.find(type => type.name === name);
+      return [{
+        name: 'Shadow', uri, prefix, xml: { tagAlias: 'lowerCase', typePrefix },
+        types: [{ ...type, superClass: type.superClass.map(parent => 'bpmn:' + parent) }],
+      }];
+    };
+    const moves = destinations(20, 0);
+    const cases = [
+      ['scoped standard type', typed, true, 'bpmn:UserTask'],
+      ['bare type in the default BPMN namespace', typedTask('tUserTask', `xmlns="${uri}"`), true, 'bpmn:UserTask'],
+      ['existing flowElement head', typedTask('bpmn:tUserTask', '', 'bpmn:flowElement'), true, 'bpmn:UserTask'],
+      ['foreign type', typedTask('v:tUserTask', 'xmlns:v="urn:vendor"'), false, 'bpmn:Task'],
+      ['rebound type prefix', typedTask('bpmn:tUserTask', `xmlns:bpmn="urn:vendor" xmlns:m="${uri}"`, 'm:task'),
+        false, 'bpmn:Task'],
+      ['bare type outside the default BPMN namespace', typedTask('tUserTask'), false, 'bpmn:Task'],
+      ['noncanonical alias', typedTask('bpmn:UserTask'), false, 'bpmn:UserTask'],
+      ['unknown type', typedTask('bpmn:tMissingTask'), false, 'bpmn:Task'],
+      ['invalid QName', typedTask('bpmn:tUserTask:extra'), false, 'bpmn:Task'],
+      ['non-Task derivation', typedTask('bpmn:tExclusiveGateway'), false, 'bpmn:ExclusiveGateway'],
+      ['same-key replacement of the physical head', typed, false, 'bpmn:UserTask', shadow('Task')],
+      ['same-key replacement of the subtype', typed, false, 'bpmn:UserTask', shadow('UserTask')],
+      ['qualified replacement key under another prefix', typed, false, 'bpmn:UserTask', [{
+        name: 'Shadow', uri: 'urn:vendor', prefix: 'vendor',
+        types: [{ name: 'bpmn:UserTask', superClass: ['bpmn:Task'] }],
+      }]],
+      ['shadowed physical tag', typed, false, 'bpmn:UserTask', shadow('Task', 'vendor')],
+      ['shadowed physical schema type', typed, false, 'bpmn:UserTask', [{
+        name: 'Shadow', uri, prefix: 'vendor', types: [{ name: 'tTask' }],
+      }]],
+      ['shadowed subtype tag with canonical xsi:type still indexed', typed, false, 'bpmn:UserTask',
+        shadow('UserTask', 'vendor', 'vendor')],
+    ];
+    for (const [name, source, preserves, kind, extensions] of cases) {
+      const editor = api.createEditor({ xml: source, extensions });
+      const legacy = api.createEditor({ xml: source, extensions });
+      try {
+        assert.equal(editor.state().model.elements.find(element => element.id === 'A').type_name, kind, name);
+        const before = editor.state();
+        assert.equal(editor.draw(diagram).shapes.filter(shape => ['A', 'B'].includes(shape.id)).length, 2, name);
+        const ordinary = legacyMove(legacy, moves);
+        const after = editor.moveSelection(moves, diagram);
+        if (preserves) {
+          assert.deepEqual(coordinates(route(editor)), authored.map(([x, y]) => [x + 20, y]), name);
+          assert.deepEqual(route(editor).label_bounds, { ...label, x: 315 }, name);
+          assert.deepEqual(semantic(after), semantic(before), name);
+          assert.equal(editor.undo().xml, before.xml, name);
+          assert.equal(editor.redo().xml, after.xml, name);
+        } else {
+          assert.equal(after.xml, ordinary.xml, name);
+          assert.equal(route(editor).points.length, 4, name);
+          assert.deepEqual(route(editor).label_bounds, label, name);
+        }
+      } finally {
+        legacy.dispose();
+        editor.dispose();
+      }
+    }
+  });
+
   test('fractional group moves use the exact shared operation delta · ' + backend, () => {
     const delta = { x: 20, y: -20 };
     const moves = [
