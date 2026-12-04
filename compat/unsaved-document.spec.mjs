@@ -75,12 +75,12 @@ async function expectDraft(page) {
 
 async function deferReads(page, names) {
   await page.addInitScript(names => {
-    const text = File.prototype.text;
+    const arrayBuffer = File.prototype.arrayBuffer;
     window.pendingBpmnReads = new Map();
-    File.prototype.text = function () {
-      if (!names.includes(this.name)) return text.call(this);
+    File.prototype.arrayBuffer = function () {
+      if (!names.includes(this.name)) return arrayBuffer.call(this);
       return new Promise((resolve, reject) => {
-        window.pendingBpmnReads.set(this.name, () => text.call(this).then(resolve, reject));
+        window.pendingBpmnReads.set(this.name, () => arrayBuffer.call(this).then(resolve, reject));
       });
     };
   }, names.map(name => name + '.bpmn'));
