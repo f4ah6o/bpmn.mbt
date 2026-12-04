@@ -23,7 +23,8 @@ pub fn Simulator::boundary_targets(self : Simulator) -> Array[BoundaryTarget] {
       continue
     }
     for token in self.tokens {
-      if token.at == host_id {
+      if token.at == host_id &&
+        !self.fired_durations.contains((boundary.index, token.serial)) {
         result.push({
           boundary_id,
           host_id,
@@ -35,7 +36,10 @@ pub fn Simulator::boundary_targets(self : Simulator) -> Array[BoundaryTarget] {
     let frames = self.frames.keys().to_array()
     frames.sort()
     for frame_id in frames {
-      if self.frames[frame_id].subprocess == host_id {
+      let frame = self.frames[frame_id]
+      // Entering the subprocess preserves the activation of the original token.
+      if frame.subprocess == host_id &&
+        !self.fired_durations.contains((boundary.index, frame.entry_token)) {
         result.push({
           boundary_id,
           host_id,
@@ -123,7 +127,10 @@ pub fn Simulator::trigger_boundary(
     )
   }
   self.diagnostics.clear()
-  if !["false", "0"].contains(@model_ops.attr(boundary, "cancelActivity")) {
+  let non_interrupting = ["false", "0"].contains(
+    @model_ops.attr(boundary, "cancelActivity"),
+  )
+  if !non_interrupting {
     let canceled = self.tokens.filter(t => {
       t.serial == serial ||
       frame
@@ -160,6 +167,10 @@ pub fn Simulator::trigger_boundary(
   let event = { serial, at: boundary_id, arrived_by: None, frame: scope, }
   for flow in flows {
     emit_flow(self, event, flow, scope)
+  }
+  if non_interrupting &&
+    @simulation.literal_boundary_duration(self.doc, boundary) {
+    self.fired_durations.insert((boundary.index, serial))
   }
   self.state()
 }

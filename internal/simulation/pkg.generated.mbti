@@ -13,6 +13,8 @@ pub fn choose_flows(@bpmn_moddle.Document, @bpmn_moddle.Entry, Array[@bpmn_moddl
 
 pub fn expanded(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
 
+pub fn literal_boundary_duration(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
 pub fn unsupported(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
 
 pub fn validate_graph(@bpmn_moddle.Document, String, String?) -> (@graph.Connections, Array[@bpmn_moddle.Diagnostic])

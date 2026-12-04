@@ -531,6 +531,179 @@ pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
 }
 
 ///|
+pub fn literal_boundary_duration(
+  doc : Document,
+  boundary : @model.Entry,
+) -> Bool {
+  // An explicit xsi:type can resolve even when the physical tag is shadowed.
+  guard standard_bpmn(doc, boundary, "BoundaryEvent", generic="flowElement") &&
+    (if boundary.node.name_part == "flowElement" {
+      standard_flow_element_head(doc)
+    } else {
+      doc.registry.type_for(@model.bpmn, "boundaryEvent") == boundary.kind
+    }) &&
+    event_defs(doc, boundary) is [timer] &&
+    timer.parent == Some(boundary.index) &&
+    standard_bpmn(doc, timer, "TimerEventDefinition", generic="eventDefinition") &&
+    (if timer.node.name_part == "eventDefinition" {
+      doc.registry.type_for(@model.bpmn, "eventDefinition") ==
+      "bpmn:EventDefinition"
+    } else {
+      doc.registry.type_for(@model.bpmn, "timerEventDefinition") == timer.kind
+    }) &&
+    !doc
+    .children(boundary)
+    .any(child => {
+      child.node.uri == @model.bpmn &&
+      child.node.name_part == "eventDefinitionRef"
+    }) &&
+    !boundary.node.attributes.any(attr => {
+      (attr.uri == "" || attr.uri == @model.bpmn) &&
+      attr.name_part == "eventDefinitionRef"
+    }) else {
+    return false
+  }
+  // BPMN metadata can accompany the timer. Any other child must be the
+  // single time spec, including when foreign lookalikes are present.
+  let specs = doc
+    .children(timer)
+    .filter(child => {
+      !standard_bpmn(doc, child, "Documentation") &&
+      !standard_bpmn(doc, child, "ExtensionElements")
+    })
+  // The duration property has no direct tag mapping in the standard registry.
+  guard specs is [duration] &&
+    duration.node.uri == @model.bpmn &&
+    duration.node.name_part == "timeDuration" &&
+    doc.registry.type_for(@model.bpmn, "timeDuration") == "" &&
+    duration.node.children().is_empty() &&
+    doc.registry
+    .properties(timer.kind)
+    .any(property => {
+      property.uri == @model.bpmn &&
+      property.name == "timeDuration" &&
+      property.kind == "bpmn:Expression" &&
+      !property.attribute &&
+      !property.body &&
+      !property.reference
+    }) &&
+    timer.node.text().trim(chars=" \t\r\n").is_empty() else {
+    return false
+  }
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  // A canonical BPMN expression type may carry literal text. Language,
+  // resource, and other attributes may change how that text is interpreted.
+  guard duration.node.attributes.all(attr => {
+    (attr.uri == "" && attr.name_part == "id") ||
+    (attr.uri == xsi && attr.name_part == "type")
+  }) else {
+    return false
+  }
+  let canonical_types = ["BoundaryEvent", "TimerEventDefinition", "Expression"]
+  if boundary.node.name_part == "flowElement" {
+    canonical_types.push("FlowElement")
+  }
+  if timer.node.name_part == "eventDefinition" {
+    canonical_types.push("EventDefinition")
+  }
+  let expression = "bpmn:Expression"
+  if duration.node.get("type", uri=xsi) is Some(value) {
+    guard scoped_type_name(duration, value, @model.bpmn) is Some(schema_type) else {
+      return false
+    }
+    let kind = match schema_type {
+      "tExpression" => expression
+      "tFormalExpression" => "bpmn:FormalExpression"
+      _ => return false
+    }
+    // A padded canonical QName can leave the entry indexed as the slot's
+    // declared Expression. Recognize it here without changing that index.
+    guard doc.registry.xsi_type(@model.bpmn, schema_type) == Some(kind) &&
+      (
+        duration.kind == kind ||
+        (
+          duration.kind == expression &&
+          value.trim(chars=" \t\r\n").length() < value.length()
+        )
+      ) else {
+      return false
+    }
+    if schema_type == "tFormalExpression" {
+      canonical_types.push("FormalExpression")
+    }
+  } else {
+    guard duration.kind == expression else { return false }
+  }
+  !duration_descriptors_replaced(doc, canonical_types) &&
+  literal_duration(duration.node.text().trim(chars=" \t\r\n"))
+}
+
+///|
+fn duration_descriptors_replaced(doc : Document, names : Array[String]) -> Bool {
+  // A replacement can keep the same tag, xsi:type, or property declaration.
+  doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(entry_fields) &&
+        entry_fields.get("name") is Some(String(key)) else {
+        return false
+      }
+      names.any(name => key == "bpmn:" + name || (bpmn_prefix && key == name))
+    })
+  })
+}
+
+///|
+// Recognize positive literal durations with ordered date and time units.
+// Only seconds may have a fraction. Check positivity without converting digits.
+fn literal_duration(value : StringView) -> Bool {
+  let body = match value {
+    ['P', .. body] => body
+    _ => return false
+  }
+  let mut time = false
+  let mut last_unit = 0
+  let mut digits = false
+  let mut fraction = false
+  let mut nonzero = false
+  for char in body {
+    if char >= '0' && char <= '9' {
+      digits = true
+      nonzero = nonzero || char != '0'
+      continue
+    }
+    if char == '.' && time && digits && !fraction {
+      fraction = true
+      digits = false
+      continue
+    }
+    if char == 'T' && !time && !digits && !fraction {
+      time = true
+      continue
+    }
+    guard digits else { return false }
+    let unit = match (time, char) {
+      (false, 'Y') => 1
+      (false, 'M') => 2
+      (false, 'D') => 3
+      (true, 'H') => 4
+      (true, 'M') => 5
+      (true, 'S') => 6
+      _ => return false
+    }
+    guard unit > last_unit && (!fraction || char == 'S') else { return false }
+    last_unit = unit
+    digits = false
+    fraction = false
+  }
+  nonzero && !digits && !fraction && last_unit > (if time { 3 } else { 0 })
+}
+
+///|
 pub(all) enum Routing {
   Waiting(String, String)
   Advance(Array[@model.Entry])

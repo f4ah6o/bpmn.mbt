@@ -48,6 +48,7 @@ pub struct Simulator {
   start : String
   tokens : Array[Token]
   priv frames : Map[Int32, Frame]
+  priv fired_durations : Set[(Int32, Int32)]
   transitions : Array[Transition]
   diagnostics : Array[Diagnostic]
   mut next : Int32
@@ -74,6 +75,7 @@ pub fn Simulator::new(
     start,
     tokens: [],
     frames: {},
+    fired_durations: Set([]),
     transitions: [],
     diagnostics: [],
     next: 1,
@@ -110,6 +112,7 @@ pub fn Simulator::reset(self : Simulator) -> SimulationState {
   self.transitions.clear()
   self.diagnostics.clear()
   self.frames.clear()
+  self.fired_durations.clear()
   self.next = 1
   let start = add_token(self, self.start, None, 0)
   self.transitions.push({
