@@ -752,6 +752,7 @@ function Compare() {
   const [error, setError] = useState('');
   const [view, setView] = useState('semantic');
   const [sources, setSources] = useState(['','']);
+  const fileRequests = useRef([0, 0]);
   const result: DetailedDiff | null = useMemo(() => files[0] && files[1] ? bpmn.diffDetailed(files[0], files[1]) : null, [files]);
   return <main class="comparison">
     <h1>Compare diagrams</h1>
@@ -762,14 +763,18 @@ function Compare() {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (!file) return;
+            const request = ++fileRequests.current[index];
             try {
               const source = await readFile(file);
+              if (request !== fileRequests.current[index]) return;
               const parsed = bpmn.parse(source);
               setSources((old) => old.map((item,i) => index === i ? source : item));
               setFiles((old) => old.map((item, i) => index === i ? parsed : item));
               setNames((old) => old.map((item, i) => index === i ? file.name : item));
               setError('');
-            } catch (error) { setError(errorText(error)); }
+            } catch (error) {
+              if (request === fileRequests.current[index]) setError(errorText(error));
+            }
           }} />
         </label>
         <span>{names[index] || 'Choose a BPMN file'}</span>
