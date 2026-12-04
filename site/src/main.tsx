@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
   ArrangeMode, Bounds, Command, DetailedDiff, DetailedDrawing, DiAddress, Diagnostic, Document,
-  DefaultFlowChoice, Drawing, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
+  DefaultFlowChoice, Drawing, Editor, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -906,6 +906,7 @@ function App() {
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   // File reads can finish between renders. Commit against this Map, then publish it for rendering.
   const templateCatalog = useRef(templates);
+  const pendingTemplateApplies = useRef(new Set<{ editor: Editor; id: string }>());
   const nameInput = useRef<HTMLInputElement>(null);
   const annotationInput = useRef<HTMLTextAreaElement>(null);
   const selectionTitle = useRef<HTMLHeadingElement>(null);
@@ -1092,6 +1093,11 @@ function App() {
   }
 
   function updateDocumentState(next: EditorState, defaultDetails?: DetailedDrawing) {
+    const pending = pendingTemplateApplies.current;
+    // Once removed, a target cannot reclaim an in-flight Apply by reusing its ID.
+    for (const request of pending) {
+      if (!next.model.elements.some(entry => entry.id === request.id)) pending.delete(request);
+    }
     const owner = reconnectRef.current;
     if (owner) {
       if (!next.model.elements.some(entry => entry.id === owner.id)) {
@@ -1342,6 +1348,7 @@ function App() {
       next.dispose();
       return false;
     }
+    pendingTemplateApplies.current.clear();
     editorRef.current.dispose();
     stopSimulation();
     editorRef.current = next;
@@ -1467,15 +1474,27 @@ function App() {
   }
 
   async function templateFile(file: File, id: string) {
-    const input: Json = JSON.parse(await readFile(file));
-    const next = mergeCatalog(input);
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose one template definition to apply');
-    const appliedKey = templateKey(appliedTemplateId, appliedTemplateVersion);
-    const previous = templateCatalog.current.get(appliedKey);
-    if (appliedTemplateId && !previous && definitionKey(input) !== appliedKey) {
-      throw new Error('Load the exact applied template definition before changing it.');
+    const request = { editor, id };
+    const pending = pendingTemplateApplies.current;
+    const isCurrent = () => request.editor === editorRef.current && pending.has(request);
+    pending.add(request);
+    try {
+      const text = await readFile(file);
+      if (!isCurrent()) return;
+      const input: Json = JSON.parse(text);
+      const next = mergeCatalog(input);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose one template definition to apply');
+      const appliedKey = templateKey(appliedTemplateId, appliedTemplateVersion);
+      const previous = templateCatalog.current.get(appliedKey);
+      if (appliedTemplateId && !previous && definitionKey(input) !== appliedKey) {
+        throw new Error('Load the exact applied template definition before changing it.');
+      }
+      if (apply({ type: 'applyTemplate', id, template: input, previous }, 'Template applied')) publishCatalog(next);
+    } catch (error) {
+      if (isCurrent()) setError(errorText(error));
+    } finally {
+      pending.delete(request);
     }
-    if (apply({ type: 'applyTemplate', id, template: input, previous }, 'Template applied')) publishCatalog(next);
   }
 
   function beginSimulation() {
@@ -1973,10 +1992,10 @@ function App() {
                 </div>}
               </details>}
               {editable && !settingsProcess && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
-                onChange={async (event) => {
+                onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = '';
-                  if (file) try { await templateFile(file, selected); } catch (error) { setError(errorText(error)); }
+                  if (file) void templateFile(file, selected);
                 }} /></label>}
             </> : selection.length > 1 && editable
               ? <button class="danger" onClick={deleteSelection}>Delete selected elements</button>
