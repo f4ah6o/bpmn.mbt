@@ -264,3 +264,149 @@ test('omit Process settings for unsupported or ambiguous authored plane targets'
     });
   }
 });
+
+const pooled = await readFile(new URL('./fixtures/modeler/pool-process-settings.bpmn', import.meta.url), 'utf8');
+const pooledSettings = page => page.getByRole('button', { name: /^Process settings for pool / });
+const diagramElements = page => page.getByRole('complementary', { name: 'Diagram elements' });
+
+test('edit only the explicitly selected pool process, without changing simulation or diagram layout', async ({ page }) => {
+  const before = bpmn.parse(pooled).xml;
+  const enabled = before.replace('name="Review process" isExecutable="0"', 'name="Review process" isExecutable="true"');
+  await page.goto('/');
+  await load(page, 'pooled-workflow', pooled);
+  await expect(settings(page)).toHaveCount(0);
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save BPMN with preview layout', exact: true })).toHaveCount(0);
+
+  await diagramElements(page).getByRole('button', { name: /^Reviewer\b/ }).press('Enter');
+  await expect(pooledSettings(page)).toHaveAccessibleName('Process settings for pool Reviewer');
+  await pooledSettings(page).press('Enter');
+  const heading = page.getByRole('heading', { name: 'Review process', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(executable(page)).toHaveValue('false');
+  expect(await exportBpmn(page)).toBe(before);
+  await save(page).press('Enter');
+  expect(await exportBpmn(page)).toBe(before); // Saving the equivalent value preserves lexical "0".
+  await expect(undo(page)).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Simulate', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Process', exact: true })).toHaveValue('PA');
+  await pooledSettings(page).press('Enter');
+  await expect(heading).toBeFocused();
+  await executable(page).selectOption({ label: 'Yes' });
+  await save(page).press('Enter');
+  await expect(heading).toBeFocused();
+  expect(await exportBpmn(page)).toBe(enabled);
+  await undo(page).press('Enter');
+  await expect(executable(page)).toHaveValue('false');
+  expect(await exportBpmn(page)).toBe(before);
+  await redo(page).press('Enter');
+  await expect(executable(page)).toHaveValue('true');
+  expect(await exportBpmn(page)).toBe(enabled);
+
+  await load(page, 'pooled-review-reopened', enabled);
+  await expect(executable(page)).toHaveCount(0);
+  const customer = page.locator('.stage-drawing [data-element="PoolA"]');
+  await customer.click({ position: { x: 15, y: 25 } });
+  await expect(pooledSettings(page)).toHaveAccessibleName('Process settings for pool Customer');
+  await pooledSettings(page).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Intake process', exact: true })).toBeFocused();
+  await expect(executable(page)).toHaveValue('true');
+  await diagramElements(page).getByRole('button', { name: /^Existing A\b/ }).click();
+  await expect(executable(page)).toHaveCount(0);
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await diagramElements(page).getByRole('button', { name: /^Reviewer\b/ }).click();
+  await pooledSettings(page).press('Enter');
+  await expect(executable(page)).toHaveValue('true');
+  await page.getByRole('button', { name: 'Viewer', exact: true }).click();
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await expect(executable(page)).toHaveCount(0);
+  expect(await exportBpmn(page)).toBe(enabled);
+});
+
+test('do not offer pool settings for ambiguous ownership or selection', async ({ page }) => {
+  const reviewer = /^Reviewer\b/;
+  const cases = {
+    'black-box': pooled.replace(' processRef="tns:PB"', ''),
+    'unresolved': pooled.replace('processRef="tns:PB"', 'processRef="Missing"'),
+    'external-qname': pooled.replace('processRef="tns:PB"', 'xmlns:ext="urn:foreign" processRef="ext:PB"'),
+    'shared-process': pooled.replace('processRef="PA"', 'processRef="tns:PB"'),
+    'shared-across-collaboration': pooled.replace('<bpmndi:BPMNDiagram',
+      '<bpmn:collaboration id="Other"><bpmn:participant id="OtherPool" processRef="PB"/></bpmn:collaboration><bpmndi:BPMNDiagram'),
+    'duplicate-process': pooled.replace('<bpmn:collaboration', '<bpmn:process id="PB"/><bpmn:collaboration'),
+    'duplicate-representation': pooled.replace('</bpmndi:BPMNPlane>',
+      '<bpmndi:BPMNShape id="Duplicate" bpmnElement="PoolB"/></bpmndi:BPMNPlane>'),
+    'duplicate-di-identity': pooled.replace('id="A_di"', 'id="PoolB_di"'),
+    'duplicate-participant': pooled.replace('</bpmn:collaboration>',
+      '<bpmn:participant id="PoolB" name="Ambiguous" processRef="PA"/></bpmn:collaboration>'),
+  };
+  await page.goto('/');
+  for (const [name, source] of Object.entries(cases)) {
+    await test.step(name, async () => {
+      await load(page, 'pool-' + name, source);
+      await diagramElements(page).getByRole('button', { name: /^Reviewer\b|^Ambiguous\b/ }).first().click();
+      await expect(pooledSettings(page)).toHaveCount(0);
+      await expect(executable(page)).toHaveCount(0);
+      await expect(undo(page)).toBeDisabled();
+    });
+  }
+  await load(page, 'pool-multiple-selections', pooled);
+  const list = diagramElements(page);
+  await list.getByRole('button', { name: reviewer }).click();
+  await expect(pooledSettings(page)).toBeVisible();
+  await list.getByRole('button', { name: /^Customer\b/ }).click({ modifiers: ['Shift'] });
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await expect(executable(page)).toHaveCount(0);
+});
+
+test('revoke open pool settings on diagram switch but keep drafts across unrelated undo', async ({ page }) => {
+  const multi = pooled.replace(end, diagram('Direct', plane('PB', 'DirectPlane')) + end);
+  await page.goto('/');
+  await load(page, 'pool-stale-target', multi);
+  const list = diagramElements(page);
+  await list.getByRole('button', { name: /^Reviewer\b/ }).click();
+  await pooledSettings(page).press('Enter');
+  await executable(page).selectOption({ label: 'Yes' });
+  const diagrams = page.getByRole('combobox', { name: 'Diagram', exact: true });
+  await diagrams.selectOption('Direct');
+  await expect(executable(page)).toHaveCount(0);
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await expect(settings(page)).toBeVisible();
+  await diagrams.selectOption('ActiveDiagram');
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await expect(executable(page)).toHaveCount(0);
+  expect(await exportBpmn(page)).toBe(bpmn.parse(multi).xml);
+
+  // Rename a pool without changing its semantic settings owner, then undo this
+  // unrelated edit while a draft executable value is open.
+  await list.getByRole('button', { name: /^Reviewer\b/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Reviewer renamed');
+  await page.getByRole('button', { name: 'Save name', exact: true }).click();
+  await list.getByRole('button', { name: /^Reviewer renamed\b/ }).click();
+  await pooledSettings(page).press('Enter');
+  await executable(page).selectOption({ label: 'Yes' });
+  await undo(page).press('Enter');
+  await expect(executable(page)).toHaveValue('true');
+  await expect(pooledSettings(page)).toHaveAccessibleName('Process settings for pool Reviewer');
+  expect(await exportBpmn(page)).toBe(bpmn.parse(multi).xml);
+});
+
+test('edit a pool process with an authored lane and clear only its executable flag', async ({ page }) => {
+  const withLane = pooled.replace('<bpmn:task id="A"', '<bpmn:laneSet id="LS"><bpmn:lane id="LaneA">' +
+    '<bpmn:flowNodeRef>A</bpmn:flowNodeRef></bpmn:lane></bpmn:laneSet><bpmn:task id="A"')
+    .replace('<bpmndi:BPMNShape id="A_di"', '<bpmndi:BPMNShape id="Lane_di" bpmnElement="LaneA" isHorizontal="true">' +
+      '<dc:Bounds x="130" y="100" width="750" height="180"/></bpmndi:BPMNShape><bpmndi:BPMNShape id="A_di"');
+  const before = bpmn.parse(withLane).xml;
+  await page.goto('/');
+  await load(page, 'pool-with-lane', withLane);
+  const list = diagramElements(page);
+  await expect(page.locator('.stage-drawing [data-element="LaneA"]')).toBeVisible();
+  await list.getByRole('button', { name: /^LaneA\b/ }).click();
+  await expect(pooledSettings(page)).toHaveCount(0);
+  await list.getByRole('button', { name: /^Customer\b/ }).click();
+  await pooledSettings(page).press('Enter');
+  await expect(executable(page)).toHaveValue('true');
+  await executable(page).selectOption({ label: 'Unspecified' });
+  await save(page).press('Enter');
+  expect(await exportBpmn(page)).toBe(before.replace('name="Intake process" isExecutable="1"', 'name="Intake process"'));
+});

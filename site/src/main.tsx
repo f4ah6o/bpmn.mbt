@@ -107,6 +107,9 @@ type Tab = 'properties' | 'lint' | 'simulation';
 const xorFlowOrderRule = 'xor-unconditional-flow-order';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
 type TaskType = typeof taskTypes[number][0];
+type PoolProcessSettings = { id: string; key: string; processId: string; diagramKey: string };
+type ProcessSettingsSelection = string | PoolProcessSettings;
+
 type CanvasAppend = {
   source: string; bounds: Bounds; shapeKey: string; diagramKey: string;
   backgroundKeys: Set<string>; taskType?: TaskType;
@@ -166,6 +169,54 @@ function isPoolSelection(details: DetailedDrawing, pool: Shape, item: SelectionI
   return item.id === pool.id && !!item.key && first >= 0 &&
     first === details.shape_keys.lastIndexOf(item.key) && !details.edge_keys.includes(item.key) &&
     details.drawing.shapes[first] === pool;
+}
+
+function selectedPoolProcessSettings(document: Document, details: DetailedDrawing, requestedKey: string,
+  selection: SelectionItem[]): PoolProcessSettings | undefined {
+  if (selection.length !== 1 || !selection[0].key || (requestedKey && requestedKey !== details.diagram_key)) return;
+  const active = drawingPlane(document, details);
+  if (!active) return;
+  const { diagram, plane, planeIndex, key } = active;
+  const { elements, references } = document.model;
+  const root = elements[0];
+  const uniqueId = (id: string) => elements.filter(element => element.id === id).length === 1;
+  if (root?.type_name !== 'bpmn:Definitions' || root.uri !== MODEL || root.tag !== 'definitions' ||
+      diagram.uri !== BPMNDI || diagram.tag !== 'BPMNDiagram' || diagram.parent !== 0 ||
+      (diagram.id && (diagram.id !== key || !uniqueId(diagram.id))) ||
+      plane.uri !== BPMNDI || plane.tag !== 'BPMNPlane' || (plane.id && !uniqueId(plane.id))) return;
+
+  const owner = uniqueAttributeTarget(document, planeIndex, 'bpmnElement');
+  if (owner === undefined) return;
+  const collaboration = elements[owner];
+  if (collaboration.type_name !== 'bpmn:Collaboration' || collaboration.uri !== MODEL ||
+      collaboration.tag !== 'collaboration' || collaboration.parent !== 0) return;
+
+  const item = selection[0];
+  const participant = elements.findIndex(element => element.parent === owner && element.id === item.id &&
+    element.type_name === 'bpmn:Participant' && element.uri === MODEL && element.tag === 'participant');
+  if (participant < 0) return;
+  const pool = visibleParticipantPool(document, details, planeIndex, participant);
+  if (!pool || !isPoolSelection(details, pool, item)) return;
+  const representations = references.filter(ref => ref.property === 'bpmnElement' && ref.target === participant &&
+    elements[ref.owner].parent === planeIndex);
+  if (representations.length !== 1) return;
+  const shapeIndex = representations[0].owner;
+  const shape = elements[shapeIndex];
+  if (shape.uri !== BPMNDI || shape.tag !== 'BPMNShape' || (shape.id && !uniqueId(shape.id)) ||
+      uniqueAttributeTarget(document, shapeIndex, 'bpmnElement') !== participant) return;
+
+  const processTarget = uniqueAttributeTarget(document, participant, 'processRef');
+  if (processTarget === undefined) return;
+  const process = elements[processTarget];
+  if (!process.id || process.type_name !== 'bpmn:Process' || process.uri !== MODEL || process.tag !== 'process' ||
+      process.parent !== 0 || references.some(ref => ref.property === 'processRef' && ref.target === processTarget &&
+        ref.owner !== participant && elements[ref.owner].type_name === 'bpmn:Participant')) return;
+  return { id: item.id, key: item.key, processId: process.id, diagramKey: key };
+}
+
+function samePoolProcessSettings(expected: PoolProcessSettings, actual?: PoolProcessSettings) {
+  return expected.id === actual?.id && expected.key === actual.key &&
+    expected.processId === actual.processId && expected.diagramKey === actual.diagramKey;
 }
 
 function explicitPoolHasLanes(elements: Element[], drawing: Drawing, process: number, pool: Shape) {
@@ -925,7 +976,12 @@ function App() {
   const [generation, setGeneration] = useState(0);
   const [selection, setSelection] = useState<SelectionItem[]>([]);
   const selectionRef = useRef(selection);
-  const [processSettingsSelection, setProcessSettingsSelection] = useState('');
+  const [processSettingsSelection, setProcessSettingsSelectionState] = useState<ProcessSettingsSelection>('');
+  const processSettingsRef = useRef<ProcessSettingsSelection>('');
+  function setProcessSettingsSelection(target: ProcessSettingsSelection) {
+    processSettingsRef.current = target;
+    setProcessSettingsSelectionState(target);
+  }
   const [clipboard, setClipboard] = useState({ xml: '', pastes: 0 });
   const selectedDi = selection.length === 1 ? selection[0].key : '';
   const [message, setMessage] = useState('');
@@ -974,7 +1030,17 @@ function App() {
   const processSettingsId = editable ? activeProcessId : undefined;
   const savePreviewLayout = useMemo(() => canSavePreviewLayout(state, preview, details, processSettingsId),
     [state, preview, details, processSettingsId]);
-  const settingsProcess = processSettingsSelection === processSettingsId ? processSettingsId : undefined;
+  const poolProcessSettings = useMemo(() => editable && preview === state
+    ? selectedPoolProcessSettings(state, details, diagramKey, selection) : undefined,
+    [editable, state, preview, details, diagramKey, selection]);
+  const pinnedPoolProcessSettings = useMemo(() => {
+    if (!editable || preview !== state || typeof processSettingsSelection === 'string') return;
+    const current = selectedPoolProcessSettings(state, details, diagramKey, [processSettingsSelection]);
+    if (samePoolProcessSettings(processSettingsSelection, current)) return current;
+  }, [editable, state, preview, details, diagramKey, processSettingsSelection]);
+  const displayedPoolProcessSettings = poolProcessSettings ?? pinnedPoolProcessSettings;
+  const settingsProcess = processSettingsSelection === processSettingsId ? processSettingsId
+    : pinnedPoolProcessSettings?.processId;
   const selected = settingsProcess ?? (selection.length === 1 ? selection[0].id : '');
   const arrangeShapeKeys = useMemo(() => [...new Set(selection.flatMap(item => {
     const index = item.key ? details.shape_keys.indexOf(item.key) : details.drawing.shapes.findIndex(s => s.id === item.id);
@@ -1181,6 +1247,11 @@ function App() {
         if (!ownerDetails || !ownsReconnect(owner, selectionRef.current, ownerDetails)) resetConnection();
       }
     }
+    const settings = processSettingsRef.current;
+    if (typeof settings !== 'string') {
+      const current = selectedPoolProcessSettings(next, editor.drawDetailed(diagramKey || undefined), diagramKey, [settings]);
+      if (!samePoolProcessSettings(settings, current)) setProcessSettingsSelection('');
+    }
     setState(next);
   }
 
@@ -1212,6 +1283,41 @@ function App() {
     setProcessSettingsSelection(id);
     propertyFocus.current = id;
     setTab('properties');
+  }
+
+  function openPoolProcessSettings(owner: PoolProcessSettings) {
+    if (!editable || editor !== editorRef.current) return;
+    if (pinnedPoolProcessSettings && samePoolProcessSettings(owner, pinnedPoolProcessSettings) && tab === 'properties') {
+      selectionTitle.current?.focus();
+      return;
+    }
+    const pinned = processSettingsRef.current;
+    const items = typeof pinned !== 'string' && samePoolProcessSettings(pinned, owner)
+      ? [pinned] : selectionRef.current;
+    if (!samePoolProcessSettings(owner, selectedPoolProcessSettings(editor.state(),
+      editor.drawDetailed(diagramKey || undefined), diagramKey, items))) return;
+    select('');
+    setProcessSettingsSelection(owner);
+    propertyFocus.current = owner.processId;
+    setTab('properties');
+  }
+
+  function saveProcessExecutable(target: ProcessSettingsSelection, id: string, value: string) {
+    if (!editable || editor !== editorRef.current || !target || target !== processSettingsRef.current) return;
+    if (typeof target === 'string') {
+      if (target !== id) return;
+    } else {
+      const current = editor.state();
+      if (target.processId !== id || !samePoolProcessSettings(target, selectedPoolProcessSettings(current,
+        editor.drawDetailed(diagramKey || undefined), diagramKey, [target]))) return;
+      const raw = current.model.elements.find(element => element.id === id)?.attributes
+        .find(attribute => attribute.uri === '' && attribute.name === 'isExecutable')?.value;
+      if (executableValue(raw) === value) {
+        selectionTitle.current?.focus();
+        return;
+      }
+    }
+    if (apply({ type: 'setProperty', id, property: 'isExecutable', value })) selectionTitle.current?.focus();
   }
 
   function edit(id: string, diKey = selected === id ? selectedDi : '') {
@@ -1744,6 +1850,9 @@ function App() {
             {details.diagram_keys.map((key, index) => <option key={index} value={key} disabled={details.diagram_keys.indexOf(key) !== details.diagram_keys.lastIndexOf(key)}>{key.startsWith('#') ? 'Diagram ' + (index + 1) : key}</option>)}
           </select></label>}
           {processSettingsId && <button onClick={() => openProcessSettings(processSettingsId)}>Process settings</button>}
+          {displayedPoolProcessSettings && <button onClick={() => openPoolProcessSettings(displayedPoolProcessSettings)}>
+            Process settings for pool {displayName(byId.get(displayedPoolProcessSettings.id))}
+          </button>}
           {editable && <div class="button-group">
             <button disabled={!state.canUndo} onClick={() => history('undo')}>Undo</button>
             <button disabled={!state.canRedo} onClick={() => history('redo')}>Redo</button>
@@ -2059,11 +2168,7 @@ function App() {
                 {selectionEdge && <button onClick={armReconnect}>Reconnect flow</button>}
               </>}
               {settingsProcess && <ProcessExecutableSelect key={JSON.stringify([settingsProcess, rawExecutable])}
-                rawValue={rawExecutable} onSave={(value) => {
-                  if (apply({ type: 'setProperty', id: settingsProcess, property: 'isExecutable', value })) {
-                    selectionTitle.current?.focus();
-                  }
-                }} />}
+                rawValue={rawExecutable} onSave={(value) => saveProcessExecutable(processSettingsSelection, settingsProcess, value)} />}
               {propertyFields.map((field) => <form key={selected + field.key + field.value + (field.condition_edit ?? '')} class="property-field" onSubmit={(event) => {
                 event.preventDefault();
                 if (field.condition_edit) return;
