@@ -824,7 +824,9 @@ function Compare() {
           <tbody>{result[name].map((change, index) => <tr key={index}>
             <td>{change.id || 'Definitions'}{change.diagram_id && <small>{change.diagram_id}</small>}</td>
             {'di_key' in change && <td>{change.di_key}<small>{change.di_kind}</small></td>}
-            <td>{change.property}</td><td>{JSON.stringify(change.before)}</td><td>{JSON.stringify(change.after)}</td>
+            {change.property === '$conditionalBranchOrder' && Array.isArray(change.before) && Array.isArray(change.after)
+              ? <><td>Conditional branch order</td><td>{change.before.join(' → ')}</td><td>{change.after.join(' → ')}</td></>
+              : <><td>{change.property}</td><td>{JSON.stringify(change.before)}</td><td>{JSON.stringify(change.after)}</td></>}
           </tr>)}</tbody>
         </table></div>
       </section>)}

@@ -308,6 +308,8 @@ pub fn diff_detailed(before : Document, after : Document) -> DetailedDiff {
   let semantic = []
   let geometry = []
   let visited : Map[String, Bool] = Map([])
+  let before_xor = xor_index(before)
+  let after_xor = xor_index(after)
   for entry in before.entries {
     if geometry_entry(entry) || (entry.index != 0 && entry.id() is None) {
       continue
@@ -324,6 +326,23 @@ pub fn diff_detailed(before : Document, after : Document) -> DetailedDiff {
       if entry.index != 0 {
         old["$owner"] = Json::string(semantic_owner(before, entry))
         new["$owner"] = Json::string(semantic_owner(after, next))
+      }
+      if xor_order(before, before_xor, entry) is Some(a) &&
+        xor_order(after, after_xor, next) is Some(b) &&
+        before.tree.root.get("targetNamespace").map(xml_token) ==
+        after.tree.root.get("targetNamespace").map(xml_token) &&
+        a.scope == b.scope &&
+        a.default_id == b.default_id &&
+        a.branches == b.branches &&
+        a.order != b.order {
+        if a.explicit_order_mask is Some(mask) &&
+          b.explicit_order_mask == Some(mask) {
+          // Matching masks mean only the prioritized slots were reordered.
+          old.remove("outgoing")
+          new.remove("outgoing")
+        }
+        old[xor_order_property] = to_json(a.order)
+        new[xor_order_property] = to_json(b.order)
       }
       compare_properties(old, new, fn(property, before, after) {
         semantic.push({ id: key, diagram_id: None, property, before, after, })
