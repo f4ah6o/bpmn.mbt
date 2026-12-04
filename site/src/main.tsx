@@ -1368,14 +1368,22 @@ function App() {
     const active = drawingPlane(preview, details);
     const target = active && planeTarget(preview, active.planeIndex);
     if (!active || target === undefined) { setError(incompatibleOwner); return; }
-    const planeRoot = preview.model.elements[target];
-    // Keep the existing default process choice for collaboration diagrams.
+    const planeElements = preview.model.elements;
+    const planeRoot = planeElements[target];
+    const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
+    if (type === 'Task' && !useParent && planeRoot.type_name === 'bpmn:Collaboration' &&
+        planeRoot.uri === MODEL && planeRoot.parent === 0 &&
+        planeElements.filter(element => element.parent === target && element.uri === MODEL &&
+          element.type_name === 'bpmn:Participant').length > 1) {
+      setError('Cannot add a standalone Task on a collaboration diagram with multiple pools. Select a subprocess to add a Task inside it.');
+      return;
+    }
+    // The collaboration fallback prefers a process referenced by a participant.
     const defaultParent = planeRoot.type_name === 'bpmn:Process' ? planeRoot.id
       : planeRoot.type_name === 'bpmn:Collaboration'
         ? processes.find((process) => elements.some((e) => e.type_name === 'bpmn:Participant' && value(e, 'processRef') === process.id))?.id
           || processes[0]?.id
         : undefined;
-    const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
     const parent = type === 'Participant'
       ? planeRoot.type_name === 'bpmn:Collaboration' && planeRoot.id
       : useParent ? selected : type === 'BoundaryEvent' && entry?.parent !== undefined
