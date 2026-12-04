@@ -51,6 +51,8 @@
 
 ### Fixed
 
+- Manually triggering a standard inline boundary timer in the Simulator keeps the host active when an unqualified `cancelActivity` value of `false` or `0` has surrounding XML whitespace (space, tab, line feed, or carriage return). Use **Interoperable BPMN ↓** to export canonical Boolean spellings for interchange.
+
 - Prevent adding or changing a condition on an Exclusive Gateway’s current default flow. The Modeler explains how to change or clear the default first.
 
 - Paste selections with small BPMN labels without changing extension geometry or process child order. Cut refuses edits that would remove geometry from another diagram or capture geometry that cannot be pasted back.

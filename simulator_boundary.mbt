@@ -127,8 +127,9 @@ pub fn Simulator::trigger_boundary(
     )
   }
   self.diagnostics.clear()
-  let non_interrupting = ["false", "0"].contains(
-    @model_ops.attr(boundary, "cancelActivity"),
+  let non_interrupting = @simulation.boundary_non_interrupting(
+    self.doc,
+    boundary,
   )
   if !non_interrupting {
     let canceled = self.tokens.filter(t => {

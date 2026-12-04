@@ -33,7 +33,8 @@ const vendor = {
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   for (const [label, suffix] of [['task', ''], ['subprocess', '-frame']]) {
     test(`one-shot ${label} boundary duration · ${backend}`, () => {
-      const doc = api.parse(fixture(suffix));
+      const padded = suffix ? '&#9;0&#10;&#13;' : ' false ';
+      const doc = api.parse(fixture(suffix).replace('cancelActivity="false"', `cancelActivity="${padded}"`));
       assert.deepEqual(api.validateSimulation(doc, 'BoundaryTimerProcess'), []);
       const sim = api.createSimulator(doc, 'BoundaryTimerProcess');
       try {
@@ -80,6 +81,44 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
         sim.dispose();
       }
     });
+
+    test(`XML-padded ${label} completes like its interoperable export · ${backend}`, () => {
+      const padded = suffix ? '&#9;0&#10;&#13;' : ' false ';
+      const doc = api.parse(fixture(suffix).replace('cancelActivity="false"', `cancelActivity="${padded}"`));
+      const before = api.stringify(doc);
+      const exported = api.stringifyInteroperable(doc);
+      assert.equal(exported, before.replace(`cancelActivity="${padded}"`, 'cancelActivity="false"'));
+
+      function run(model) {
+        const sim = api.createSimulator(model, 'BoundaryTimerProcess');
+        try {
+          sim.step();
+          if (suffix) sim.step({ serial: 2 });
+          const ordinary = suffix ? [3, 'SubStart'] : [2, 'Review'];
+          const timeout = suffix ? 4 : 3;
+          const host = suffix ? { frameId: 3 } : { tokenSerial: 2 };
+          const fired = sim.triggerBoundary('Reminder', host);
+          assert.deepEqual(tokens(fired), [ordinary, [timeout, 'Escalate']]);
+          assert.deepEqual(sim.boundaryTargets(), []);
+          sim.step({ serial: timeout });
+          const endedTimeout = sim.state().tokens.find(token => token.at === 'TimeoutEnd');
+          assert.ok(endedTimeout);
+          assert.deepEqual(tokens(sim.step({ serial: endedTimeout.serial })), [ordinary]);
+          for (let step = 0; step < (suffix ? 4 : 2); step++) sim.step();
+          const complete = sim.state();
+          assert.deepEqual(complete.tokens, []);
+          assert.deepEqual(complete.diagnostics, []);
+          assert.equal(complete.transitions.at(-1).action, 'end');
+          assert.equal(complete.transitions.at(-1).from, 'NormalEnd');
+          assert.ok(complete.transitions.every(transition => transition.action !== 'cancel'));
+          return complete;
+        } finally {
+          sim.dispose();
+        }
+      }
+      assert.deepEqual(run(doc), run(api.parse(exported)));
+      assert.equal(api.stringify(doc), before);
+    });
   }
 
   const xml = fixture().replace('<bpmn:definitions ', `<bpmn:definitions xmlns:xsi="${xsiUri}" `);
@@ -98,6 +137,93 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     .replace('</bpmn:boundaryEvent>', '</bpmn:flowElement>')
     .replace('<bpmn:timerEventDefinition>', '<bpmn:eventDefinition xsi:type="bpmn:tTimerEventDefinition">')
     .replace('</bpmn:timerEventDefinition>', '</bpmn:eventDefinition>');
+
+  const schema = JSON.parse(readFileSync(new URL('../upstream/schema/bpmn.json', import.meta.url)));
+  const replacement = (name, overrides = {}) => ({
+    ...descriptor, types: [{ ...schema.types.find(type => type.name === name), ...overrides }],
+  });
+  const flag = 'cancelActivity="false"';
+  const paddedFlag = 'cancelActivity="&#9;0&#10;&#13;"';
+  const paddedFalse = xml.replace(flag, 'cancelActivity=" false "');
+  const boundaryPolicy = properties => ({
+    name: 'Custom', uri: bpmnUri, prefix: 'custom',
+    types: [{ name: 'BoundaryPolicy', extends: ['bpmn:BoundaryEvent'], properties }],
+  });
+  const redefinedFlag = boundaryPolicy([{
+    name: 'cancelActivity', isAttr: true, redefines: 'bpmn:BoundaryEvent#cancelActivity',
+    type: 'Boolean', default: true,
+  }]);
+  const typedEvent = xml
+    .replace('<bpmn:boundaryEvent ', `<bpmn:event xmlns:t="${bpmnUri}" xsi:type="t:tBoundaryEvent" `)
+    .replace('</bpmn:boundaryEvent>', '</bpmn:event>');
+  const paddedEvent = typedEvent.replace(flag, paddedFlag);
+  const paddingCases = [
+    ['canonical substitution heads', generic.replace(flag, paddedFlag), undefined, true],
+    ['an Event head with identical replacement metadata', paddedEvent, replacement('Event'), false],
+    ['an Event head with a qualified replacement key', paddedEvent, {
+      ...descriptor, prefix: 'vendor', types: [{
+        name: 'bpmn:Event', superClass: ['bpmn:FlowNode'],
+      }],
+    }, false],
+    ['a typed event without Event ancestry', paddedEvent,
+      replacement('CatchEvent', { superClass: ['FlowNode'] }), false],
+    ['a same-URI custom event tag coerced by xsi:type', paddedEvent.replaceAll('bpmn:event', 'bpmn:customEvent'),
+      undefined, false],
+    ['an unrelated vendor extension', xml.replace(flag, paddedFlag), vendor, true],
+    ['padded false on an explicitly redefined Boolean flag', paddedFalse, redefinedFlag, false],
+    ['exact false on an explicitly redefined Boolean flag', xml, redefinedFlag, true],
+    ['padded false with an unrelated same-URI trait', paddedFalse,
+      boundaryPolicy([{ name: 'otherFlag', isAttr: true, type: 'Boolean', default: true }]), true],
+    ['a referenced timer', referenced.replace(flag, paddedFlag), undefined, false],
+    ['the exact false on a referenced timer', referenced, undefined, true],
+    ['a replacement boundary with identical metadata', xml.replace(flag, paddedFlag), replacement('BoundaryEvent'), false],
+    ['the exact false on a replacement boundary', xml, replacement('BoundaryEvent'), true],
+    ['a replacement timer with identical metadata', xml.replace(flag, paddedFlag), replacement('TimerEventDefinition'), false],
+    ['a replacement flow element head', generic.replace(flag, paddedFlag), replacement('FlowElement'), false],
+    ['a replacement event definition head', generic.replace(flag, paddedFlag), replacement('EventDefinition'), false],
+    ['a boundary without FlowElement ancestry', generic.replace(flag, paddedFlag),
+      replacement('FlowNode', { superClass: ['BaseElement'] }), false],
+    ['a rebound type prefix', xml.replace(flag, paddedFlag)
+      .replace('<bpmn:boundaryEvent ', '<bpmn:boundaryEvent xmlns:t="urn:custom" xsi:type="t:tBoundaryEvent" '),
+    undefined, false],
+    ['a noncanonical xsi:type', xml.replace(flag, paddedFlag)
+      .replace('<bpmn:timerEventDefinition>', '<bpmn:timerEventDefinition xsi:type="bpmn:TimerEventDefinition">'),
+    undefined, false],
+    ['a same-URI custom timer tag coerced by xsi:type', xml.replace(flag, paddedFlag)
+      .replaceAll('bpmn:timerEventDefinition', 'bpmn:customTimer')
+      .replace('<bpmn:customTimer>', '<bpmn:customTimer xsi:type="bpmn:tTimerEventDefinition">'),
+    undefined, false],
+    ['a descriptor-backed BPMN attribute override', xml.replace(flag, paddedFlag), {
+      ...descriptor, prefix: 'custom', types: [{
+        name: 'Policy', extends: ['bpmn:BoundaryEvent'],
+        properties: [{ name: 'cancelActivity', type: 'String', isAttr: true }],
+      }],
+    }, false],
+  ];
+  const lexicalControls = [
+    '', 'cancelActivity=" true "', 'cancelActivity="&#9;1&#13;"', 'cancelActivity=" False "',
+    'cancelActivity="&#xA0;false&#xA0;"', 'cancelActivity="fa&#9;lse"',
+    'bpmn:cancelActivity=" false "', 'xmlns:v="urn:vendor" v:cancelActivity="false"',
+  ];
+  for (const attr of lexicalControls) {
+    paddingCases.push([attr || 'an omitted flag', xml.replace(flag, attr), undefined, false]);
+  }
+  for (const [label, source, extension, keepsHost] of paddingCases) {
+    test(`manual boundary trigger with ${label} · ${backend}`, () => {
+      const doc = api.parse(source, extension ? [extension] : []);
+      assert.deepEqual(api.validateSimulation(doc, 'BoundaryTimerProcess'), []);
+      const sim = api.createSimulator(doc, 'BoundaryTimerProcess');
+      try {
+        assert.deepEqual(tokens(sim.step()), [[2, 'Review']]);
+        const fired = sim.triggerBoundary('Reminder', { tokenSerial: 2 });
+        assert.deepEqual(tokens(fired), keepsHost ? [[2, 'Review'], [3, 'Escalate']] : [[3, 'Escalate']]);
+        assert.equal(fired.transitions.some(transition => transition.action === 'cancel'), !keepsHost);
+      } finally {
+        sim.dispose();
+      }
+    });
+  }
+
   const cases = [
     ['replacement timer without duration property', xml, { ...descriptor, types: [timerType] }, '', true],
     ['replacement timer with duration property', xml,
@@ -120,6 +246,10 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       ],
     }] }, 'bpmn:Expression', true],
     ['generic boundary and timer', generic, undefined, 'bpmn:Expression', false],
+    ['canonical typed Event with exact false', typedEvent, undefined, 'bpmn:Expression', true],
+    ['canonical typed Event with padded false', typedEvent.replace(flag, 'cancelActivity=" false "'),
+      undefined, 'bpmn:Expression', true],
+    ['canonical typed Event with padded zero', paddedEvent, undefined, 'bpmn:Expression', true],
     ['generic boundary head replacement', generic, {
       ...descriptor, types: [{ name: 'FlowElement', superClass: ['BaseElement'] }],
     }, 'bpmn:Expression', true],
