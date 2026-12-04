@@ -262,9 +262,14 @@ fn descendant(
 
 ///|
 fn in_plane(doc : Document, plane : @model.Entry, entry : @model.Entry) -> Bool {
-  guard doc.resolve(plane, attr(plane, "bpmnElement")) is Some(root) else {
-    return false
+  let value = attr(plane, "bpmnElement")
+  let owner_ref = if plane.node.uri == @model.bpmndi &&
+    plane.node.name_part == "BPMNPlane" {
+    value.trim(chars=" \t\r\n").to_owned()
+  } else {
+    value
   }
+  guard doc.resolve(plane, owner_ref) is Some(root) else { return false }
   descendant(doc, entry, root) ||
   (
     kind(root, "Collaboration") &&

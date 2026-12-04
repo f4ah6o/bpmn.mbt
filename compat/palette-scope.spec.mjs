@@ -33,10 +33,14 @@ async function exportedXml(page) {
 
 const typedProcess = secondProcess.replace('<bpmn:process', '<bpmn:rootElement xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tProcess"')
   .replace('</bpmn:process>', '</bpmn:rootElement>');
+const padding = '&#32;&#9;&#10;&#13;';
+const secondPlaneTag = /<bpmndi:BPMNPlane id="SecondPlane"[^>]*>/;
 
 for (const [name, xml, ref] of [
   ['bare', fixture.replace(secondRef, 'bpmnElement="Second"'), 'Second'],
   ['local QName alias', fixture, 'scope:Second'],
+  ['padded bare', fixture.replace(secondRef, `bpmnElement="${padding}Second${padding}"`), ' \t\n\rSecond \t\n\r'],
+  ['padded local QName', fixture.replace(secondRef, `bpmnElement="${padding}tns:Second${padding}"`), ' \t\n\rtns:Second \t\n\r'],
   ['explicit process type', fixture.replace(secondProcess, typedProcess), 'scope:Second'],
 ]) {
   test(`palette creates Task on the second process plane · ${name}`, async ({ page }) => {
@@ -57,6 +61,7 @@ for (const [name, xml, ref] of [
     expect(shapes.map(shape => elements[shape.parent]?.id)).toEqual(['SecondPlane']);
     const secondPlane = elements.find(element => element.id === 'SecondPlane');
     expect(secondPlane.attributes.find(attr => attr.uri === '' && attr.name === 'bpmnElement')?.value).toBe(ref);
+    expect(after.match(secondPlaneTag)?.[0]).toBe(before.match(secondPlaneTag)?.[0]);
     expect(after).toContain(firstProcess);
     expect(after).toContain(firstDiagram);
 
@@ -76,9 +81,24 @@ for (const [name, xml, ref] of [
   });
 }
 
+test('plane containment rejects NBSP padding before editing', () => {
+  const xml = fixture.replace(secondRef, 'bpmnElement="&#xA0;scope:Second&#xA0;"');
+  const editor = bpmn.createEditor(bpmn.parse(xml));
+  try {
+    const before = editor.state();
+    expect(() => editor.applyOnDiagram({
+      type: 'create', id: 'Task_1', parent: 'Second', elementType: 'Task', x: 220, y: 220,
+    }, 'SecondDiagram')).toThrow('The selected container cannot contain this element in the diagram');
+    expect(editor.state()).toEqual(before);
+  } finally {
+    editor.dispose();
+  }
+});
+
 for (const [name, xml] of [
   ['foreign shadowing', fixture.replace(secondRef, 'xmlns:scope="urn:foreign" ' + secondRef)],
   ['unresolved target', fixture.replace(secondRef, 'bpmnElement="scope:Missing"')],
+  ['NBSP padding in the palette', fixture.replace(secondRef, 'bpmnElement="&#xA0;scope:Second&#xA0;"')],
   ['duplicate target ID', fixture.replace(secondProcess, secondProcess + '<bpmn:process id="Second"/>')],
   ['multiple planes', fixture.replace('</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>\n</bpmn:definitions>',
     '</bpmndi:BPMNPlane><bpmndi:BPMNPlane id="ExtraPlane" bpmnElement="First"/></bpmndi:BPMNDiagram>\n</bpmn:definitions>')],
