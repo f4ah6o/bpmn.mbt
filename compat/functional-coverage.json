@@ -1354,7 +1354,7 @@
       "id": "intermediate-throw",
       "section": "simulation-inventory",
       "name": "Intermediate throw",
-      "status": "unsupported",
+      "status": "partially implemented",
       "upstream": {
         "behavior": "Dispatches through the event behavior before following outgoing flows.",
         "references": [
@@ -1365,13 +1365,13 @@
         ]
       },
       "local": {
-        "behavior": "Preflight rejects execution of this element or activity variant.",
+        "behavior": "Steps one plain none intermediate throw through a single unconditional outgoing flow, without a trigger. Requires one unconditional incoming flow in the top-level process. Rejects event definitions, data mappings, extensions, and other routes.",
         "paths": [
           "../internal/simulation/simulation.mbt",
           "../simulator.mbt"
         ]
       },
-      "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs).",
+      "evidence": "[Simulation inventory checks](simulation-inventory.test.mjs) and [Modeler/Viewer checks](simulator-none-throw.spec.mjs).",
       "issues": []
     },
     {
