@@ -304,23 +304,59 @@ fn standard_task_head(doc : Document) -> Bool {
 }
 
 ///|
+let standard_task_names : Array[String] = [
+  "Task", "BusinessRuleTask", "ManualTask", "ReceiveTask", "ScriptTask", "SendTask",
+  "ServiceTask", "UserTask",
+]
+
+///|
+fn standard_padded_task_type(doc : Document, task : @model.Entry) -> Bool {
+  // A padded xsi:type can leave the standard task head indexed as Task.
+  // Resolve the subtype for default routing without changing the indexed kind.
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  guard kind(task, "Task") &&
+    task.node.uri == @model.bpmn &&
+    task.node.name_part == "task" &&
+    standard_task_head(doc) &&
+    task.node.get("nil", uri=xsi) is None &&
+    task.node.get("type", uri=xsi) is Some(value) &&
+    value.trim(chars=" \t\r\n").length() < value.length() &&
+    scoped_type_name(task, value, @model.bpmn) is Some(schema_type) else {
+    return false
+  }
+  guard standard_task_names
+    .iter()
+    .find_first(name => name != "Task" && "t" + name == schema_type)
+    is Some(name) else {
+    return false
+  }
+  let target = "bpmn:" + name
+  let tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
+  guard doc.registry.type_by_name(target) is Some(declaration) else {
+    return false
+  }
+  declaration.uri == @model.bpmn &&
+  declaration.tag == tag &&
+  declaration.xsi_name == schema_type &&
+  doc.registry.xsi_type(@model.bpmn, schema_type) == Some(target) &&
+  doc.registry.type_for(@model.bpmn, tag) == target &&
+  doc.registry.is_a(target, "bpmn:Task")
+}
+
+///|
 fn standard_task(doc : Document, task : @model.Entry) -> Bool {
   guard is_a(doc, task, "Task") && task.kind.split_once(":") is Some((_, name)) else {
     return false
   }
   let name = name.to_owned()
-  guard [
-    "Task", "BusinessRuleTask", "ManualTask", "ReceiveTask", "ScriptTask", "SendTask",
-    "ServiceTask", "UserTask",
-  ].contains(name) else {
-    return false
-  }
+  guard standard_task_names.contains(name) else { return false }
   let generic = match task.node.name_part {
     "flowElement" if standard_flow_element_head(doc) => Some("flowElement")
     "task" if name != "Task" && standard_task_head(doc) => Some("task")
     _ => None
   }
-  standard_bpmn(doc, task, name, generic?)
+  standard_bpmn(doc, task, name, generic?) ||
+  standard_padded_task_type(doc, task)
 }
 
 ///|

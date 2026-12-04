@@ -149,6 +149,69 @@ test "task default rejects references that do not identify an outgoing flow" {
 }
 
 ///|
+test "padded task xsi type is resolved only for task default routing" {
+  let fixture = task_default_fixture
+    .replace(
+      old="<definitions ",
+      new="<definitions xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:b=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" ",
+    )
+    .replace(
+      old="<userTask ",
+      new="<b:task xsi:type=\" &#9;b:tUserTask&#13; \" ",
+    )
+  let (doc, _) = parse(fixture)
+  assert_eq(doc.lookup("Review").unwrap().kind, "bpmn:Task")
+  let before = stringify(doc)
+  assert_true(before.contains("b:tUserTask"))
+  assert_eq(validate_simulation(doc, "P").map(issue => issue.message), [])
+  let sim = Simulator::new(doc, "P")
+  assert_eq(sim.step().tokens.map(token => token.at), ["Review"])
+  let routed = sim.step()
+  assert_eq(routed.tokens.map(token => token.arrived_by.unwrap()), [
+    "FirstRoute", "SecondRoute",
+  ])
+  assert_eq(routed.transitions[2:].to_owned().map(t => t.via.unwrap()), [
+    "FirstRoute", "SecondRoute",
+  ])
+  assert_eq(sim.reset().tokens.map(token => token.at), ["Start"])
+  assert_eq(stringify(doc), before)
+
+  let (wrong, _) = parse(
+    fixture.replace(old="default=\"Fallback\"", new="default=\"In\""),
+  )
+  let issues = validate_simulation(wrong, "P")
+  assert_eq(issues.length(), 1)
+  assert_eq(issues[0].element_id, Some("Review"))
+  assert_eq(issues[0].code, "simulation-unsupported")
+  assert_true(issues[0].message.has_prefix("Task default"))
+  let created = Ok(Simulator::new(wrong, "P")) catch { error => Err(error) }
+  assert_true(created is Err(_))
+
+  let (foreign, _) = parse(
+    fixture.replace(
+      old="<b:task xsi:type=\" &#9;b:tUserTask&#13; \"",
+      new="<b:task xmlns:foreign=\"urn:local\" xsi:type=\" &#9;foreign:tUserTask&#13; \"",
+    ),
+  )
+  assert_eq(validate_simulation(foreign, "P").map(issue => issue.message), [])
+  let sim = Simulator::new(foreign, "P")
+  ignore(sim.step())
+  assert_eq(sim.step().tokens.map(token => token.arrived_by.unwrap()), [
+    "FirstRoute", "Fallback", "SecondRoute",
+  ])
+
+  let (abstract_head, _) = parse(
+    fixture.replace(old="<b:task ", new="<b:flowElement "),
+  )
+  assert_true(
+    validate_simulation(abstract_head, "P").any(issue => {
+      issue.element_id == Some("Review") &&
+      issue.message == "Unsupported execution semantics for bpmn:FlowElement"
+    }),
+  )
+}
+
+///|
 test "task default preserves conditional rejection and explicit exclusive routing" {
   let conditional = "<sequenceFlow id=\"FirstRoute\" sourceRef=\"Review\" targetRef=\"First\">" +
     "<conditionExpression>true</conditionExpression></sequenceFlow>"

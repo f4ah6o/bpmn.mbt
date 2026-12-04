@@ -4,6 +4,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 for (const [name, routes, history] of [
   ['default-with-ordinary', ['3 · Accepted'], ['flow Accepted']],
+  ['typed-padded', ['3 · Accepted'], ['flow Accepted']],
   ['no-default', ['3 · Accepted', '4 · Exception'], ['flow Accepted', 'flow Exception']],
   ['sole-fallback', ['3 · Exception'], ['flow Exception']],
 ]) {

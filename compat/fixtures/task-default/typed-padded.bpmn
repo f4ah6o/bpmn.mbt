@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:sim-default">
+  <bpmn:process id="P" isExecutable="true">
+    <bpmn:startEvent id="Start"/>
+    <bpmn:task xsi:type=" &#9;bpmn:tUserTask&#13; " id="Review" name="Review" default="Fallback"/>
+    <bpmn:userTask id="Accepted" name="Accepted"/>
+    <bpmn:userTask id="Exception" name="Exception"/>
+    <bpmn:endEvent id="Finished"/>
+    <bpmn:sequenceFlow id="In" sourceRef="Start" targetRef="Review"/>
+    <bpmn:sequenceFlow id="Proceed" sourceRef="Review" targetRef="Accepted"/>
+    <bpmn:sequenceFlow id="Fallback" sourceRef="Review" targetRef="Exception"/>
+    <bpmn:sequenceFlow id="AcceptedDone" sourceRef="Accepted" targetRef="Finished"/>
+    <bpmn:sequenceFlow id="ExceptionDone" sourceRef="Exception" targetRef="Finished"/>
+  </bpmn:process>
+</bpmn:definitions>
