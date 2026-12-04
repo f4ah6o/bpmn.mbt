@@ -30,6 +30,19 @@ fn export_standard_declaration(
 }
 
 ///|
+fn standard_boundary_schema_type(
+  entry : Entry,
+  value : String,
+  name : String,
+) -> Bool {
+  let value = xml_reference_token(value)
+  if value.split_once(":") is Some((prefix, _)) && !valid_id(prefix.to_owned()) {
+    return false
+  }
+  resolve_name(value, entry.scope) == (bpmn, "t" + name)
+}
+
+///|
 fn export_standard_element(
   doc : Document,
   entry : Entry,
@@ -56,20 +69,36 @@ fn export_standard_element(
   }
   match entry.node.get("type", uri=xsi) {
     None => physical
-    Some(value) => {
-      // The index falls back to the physical type for unrecognized annotations.
-      let value = xml_reference_token(value)
-      if value.split_once(":") is Some((prefix, _)) &&
-        !valid_id(prefix.to_owned()) {
-        return false
-      }
-      resolve_name(value, entry.scope) == (bpmn, "t" + name)
-    }
+    Some(value) => standard_boundary_schema_type(entry, value, name)
   }
 }
 
 ///|
-fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
+fn render_padded_subprocess_type(doc : Document, owner : Entry) -> Bool {
+  // The index looks up the raw QName and falls back to the physical head.
+  guard owner.kind == "bpmn:SubProcess" &&
+    owner.node.uri == bpmn &&
+    owner.node.name_part == "subProcess" &&
+    owner.node.get("nil", uri=xsi) is None &&
+    owner.node.get("type", uri=xsi) is Some(value) &&
+    value != xml_reference_token(value) &&
+    export_standard_declaration(doc, "SubProcess", "subProcess") else {
+    return false
+  }
+  [("Transaction", "transaction"), ("AdHocSubProcess", "adHocSubProcess")].any(subtype => {
+    let (name, tag) = subtype
+    standard_boundary_schema_type(owner, value, name) &&
+    export_standard_declaration(doc, name, tag) &&
+    doc.registry.is_a("bpmn:" + name, owner.kind)
+  })
+}
+
+///|
+fn export_boundary_flow_scope(
+  doc : Document,
+  event : Entry,
+  for_rendering~ : Bool = false,
+) -> Bool {
   // The index also visits opaque children. Require a chain of standard BPMN
   // flow containers all the way to definitions, including the property binding.
   for child = event {
@@ -82,28 +111,111 @@ fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
       return owner.property == "rootElements" &&
         export_standard_element(doc, doc.entries[0], "Definitions") &&
         ["Process", "Choreography", "GlobalChoreographyTask"].any(name => {
-          export_standard_element(doc, owner, name, heads=[
-            ("RootElement", "rootElement"),
-          ])
+          export_standard_element(
+            doc,
+            owner,
+            name,
+            heads=if for_rendering && name == "Choreography" {
+              [
+                ("RootElement", "rootElement"),
+                ("Collaboration", "collaboration"),
+              ]
+            } else {
+              [("RootElement", "rootElement")]
+            },
+          )
         })
     }
     guard ["SubProcess", "Transaction", "AdHocSubProcess", "SubChoreography"].any(name => {
-        export_standard_element(
-          doc,
-          owner,
-          name,
-          heads=if name == "Transaction" || name == "AdHocSubProcess" {
-            [("FlowElement", "flowElement"), ("SubProcess", "subProcess")]
-          } else {
-            [("FlowElement", "flowElement")]
-          },
-        )
-      },
-    ) else {
+          export_standard_element(
+            doc,
+            owner,
+            name,
+            heads=if name == "Transaction" || name == "AdHocSubProcess" {
+              [("FlowElement", "flowElement"), ("SubProcess", "subProcess")]
+            } else {
+              [("FlowElement", "flowElement")]
+            },
+          )
+        },
+      ) ||
+      (for_rendering && render_padded_subprocess_type(doc, owner)) else {
       return false
     }
     continue owner
   }
+}
+
+///|
+fn render_boundary_cancel_activity_ambiguous(
+  doc : Document,
+  kind : String,
+) -> Bool {
+  let extensions = []
+  for descriptor in doc.extensions {
+    let prefix = @moddle.string(@moddle.get(descriptor, "prefix"))
+    for entry in @moddle.array(@moddle.get(descriptor, "types")) {
+      let name = @moddle.string(@moddle.get(entry, "name"))
+      if name == "" {
+        continue
+      }
+      // Use the same key as Registry::new and resolve the active declaration.
+      let key = if name.contains(":") ||
+        ["String", "Boolean", "Integer", "Real", "Element"].contains(name) {
+        name
+      } else {
+        prefix + ":" + name
+      }
+      if doc.registry.type_by_name(key) is Some(active) {
+        extensions.push(active)
+      }
+    }
+  }
+  extensions.any(declaration => {
+    // Collection visits the boundary's own ancestry before applied traits.
+    declaration.uri == bpmn &&
+    declaration.properties.any(property => property.name == "cancelActivity") &&
+    !doc.registry.is_a(kind, declaration.key) &&
+    extensions.any(trait_entry => {
+      trait_entry.traits.any(target => doc.registry.is_a(kind, target)) &&
+      doc.registry.is_a(trait_entry.key, declaration.key)
+    })
+  })
+}
+
+///|
+/// Check whether the effective cancelActivity is the standard BPMN attribute.
+pub fn has_standard_boundary_cancel_activity(
+  doc : Document,
+  event : Entry,
+) -> Bool {
+  // Match the first unqualified property selected by Document::attribute.
+  let selected = doc.registry
+    .properties(event.kind)
+    .iter()
+    .find_first(property => {
+      property.name == "cancelActivity" && (property.attribute || property.body)
+    })
+  guard selected is Some(property) &&
+    property.uri == bpmn &&
+    property.kind == "Boolean" &&
+    property.attribute &&
+    !property.reference &&
+    !property.identifier &&
+    !property.many &&
+    !property.body &&
+    property.override_name == "" &&
+    property.override_type == "" &&
+    property.default_value is Some(True) &&
+    doc.attribute_uri(event, property) == "" else {
+    return false
+  }
+  export_standard_element(doc, event, "BoundaryEvent", heads=[
+    ("FlowElement", "flowElement"),
+    ("Event", "event"),
+  ]) &&
+  !render_boundary_cancel_activity_ambiguous(doc, event.kind) &&
+  export_boundary_flow_scope(doc, event, for_rendering=true)
 }
 
 ///|
