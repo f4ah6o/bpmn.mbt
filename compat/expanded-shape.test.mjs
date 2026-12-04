@@ -5,13 +5,13 @@ import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
+const bpmndi = 'http://www.omg.org/spec/BPMN/20100524/DI';
 const xml = readFileSync(new URL('./fixtures/subprocess-growth.bpmn', import.meta.url), 'utf8')
   .replace(/<bpmndi:BPMNDiagram id="Alternate">[\s\S]*?<\/bpmndi:BPMNDiagram>/, '')
-  .replace('<bpmn:definitions ', '<bpmn:definitions xmlns:foreign="urn:foreign" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" ');
+  .replace('<bpmn:definitions ', `<bpmn:definitions xmlns:d="${bpmndi}" xmlns:foreign="urn:foreign" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" `);
 const shape = 'id="S_di" bpmnElement="S"';
 const child = '<bpmndi:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="';
 const subprocessShape = /<bpmndi:BPMNShape id="S_di"[^>]*>(.*?)<\/bpmndi:BPMNShape>/;
-const bpmndi = 'http://www.omg.org/spec/BPMN/20100524/DI';
 const options = {
   preset: 'none',
   rules: { 'no-overlapping-elements': 'warn', 'standard-size': 'warn' },
@@ -66,6 +66,20 @@ const typedCases = [
   ['XML whitespace around the type is preserved by the existing index', 'di:DiagramElement',
     'xsi:type=" &#9;bpmndi:BPMNShape&#10;&#13; " isExpanded="true"', undefined],
 ];
+const directTypeCases = [
+  ['registered same-name foreign type', 'xmlns:out="urn:foreign" xsi:type="out:BPMNShape"', false, [sameNamedType]],
+  ['shadowed type alias', 'xmlns:d="urn:foreign" xsi:type="d:BPMNShape"', false, [sameNamedType]],
+  ['undeclared type prefix', 'xsi:type="missing:BPMNShape"', false],
+  ['empty type prefix', 'xsi:type=":BPMNShape"', false],
+  ['internal type whitespace', 'xsi:type="bpmndi: BPMNShape"', false],
+  ['non-XML type whitespace', 'xsi:type="\u00a0bpmndi:BPMNShape"', false],
+  ['foreign type attribute', 'foreign:type="foreign:BPMNShape"', true, [sameNamedType]],
+  ['foreign type attribute alongside xsi:type',
+    'foreign:type="bpmndi:BPMNShape" xsi:type="foreign:BPMNShape"', false, [sameNamedType]],
+  ['canonical type via namespace aliases',
+    `xmlns:d="${bpmndi}" xmlns:schema="http://www.w3.org/2001/XMLSchema-instance" schema:type=" &#9;d:BPMNShape&#10;&#13; "`, true],
+  ['canonical unprefixed type', `xmlns="${bpmndi}" xsi:type="BPMNShape"`, true],
+];
 
 for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   test('uses the XML boolean value only for subprocess expansion · ' + name, () => {
@@ -80,10 +94,19 @@ for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       checkExpansion(api, label, tag, open, expanded, extensions);
     }
   });
+  for (const [label, declaration, expanded, extensions] of directTypeCases) {
+    for (const [valueLabel, value] of [['true', 'true'], ['padded 1', ' &#9;1&#10;&#13; ']]) {
+      test(`direct BPMNShape expansion with ${label} and ${valueLabel} · ${name}`, () => {
+        const open = `<bpmndi:BPMNShape ${declaration} ${shape} isExpanded="${value}">`;
+        checkExpansion(api, label, 'bpmndi:BPMNShape', open, expanded, extensions);
+      });
+    }
+  }
 }
 
 function checkExpansion(api, label, tag, open, expanded, extensions) {
-  const source = xml.replace(subprocessShape, (_, bounds) => `${open}${bounds}</${tag}>`);
+  const fragment = `${open}${xml.match(subprocessShape)[1]}</${tag}>`;
+  const source = xml.replace(subprocessShape, fragment);
   const inside = api.parse(source, extensions);
   const outside = api.parse(source.replace(`${child}110"`, `${child}350"`), extensions);
   const drawnShape = api.draw(inside, 'D').shapes.find(item => item.id === 'S');
@@ -98,20 +121,28 @@ function checkExpansion(api, label, tag, open, expanded, extensions) {
     assert.equal(size.length, expanded === false ? 1 : 0, label);
   }
 
-  assert.ok(api.stringify(inside).includes(open), label);
-
+  const serialized = api.stringify(inside);
+  assert.ok(serialized.includes(fragment), label);
   const editor = api.createEditor(inside);
   try {
     const grow = () => editor.moveTaskGrowingSubprocess({ diagramKey: 'D', diKey: 'A_di' }, { x: 290, y: 240 });
     const before = editor.state();
+    assert.equal(before.xml, serialized, label);
     if (expanded) {
       grow();
       assert.deepEqual(editor.draw('D').shapes.find(item => item.id === 'S').bounds,
         { x: 80, y: 80, width: 314, height: 226 }, label);
       assert.equal(editor.undo().xml, before.xml, label);
     } else {
+      const first = editor.apply({ type: 'setName', id: 'Outside', name: 'First' });
+      const second = editor.apply({ type: 'setName', id: 'Outside', name: 'Second' });
+      const checkpoint = editor.undo();
+      assert.ok(checkpoint.canUndo && checkpoint.canRedo, label);
       assert.throws(grow, error => error.diagnostic?.code === 'invalid-container-growth', label);
-      assert.deepEqual(editor.state(), before, label);
+      assert.deepEqual(editor.state(), checkpoint, label);
+      assert.equal(editor.redo().xml, second.xml, label);
+      assert.equal(editor.undo().xml, first.xml, label);
+      assert.equal(editor.undo().xml, before.xml, label);
     }
   } finally {
     editor.dispose();

@@ -75,14 +75,13 @@ pub fn diagrams(doc : Document) -> Array[@model.Entry] {
 ///|
 fn is_bpmn_shape(shape : @model.Entry) -> Bool {
   let node = shape.node
-  if node.uri == @model.bpmndi && node.name_part == "BPMNShape" {
-    return shape.kind == "bpmndi:BPMNShape"
+  let direct = node.uri == @model.bpmndi && node.name_part == "BPMNShape"
+  guard direct || (node.uri == @model.di && node.name_part == "DiagramElement") else {
+    return false
   }
   let xsi = "http://www.w3.org/2001/XMLSchema-instance"
-  guard node.uri == @model.di &&
-    node.name_part == "DiagramElement" &&
-    node.get("type", uri=xsi) is Some(text) else {
-    return false
+  guard node.get("type", uri=xsi) is Some(text) else {
+    return direct && shape.kind == "bpmndi:BPMNShape"
   }
   // Resolve the canonical QName against the element's in-scope declarations.
   let name = text.trim(chars=" \t\n\r")
