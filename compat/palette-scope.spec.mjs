@@ -58,10 +58,14 @@ const standaloneActions = [
   ['ExclusiveGateway', 'Exclusive gateway'], ['ParallelGateway', 'Parallel gateway'],
   ['SubProcess', 'Subprocess'], ['TextAnnotation', 'Annotation'], ['Lane', 'Lane'],
 ];
-for (const [label, xml] of [['Collaboration', twoPools], ['explicit Collaboration type', typedCollaboration]]) {
-  for (const [name, id, kind] of [['Second pool', 'PoolB', 'Participant'], ['Second task', 'B', 'Task']]) {
-    const actions = xml === twoPools && id === 'B' ? standaloneActions : [taskAction];
-    test(`standalone palette preserves the document, selection and history when ${name} is selected · ${label}`, async ({ page }) => {
+for (const [label, xml, name, id, kind, actions] of [
+  ['Collaboration', twoPools, 'Second pool', 'PoolB', 'Participant', [taskAction]],
+  ['Collaboration', twoPools, 'Second task', 'B', 'Task', standaloneActions],
+  ['explicit Collaboration type', typedCollaboration, 'Second pool', 'PoolB', 'Participant', [taskAction]],
+  ['explicit Collaboration type', typedCollaboration, 'Second task', 'B', 'Task', [taskAction]],
+]) {
+  for (const [type, action] of actions) {
+    test(`standalone palette preserves the document, selection and history when ${name} is selected · ${label} · ${action}`, async ({ page }) => {
       await page.goto('/');
       await open(page, 'two-pools', xml);
       const original = await exportedXml(page);
@@ -84,19 +88,15 @@ for (const [label, xml] of [['Collaboration', twoPools], ['explicit Collaboratio
       const selectedShape = page.getByTestId('diagram').locator(`[data-element="${id}"][data-di-key="${id}_di"]`);
       await expect(selectedShape).toHaveClass(/\bselected\b/);
 
-      for (const [type, action] of actions) {
-        await test.step(action, async () => {
-          await button(page, action).click();
-          await expect(page.getByRole('alert')).toContainText(`Cannot add a standalone ${action} on a collaboration diagram with multiple pools.`);
-          await expect(item(page, name + ' ' + kind, true)).toBeVisible();
-          await expect(selectedShape).toHaveClass(/\bselected\b/);
-          await expect(page.getByRole('complementary', { name: 'Inspector' }).getByText(`${kind} · ${id}`, { exact: true })).toBeVisible();
-          await expect(page.getByTestId('diagram').locator(`[data-element="${type}_1"]`)).toHaveCount(0);
-          await expect(button(page, 'Undo')).toBeEnabled();
-          await expect(button(page, 'Redo')).toBeEnabled();
-          expect(await exportedXml(page)).toBe(firstEdit);
-        });
-      }
+      await button(page, action).click();
+      await expect(page.getByRole('alert')).toContainText(`Cannot add a standalone ${action} on a collaboration diagram with multiple pools.`);
+      await expect(item(page, name + ' ' + kind, true)).toBeVisible();
+      await expect(selectedShape).toHaveClass(/\bselected\b/);
+      await expect(page.getByRole('complementary', { name: 'Inspector' }).getByText(`${kind} · ${id}`, { exact: true })).toBeVisible();
+      await expect(page.getByTestId('diagram').locator(`[data-element="${type}_1"]`)).toHaveCount(0);
+      await expect(button(page, 'Undo')).toBeEnabled();
+      await expect(button(page, 'Redo')).toBeEnabled();
+      expect(await exportedXml(page)).toBe(firstEdit);
 
       await button(page, 'Undo').click();
       expect(await exportedXml(page)).toBe(original);
