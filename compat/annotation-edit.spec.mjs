@@ -22,6 +22,19 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 </definitions>
 `;
 
+const areaSelectionXml = `<definitions xmlns="${modelUri}"
+  xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  targetNamespace="urn:annotation-lasso">
+  <process id="Process">
+    <textAnnotation id="A"><text>Alpha</text></textAnnotation>
+    <textAnnotation id="B"><text>Beta</text></textAnnotation>
+  </process>
+  <d:BPMNDiagram id="Diagram"><d:BPMNPlane id="Plane" bpmnElement="Process">
+    <d:BPMNShape id="Da" bpmnElement="A"><dc:Bounds x="60" y="80" width="135" height="80"/></d:BPMNShape>
+    <d:BPMNShape id="Db" bpmnElement="B"><dc:Bounds x="280" y="100" width="135" height="80"/></d:BPMNShape>
+  </d:BPMNPlane></d:BPMNDiagram>
+</definitions>`;
+
 const button = (within, name) => within.getByRole('button', { name, exact: true });
 const inspector = page => page.getByRole('complementary', { name: 'Inspector' });
 const elements = page => page.getByRole('complementary', { name: 'Diagram elements' });
@@ -41,6 +54,19 @@ async function downloadBpmn(page) {
   const pending = page.waitForEvent('download');
   await button(page, 'BPMN ↓').click();
   return readFile(await (await pending).path(), 'utf8');
+}
+
+async function selectArea(page, start, end) {
+  await button(page, 'Select area').click();
+  const svg = page.getByTestId('diagram').locator('svg');
+  const [from, to] = await svg.evaluate((element, points) => points.map(([x, y]) => {
+    const point = new DOMPoint(x, y).matrixTransform(element.getScreenCTM());
+    return [point.x, point.y];
+  }), [start, end]);
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 5 });
+  await page.mouse.up();
 }
 
 function body(contents, id = 'Note') {
@@ -142,6 +168,62 @@ test('F2 loads both lines, Enter inserts a newline, and Tab reaches Save', async
   await expect(save(page)).toBeFocused();
   await page.keyboard.press('Enter');
   expect(body(await downloadBpmn(page))).toBe(edited);
+});
+
+test('area selection of another annotation abandons the previous F2 edit', async ({ page }) => {
+  await page.goto('/');
+  await open(page, areaSelectionXml);
+  const before = await downloadBpmn(page);
+  expect(body(before, 'A')).toBe('Alpha');
+  expect(body(before, 'B')).toBe('Beta');
+  const a = button(elements(page), 'A Text Annotation');
+  const b = button(elements(page), 'B Text Annotation');
+  const field = nameField(page).and(inspector(page).locator('textarea'));
+  await a.click();
+  await a.press('F2');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Alpha');
+
+  await selectArea(page, [270, 90], [425, 190]);
+  await expect(b).toHaveAttribute('aria-pressed', 'true');
+  await expect(a).toHaveAttribute('aria-pressed', 'false');
+  await expect(field).toHaveValue('Beta');
+  await field.fill('');
+  await a.click();
+  const reselected = await field.inputValue();
+  await save(page).click();
+
+  // Raw equality covers both bodies and their authored DI.
+  expect(await downloadBpmn(page)).toBe(before);
+  expect(reselected).toBe('Alpha');
+  await expect(button(page, 'Undo')).toBeDisabled();
+  await expect(button(page, 'Redo')).toBeDisabled();
+});
+
+test('area selection of the same annotation keeps its unsaved F2 draft', async ({ page }) => {
+  await page.goto('/');
+  await open(page, areaSelectionXml);
+  const before = await downloadBpmn(page);
+  const a = button(elements(page), 'A Text Annotation');
+  const b = button(elements(page), 'B Text Annotation');
+  const field = nameField(page).and(inspector(page).locator('textarea'));
+  await a.click();
+  await a.press('F2');
+  await expect(field).toBeFocused();
+  await field.fill('Alpha draft\nStill local');
+
+  await selectArea(page, [50, 70], [205, 170]);
+  await expect(button(page, 'Select area')).toHaveAttribute('aria-pressed', 'false');
+  await expect(a).toHaveAttribute('aria-pressed', 'true');
+  await expect(b).toHaveAttribute('aria-pressed', 'false');
+  // Remount the field so the assertion checks the draft held by the editor.
+  await button(inspector(page), 'Simulate').click();
+  await expect(field).toHaveCount(0);
+  await button(inspector(page), 'Properties').click();
+  await expect(field).toHaveValue('Alpha draft\nStill local');
+  expect(await downloadBpmn(page)).toBe(before);
+  await expect(button(page, 'Undo')).toBeDisabled();
+  await expect(button(page, 'Redo')).toBeDisabled();
 });
 
 test('saves a new multiline annotation and intentionally clears it', async ({ page }) => {

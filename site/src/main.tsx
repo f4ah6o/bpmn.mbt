@@ -1070,6 +1070,7 @@ function App() {
     selectionRef.current = items;
     const owner = reconnectRef.current;
     if (owner && !ownsReconnect(owner, items, details)) resetConnection();
+    setEditLabel(id => items.length === 1 && items[0].id === id ? id : '');
     setSelection(items);
   }
 
@@ -1096,7 +1097,6 @@ function App() {
     const previous = additive && current.find(item => key && item.key ? item.key === key : item.id === id);
     updateSelection(!id ? [] : !additive ? [{ id, key }]
       : previous ? current.filter(item => item !== previous) : [...current, { id, key }]);
-    if (additive || editLabel !== id) setEditLabel('');
   }
 
   function armReconnect() {
