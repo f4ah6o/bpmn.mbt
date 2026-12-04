@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 
 const fixture = new URL('./simulator-boundary-duration.bpmn', import.meta.url);
+// Synthetic fixture from the boundary notation review, with hand-authored DI.
+const choreography = readFileSync(new URL('./boundary-choreography.bpmn', import.meta.url), 'utf8');
 const xml4 = '&#9;&#10; &#13;';
 
 export const boundaryNotationCases = [
@@ -18,6 +20,26 @@ export const boundaryNotationCases = [
 ];
 
 export const boundaryRings = '[data-element="Reminder"][data-kind="boundary"] > ellipse';
+
+export function boundaryChoreographySource({
+  tag = 'bpmn:choreography', attributes = '', value = ' true ',
+} = {}) {
+  return choreography
+    .replace('<bpmn:choreography id=', `<${tag}${attributes} id=`)
+    .replace('</bpmn:choreography>', `</${tag}>`)
+    .replace('cancelActivity=" true "', `cancelActivity="${value}"`);
+}
+
+export const typedChoreography = {
+  tag: 'bpmn:collaboration', attributes: ' xsi:type="bpmn:tChoreography"',
+};
+
+export const choreographyBands = [
+  ['Requester', 150, 96, 156, 22],
+  ['Reviewer', 150, 162, 156, 22],
+  ['Requester', 340, 230, 156, 22],
+  ['Reviewer', 340, 296, 156, 22],
+];
 
 export function boundaryNotationSource(api, value) {
   const laidOut = api.layout(api.parse(readFileSync(fixture, 'utf8'))).xml;

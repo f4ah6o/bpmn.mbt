@@ -4,6 +4,7 @@ import test from 'node:test';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 import {
+  boundaryChoreographySource, choreographyBands, typedChoreography,
   boundaryNotationCases, boundaryNotationSource,
   boundaryParentNotationCases, boundaryParentNotationSource,
 } from './fixtures/boundary-notation.mjs';
@@ -71,6 +72,16 @@ const taskCancelTrait = {
   ...plainTrait,
   types: [{ ...plainTrait.types[0], extends: ['bpmn:UserTask'] }],
 };
+const traitPropertyParent = {
+  ...plainTrait,
+  types: [{ name: 'CancelProperty', properties: [booleanProperty] }],
+};
+const inheritedCancelTrait = {
+  prefix: 'foreignTrait', uri: 'urn:foreign',
+  types: [{
+    name: 'InheritedCancel', extends: ['bpmn:BoundaryEvent'], superClass: ['trait:CancelProperty'],
+  }],
+};
 const foreignOverride = paddedTrue.replace('cancelActivity=', 'xmlns:f="urn:foreign" f:cancelActivity=" true " cancelActivity=');
 
 for (const [name, source, extensions, dashed] of [
@@ -101,10 +112,15 @@ for (const [name, source, extensions, dashed] of [
 test('Both rendering backends require the winning built-in cancelActivity declaration', () => {
   const source = paddedTrue.replace('cancelActivity=" true "', 'cancelActivity=" 1 "');
   for (const api of [bpmn, wasm]) {
-    for (const [trait, dashed] of [
-      [plainTrait, true], [override, true], [unrelatedTrait, false], [taskCancelTrait, false],
+    for (const [extensions, dashed] of [
+      [[plainTrait], true], [[override], true], [[unrelatedTrait], false], [[taskCancelTrait], false],
+      [[traitPropertyParent, inheritedCancelTrait], true],
+      [[traitPropertyParent, {
+        ...inheritedCancelTrait,
+        types: [{ ...inheritedCancelTrait.types[0], extends: ['bpmn:UserTask'] }],
+      }], false],
     ]) {
-      const doc = api.parse(source, [trait]);
+      const doc = api.parse(source, extensions);
       assert.deepEqual(rings(api, doc).map(tag => tag.includes(' stroke-dasharray="5 3"')), [dashed, dashed]);
       assert.equal(api.stringify(doc), source);
       assert.equal(api.stringifyInteroperable(doc), source.replace('cancelActivity=" 1 "', 'cancelActivity="true"'));
@@ -117,6 +133,45 @@ const replaceBuiltin = name => ({
   prefix: schema.prefix, uri: schema.uri, xml: schema.xml,
   types: [schema.types.find(type => type.name === name)],
 });
+
+test('Standard typed choreography matches the direct authored rendering', () => {
+  for (const api of [bpmn, wasm]) {
+    const canonical = api.parse(boundaryChoreographySource({ value: 'true' }));
+    const canonicalSvg = api.renderSvg(canonical);
+    assert.ok(rings(api, canonical).every(tag => !tag.includes('stroke-dasharray')));
+    const drawing = api.draw(canonical);
+    const bands = drawing.shapes.filter(shape => shape.kind === 'participant-band')
+      .map(({ id, bounds: { x, y, width, height } }) => [id, x, y, width, height]);
+    assert.deepEqual(bands, choreographyBands);
+    assert.ok(drawing.edges.some(edge => edge.id === 'ToNormal'));
+    assert.ok(drawing.edges.some(edge => edge.id === 'ToEscalate'));
+    for (const options of [{}, typedChoreography]) {
+      const source = boundaryChoreographySource(options);
+      const doc = api.parse(source);
+      assert.equal(doc.model.elements.find(element => element.id === 'Approval')?.type_name, 'bpmn:Choreography');
+      assert.equal(api.renderSvg(doc), canonicalSvg);
+      assert.equal(api.stringify(doc), source);
+      assert.equal(api.stringifyInteroperable(doc), options === typedChoreography ? source : canonical.xml);
+      assert.deepEqual(api.validateSimulation(doc, 'Approval').map(issue => issue.code), ['invalid-process']);
+    }
+  }
+});
+
+test('Typed choreography styling requires the standard root head and declaration', () => {
+  for (const api of [bpmn, wasm]) {
+    for (const [options, extensions] of [
+      [{ ...typedChoreography, tag: 'f:collaboration', attributes: `${typedChoreography.attributes} xmlns:f="urn:foreign"` }, []],
+      [{ ...typedChoreography, attributes: ' xsi:type="f:tChoreography" xmlns:f="urn:foreign"' }, []],
+      [{ ...typedChoreography, attributes: `${typedChoreography.attributes} xsi:nil="false"` }, []],
+      [typedChoreography, [replaceBuiltin('Collaboration')]],
+      [typedChoreography, [replaceBuiltin('Choreography')]],
+    ]) {
+      const doc = api.parse(boundaryChoreographySource(options), extensions);
+      assert.deepEqual(rings(api, doc).map(tag => tag.includes(' stroke-dasharray="5 3"')), [true, true]);
+    }
+  }
+});
+
 const paddedParent = { type: ' bpmn:tTransaction ' };
 for (const [name, options, indexedType, dashed, extension] of [
   ...boundaryParentNotationCases.map(([name, options, indexedType]) => [name, options, indexedType, false]),

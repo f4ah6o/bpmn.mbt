@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:approval-choreography">
+  <bpmn:message id="ReviewRequest" name="Review request"/>
+  <bpmn:message id="ReviewApproved" name="Review approved"/>
+  <bpmn:message id="TimeoutNotice" name="Review timed out"/>
+  <bpmn:choreography id="Approval" name="Approval message flow">
+    <bpmn:participant id="Requester" name="Requester"/>
+    <bpmn:participant id="Reviewer" name="Review team"/>
+    <bpmn:messageFlow id="Message1" sourceRef="Requester" targetRef="Reviewer" messageRef="ReviewRequest"/>
+    <bpmn:messageFlow id="Message2" sourceRef="Reviewer" targetRef="Requester" messageRef="ReviewApproved"/>
+    <bpmn:messageFlow id="Message3" sourceRef="Requester" targetRef="Reviewer" messageRef="TimeoutNotice"/>
+    <bpmn:startEvent id="Start"/>
+    <bpmn:choreographyTask id="Review" name="Review request" initiatingParticipantRef="Requester">
+      <bpmn:participantRef>Requester</bpmn:participantRef>
+      <bpmn:participantRef>Reviewer</bpmn:participantRef>
+      <bpmn:messageFlowRef>Message1</bpmn:messageFlowRef>
+      <bpmn:messageFlowRef>Message2</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:boundaryEvent id="Reminder" name="Review expired" attachedToRef="Review" cancelActivity=" true ">
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT15M</bpmn:timeDuration></bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:choreographyTask id="Escalate" name="Notify expiry" initiatingParticipantRef="Requester">
+      <bpmn:participantRef>Requester</bpmn:participantRef>
+      <bpmn:participantRef>Reviewer</bpmn:participantRef>
+      <bpmn:messageFlowRef>Message3</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:endEvent id="NormalEnd"/>
+    <bpmn:endEvent id="TimeoutEnd"/>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="Start" targetRef="Review"/>
+    <bpmn:sequenceFlow id="ToNormal" sourceRef="Review" targetRef="NormalEnd"/>
+    <bpmn:sequenceFlow id="ToEscalate" sourceRef="Reminder" targetRef="Escalate"/>
+    <bpmn:sequenceFlow id="ToTimeout" sourceRef="Escalate" targetRef="TimeoutEnd"/>
+  </bpmn:choreography>
+  <bpmndi:BPMNDiagram id="Choreography_di">
+    <bpmndi:BPMNPlane id="Plane_Approval" bpmnElement="Approval">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start"><dc:Bounds x="40" y="122" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Review_di" bpmnElement="Review"><dc:Bounds x="150" y="96" width="156" height="88"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Review_requester_di" bpmnElement="Requester" participantBandKind="top_initiating" choreographyActivityShape="Review_di"><dc:Bounds x="150" y="96" width="156" height="22"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Review_reviewer_di" bpmnElement="Reviewer" participantBandKind="bottom_non_initiating" choreographyActivityShape="Review_di"><dc:Bounds x="150" y="162" width="156" height="22"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Reminder_di" bpmnElement="Reminder"><dc:Bounds x="242" y="166" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Escalate_di" bpmnElement="Escalate"><dc:Bounds x="340" y="230" width="156" height="88"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Escalate_requester_di" bpmnElement="Requester" participantBandKind="top_initiating" choreographyActivityShape="Escalate_di"><dc:Bounds x="340" y="230" width="156" height="22"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Escalate_reviewer_di" bpmnElement="Reviewer" participantBandKind="bottom_non_initiating" choreographyActivityShape="Escalate_di"><dc:Bounds x="340" y="296" width="156" height="22"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Normal_di" bpmnElement="NormalEnd"><dc:Bounds x="548" y="122" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Timeout_di" bpmnElement="TimeoutEnd"><dc:Bounds x="548" y="256" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="ToReview_di" bpmnElement="ToReview"><di:waypoint x="76" y="140"/><di:waypoint x="150" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ToNormal_di" bpmnElement="ToNormal"><di:waypoint x="306" y="140"/><di:waypoint x="548" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ToEscalate_di" bpmnElement="ToEscalate"><di:waypoint x="260" y="202"/><di:waypoint x="260" y="274"/><di:waypoint x="340" y="274"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="ToTimeout_di" bpmnElement="ToTimeout"><di:waypoint x="496" y="274"/><di:waypoint x="548" y="274"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

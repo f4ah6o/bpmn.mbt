@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { bpmn } from '../dist/bindings/js.mjs';
 import {
+  boundaryChoreographySource, choreographyBands, typedChoreography,
   boundaryNotationCases, boundaryNotationSource,
   boundaryParentNotationCases, boundaryParentNotationSource, boundaryRings,
 } from './fixtures/boundary-notation.mjs';
@@ -13,6 +14,34 @@ async function download(page, label, filename) {
   const [file] = await Promise.all([page.waitForEvent('download'), button(page, label).click()]);
   expect(file.suggestedFilename()).toBe(filename);
   return readFile(await file.path());
+}
+
+for (const [name, options] of [
+  ['direct-choreography', {}],
+  ['typed-choreography', typedChoreography],
+]) {
+  test(`Viewer shows both solid BoundaryEvent rings and authored participant bands · ${name}`, async ({ page }) => {
+    const source = boundaryChoreographySource(options);
+    await page.goto('/');
+    await page.getByLabel('Open BPMN', { exact: true }).setInputFiles({
+      name: name + '.bpmn', mimeType: 'application/xml', buffer: Buffer.from(source),
+    });
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+    await button(page, 'Viewer').click();
+
+    const rings = page.locator(boundaryRings);
+    await expect(rings).toHaveCount(2);
+    expect(await rings.evaluateAll(elements => elements.map(element => [
+      element.getAttribute('stroke-dasharray'), getComputedStyle(element).strokeDasharray,
+    ]))).toEqual([[null, 'none'], [null, 'none']]);
+
+    const bands = page.locator('[data-kind="participant-band"] > rect');
+    await expect(bands).toHaveCount(4);
+    expect(await bands.evaluateAll(rects => rects.map(rect => [
+      rect.parentElement.getAttribute('data-element'),
+      ...['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))),
+    ]))).toEqual(choreographyBands);
+  });
 }
 
 const cases = [

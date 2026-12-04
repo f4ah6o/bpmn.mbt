@@ -97,7 +97,7 @@ fn render_padded_subprocess_type(doc : Document, owner : Entry) -> Bool {
 fn export_boundary_flow_scope(
   doc : Document,
   event : Entry,
-  allow_padded_subprocess_type~ : Bool = false,
+  for_rendering~ : Bool = false,
 ) -> Bool {
   // The index also visits opaque children. Require a chain of standard BPMN
   // flow containers all the way to definitions, including the property binding.
@@ -111,9 +111,19 @@ fn export_boundary_flow_scope(
       return owner.property == "rootElements" &&
         export_standard_element(doc, doc.entries[0], "Definitions") &&
         ["Process", "Choreography", "GlobalChoreographyTask"].any(name => {
-          export_standard_element(doc, owner, name, heads=[
-            ("RootElement", "rootElement"),
-          ])
+          export_standard_element(
+            doc,
+            owner,
+            name,
+            heads=if for_rendering && name == "Choreography" {
+              [
+                ("RootElement", "rootElement"),
+                ("Collaboration", "collaboration"),
+              ]
+            } else {
+              [("RootElement", "rootElement")]
+            },
+          )
         })
     }
     guard ["SubProcess", "Transaction", "AdHocSubProcess", "SubChoreography"].any(name => {
@@ -129,83 +139,11 @@ fn export_boundary_flow_scope(
           )
         },
       ) ||
-      (
-        allow_padded_subprocess_type &&
-        render_padded_subprocess_type(doc, owner)
-      ) else {
+      (for_rendering && render_padded_subprocess_type(doc, owner)) else {
       return false
     }
     continue owner
   }
-}
-
-///|
-fn boundary_cancel_property(
-  registry : @moddle.Registry,
-  kind : String,
-) -> @moddle.Property? {
-  // Match the first unqualified property selected by Document::attribute.
-  registry
-  .properties(kind)
-  .iter()
-  .find_first(property => {
-    property.name == "cancelActivity" && (property.attribute || property.body)
-  })
-}
-
-///|
-fn render_builtin_cancel_property(doc : Document, kind : String) -> Bool {
-  // The live winner already passed the BPMN namespace and metadata checks.
-  // Only an extension declaring the same property in that URI can mimic it.
-  if !doc.extensions.any(descriptor => {
-      @moddle.string(@moddle.get(descriptor, "uri")) == bpmn &&
-      @moddle.array(@moddle.get(descriptor, "types")).any(entry => {
-        @moddle.array(@moddle.get(entry, "properties")).any(property => {
-          @moddle.name_part(@moddle.string(@moddle.get(property, "name"))) ==
-          "cancelActivity"
-        })
-      })
-    }) {
-    return true
-  }
-  // The real winner has default=true. Probe the same collect order with only
-  // the builtin default changed. If the winner follows it, it is the builtin
-  // declaration. No property in the live registry or document is changed.
-  let schema = descriptors().map(descriptor => {
-    guard descriptor is Object(fields) &&
-      fields.get("prefix") is Some(String("bpmn")) &&
-      fields.get("types") is Some(Array(types)) else {
-      return descriptor
-    }
-    let marked = fields.copy()
-    marked["types"] = Json::array(
-      types.map(entry => {
-        guard entry is Object(fields) &&
-          fields.get("name") is Some(String("BoundaryEvent")) &&
-          fields.get("properties") is Some(Array(properties)) else {
-          return entry
-        }
-        let marked = fields.copy()
-        marked["properties"] = Json::array(
-          properties.map(property => {
-            guard property is Object(fields) &&
-              fields.get("name") is Some(String("cancelActivity")) else {
-              return property
-            }
-            let marked = fields.copy()
-            marked["default"] = Json::boolean(false)
-            Json::object(marked)
-          }),
-        )
-        Json::object(marked)
-      }),
-    )
-    Json::object(marked)
-  })
-  schema.append(doc.extensions)
-  let probe = @moddle.Registry::new(schema)
-  boundary_cancel_property(probe, kind) is Some(property) &&
-  property.default_value is Some(False)
 }
 
 ///|
@@ -214,7 +152,11 @@ pub fn has_standard_boundary_cancel_activity(
   doc : Document,
   event : Entry,
 ) -> Bool {
-  guard boundary_cancel_property(doc.registry, event.kind) is Some(property) &&
+  // Match the first unqualified property selected by Document::attribute.
+  let selected = doc.registry.properties(event.kind).iter().find_first(property => {
+    property.name == "cancelActivity" && (property.attribute || property.body)
+  })
+  guard selected is Some(property) &&
     property.uri == bpmn &&
     property.kind == "Boolean" &&
     property.attribute &&
@@ -228,12 +170,16 @@ pub fn has_standard_boundary_cancel_activity(
     doc.attribute_uri(event, property) == "" else {
     return false
   }
+  // Registry::properties retains the original Property references when
+  // collecting parents and traits. Compare against the proven declaration in
+  // this registry so even a trait with identical metadata keeps legacy styling.
   export_standard_element(doc, event, "BoundaryEvent", heads=[
     ("FlowElement", "flowElement"),
     ("Event", "event"),
   ]) &&
-  export_boundary_flow_scope(doc, event, allow_padded_subprocess_type=true) &&
-  render_builtin_cancel_property(doc, event.kind)
+  doc.registry.type_by_name("bpmn:BoundaryEvent") is Some(declaration) &&
+  declaration.properties.any(candidate => physical_equal(candidate, property)) &&
+  export_boundary_flow_scope(doc, event, for_rendering=true)
 }
 
 ///|
