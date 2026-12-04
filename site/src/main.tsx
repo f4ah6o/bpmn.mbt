@@ -105,18 +105,13 @@ type CanvasAppend = {
   backgroundKeys: Set<string>; taskType?: TaskType;
 };
 
-function activeProcess(state: Document, preview: Document, details: DetailedDrawing, requestedKey: string) {
+function drawingPlane(preview: Document, details: DetailedDrawing) {
   const { diagram_key: key, diagram_keys: keys, drawing } = details;
-  if (!key || (requestedKey && requestedKey !== key)) return;
+  if (!key) return;
   const position = keys.indexOf(key);
   if (position < 0 || position !== keys.lastIndexOf(key)) return;
-  if (preview !== state) {
-    if (state.model.elements.some(element => element.uri === BPMNDI)) return;
-    // Layout can generate several planes. An implicit first preview cannot choose a process.
-    if (!requestedKey && keys.length !== 1) return;
-  }
 
-  const { elements, references } = preview.model;
+  const { elements } = preview.model;
   const planeParents = new Set(elements.filter(element => element.type_name === 'bpmndi:BPMNPlane')
     .map(element => element.parent));
   // Match the drawing's address order, which skips diagrams without a key.
@@ -124,28 +119,51 @@ function activeProcess(state: Document, preview: Document, details: DetailedDraw
     (element.id || (element.id === undefined && planeParents.has(index))) ? [index] : []);
   const diagramIndex = diagrams[position];
   const diagram = elements[diagramIndex];
-  const uniqueId = (id: string) => elements.filter(element => element.id === id).length === 1;
-  const root = elements[0];
-  if (diagrams.length !== keys.length || diagram?.id !== drawing.diagram_id ||
-      diagram?.uri !== BPMNDI || diagram.tag !== 'BPMNDiagram' || diagram.parent !== 0 ||
-      (diagram.id && (diagram.id !== key || !uniqueId(diagram.id))) ||
-      root?.uri !== MODEL || root.tag !== 'definitions' || root.type_name !== 'bpmn:Definitions') return;
+  if (diagrams.length !== keys.length || !diagram || diagram.id !== drawing.diagram_id) return;
 
   const planes = elements.flatMap((element, index) => element.parent === diagramIndex &&
     (element.type_name === 'bpmndi:BPMNPlane' || (element.uri === BPMNDI && element.tag === 'BPMNPlane')) ? [index] : []);
   if (planes.length !== 1) return;
   const [planeIndex] = planes;
   const plane = elements[planeIndex];
-  if (plane.type_name !== 'bpmndi:BPMNPlane' || plane.uri !== BPMNDI || plane.tag !== 'BPMNPlane' ||
-      (plane.id && !uniqueId(plane.id)) ||
-      plane.attributes.filter(attribute => attribute.uri === '' && attribute.name === 'bpmnElement').length !== 1) return;
+  if (plane.type_name === 'bpmndi:BPMNPlane') return { diagram, plane, planeIndex, key };
+}
 
+function planeTarget(preview: Document, planeIndex: number) {
+  const { elements, references } = preview.model;
+  if (elements[planeIndex].attributes.filter(attribute => attribute.uri === '' && attribute.name === 'bpmnElement').length !== 1) return;
   const refs = references.filter(ref => ref.owner === planeIndex && ref.property === 'bpmnElement');
   const target = refs[0]?.target;
   if (refs.length !== 1 || target === undefined) return;
+  const id = elements[target]?.id;
+  // The reference snapshot can point to the first occurrence of a duplicate ID.
+  if (id && elements.filter(element => element.id === id).length === 1) return target;
+}
+
+function activeProcess(state: Document, preview: Document, details: DetailedDrawing, requestedKey: string) {
+  if (requestedKey && requestedKey !== details.diagram_key) return;
+  if (preview !== state) {
+    if (state.model.elements.some(element => element.uri === BPMNDI)) return;
+    // Layout can generate several planes. An implicit first preview cannot choose a process.
+    if (!requestedKey && details.diagram_keys.length !== 1) return;
+  }
+
+  const active = drawingPlane(preview, details);
+  if (!active) return;
+  const { diagram, plane, planeIndex, key } = active;
+  const { elements } = preview.model;
+  const uniqueId = (id: string) => elements.filter(element => element.id === id).length === 1;
+  const root = elements[0];
+  if (diagram.uri !== BPMNDI || diagram.tag !== 'BPMNDiagram' || diagram.parent !== 0 ||
+      (diagram.id && (diagram.id !== key || !uniqueId(diagram.id))) ||
+      root?.uri !== MODEL || root.tag !== 'definitions' || root.type_name !== 'bpmn:Definitions' ||
+      plane.uri !== BPMNDI || plane.tag !== 'BPMNPlane' || (plane.id && !uniqueId(plane.id))) return;
+
+  const target = planeTarget(preview, planeIndex);
+  if (target === undefined) return;
   const process = elements[target];
-  if (process?.type_name !== 'bpmn:Process' || process.uri !== MODEL || process.tag !== 'process' ||
-      process.parent !== 0 || !process.id || !uniqueId(process.id)) return;
+  if (process.type_name !== 'bpmn:Process' || process.uri !== MODEL || process.tag !== 'process' ||
+      process.parent !== 0) return;
   // Preview layout appends DI. The resolved semantic target must exist in the editor document.
   const source = state.model.elements[target];
   if (source?.id === process.id && source.type_name === process.type_name && source.uri === MODEL &&
@@ -1018,22 +1036,11 @@ function App() {
   const rawExecutable = settingsProcess ? entry?.attributes.find(attribute =>
     attribute.uri === '' && attribute.name === 'isExecutable')?.value : undefined;
   const propertyFields = entry && !settingsProcess ? editor.properties(selected).filter(field => field.key !== 'name') : [];
-  const previewElements = preview.model.elements;
-  const diagramIndex = details.diagram_keys.indexOf(details.diagram_key || '');
-  const diagram = drawing.diagram_id
-    ? previewElements.find((element) => element.type_name === 'bpmndi:BPMNDiagram' && element.id === drawing.diagram_id)
-    : previewElements.filter((element) => element.type_name === 'bpmndi:BPMNDiagram' &&
-      previewElements.some((candidate) => candidate.type_name === 'bpmndi:BPMNPlane' && previewElements[candidate.parent ?? -1] === element))[diagramIndex];
-  const plane = diagram ? previewElements.find((element) => element.type_name === 'bpmndi:BPMNPlane' && previewElements[element.parent ?? -1] === diagram) : undefined;
   const append = useMemo(
     () => editable && entry && selectionShape
       ? canvasAppendSource(entry, selectionShape, selectedDi, preview, details) : undefined,
     [editable, entry, selectionShape, selectedDi, preview, details],
   );
-  const planeRoot = byId.get(value(plane, 'bpmnElement'));
-  const defaultParent = planeRoot?.type_name === 'bpmn:Process'
-    ? planeRoot.id
-    : processes.find((process) => elements.some((e) => e.type_name === 'bpmn:Participant' && value(e, 'processRef') === process.id))?.id;
   const token = simulation?.tokens.find((item) => String(item.serial) === serial) ?? simulation?.tokens[0];
   const outgoing = token ? state.model.references.flatMap((reference) => {
     const flow = elements[reference.owner];
@@ -1357,18 +1364,30 @@ function App() {
   }
 
   function add(type: string, label: string) {
+    const incompatibleOwner = 'Select a compatible process, subprocess or collaboration.';
+    const active = drawingPlane(preview, details);
+    const target = active && planeTarget(preview, active.planeIndex);
+    if (!active || target === undefined) { setError(incompatibleOwner); return; }
+    const planeRoot = preview.model.elements[target];
+    // Keep the existing default process choice for collaboration diagrams.
+    const defaultParent = planeRoot.type_name === 'bpmn:Process' ? planeRoot.id
+      : planeRoot.type_name === 'bpmn:Collaboration'
+        ? processes.find((process) => elements.some((e) => e.type_name === 'bpmn:Participant' && value(e, 'processRef') === process.id))?.id
+          || processes[0]?.id
+        : undefined;
     const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
     const parent = type === 'Participant'
-      ? planeRoot?.type_name === 'bpmn:Collaboration' && planeRoot.id
+      ? planeRoot.type_name === 'bpmn:Collaboration' && planeRoot.id
       : useParent ? selected : type === 'BoundaryEvent' && entry?.parent !== undefined
-        ? elements[entry.parent]?.id : defaultParent || processes[0]?.id;
-    if (!parent) { setError('Select a compatible process, subprocess or collaboration.'); return; }
+        ? elements[entry.parent]?.id : defaultParent;
+    if (!parent) { setError(incompatibleOwner); return; }
     const host = type === 'BoundaryEvent' ? selectionShape : undefined;
     const parentShape = useParent ? selectionShape : undefined;
     const x = host ? host.bounds.x + host.bounds.width - 44 : parentShape ? parentShape.bounds.x + 30 : drawing.viewport.x + 70;
     const y = host ? host.bounds.y + host.bounds.height - 18 : parentShape ? parentShape.bounds.y + 45 : drawing.viewport.y + drawing.viewport.height - 36;
+    // Use the resolved drawing's address even when the diagram was selected implicitly.
     apply({ type: 'create', id: freshId(type), parent, elementType: type, name: label,
-      x, y, attachedTo: host?.id }, label + ' added');
+      x, y, attachedTo: host?.id }, label + ' added', active.key);
   }
 
   function keyboard(event: KeyboardEvent) {
