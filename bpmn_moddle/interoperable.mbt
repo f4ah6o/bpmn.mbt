@@ -1,22 +1,32 @@
 ///|
-/// Serialize a copy with local, qualified BPMN and DI references written as IDs.
+/// Serialize an export copy with interoperable references and BoundaryEvent cancelActivity.
 pub fn stringify_interoperable(document : Document) -> String raise Failure {
-  stringify_interoperable_copy(document, false)
+  let copy = interoperable_reference_copy(document, false)
+  normalize_boundary_cancel_activity(copy)
+  stringify(copy)
 }
 
 ///|
-/// Serialize interoperable references while preserving BPMN documentation content.
+/// Rebase local BPMN and DI references for clipboard paste, retaining authored booleans.
+pub fn stringify_clipboard_references(
+  document : Document,
+) -> String raise Failure {
+  stringify(interoperable_reference_copy(document, false))
+}
+
+///|
+/// Serialize preview-layout references while preserving documentation and authored booleans.
 pub fn stringify_interoperable_preserving_documentation(
   document : Document,
 ) -> String raise Failure {
-  stringify_interoperable_copy(document, true)
+  stringify(interoperable_reference_copy(document, true))
 }
 
 ///|
-fn stringify_interoperable_copy(
+fn interoperable_reference_copy(
   document : Document,
   preserve_documentation : Bool,
-) -> String raise Failure {
+) -> Document raise Failure {
   let copy = document.copy()
   let duplicate_ids : Set[String] = Set([])
   for issue in copy.diagnostics {
@@ -64,7 +74,7 @@ fn stringify_interoperable_copy(
       }
     }
   }
-  stringify(copy)
+  copy
 }
 
 ///|
