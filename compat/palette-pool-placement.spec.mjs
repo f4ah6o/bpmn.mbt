@@ -167,3 +167,181 @@ for (const hasLabel of [false, true]) {
     expect(await save(page)).toBe(before);
   });
 }
+
+const nodeBounds = (page, id) => canvasShape(page, id).locator('ellipse, polygon, rect').first().evaluate(element => {
+  const { x, y, width, height } = element.getBBox();
+  return { x, y, width, height };
+});
+const labelBounds = (page, id) => canvasShape(page, id).locator('text').first().evaluate(element => {
+  const { x, y, width, height } = element.getBBox();
+  return { x, y, width, height };
+});
+
+for (const [direction, pool, horizontal] of [
+  ['horizontal', [100, 100, 780, 180], true],
+  ['vertical', [100, 100, 300, 520], false],
+]) {
+  test(`palette places events, gateways and their outside labels inside a ${direction} pool`, async ({ page }) => {
+    await page.goto('/');
+    await open(page, 'pool-event-placement', fixture({ pool, horizontal }));
+    await diagramPicker(page).selectOption('DB');
+    const poolBounds = await rect(page, 'PoolB');
+    const oldTask = await rect(page, 'B');
+    const baseline = await save(page);
+    const obstacles = [oldTask];
+    const entries = [
+      ['Start event', 'StartEvent_1', 36], ['Task', 'Task_1'],
+      ['End event', 'EndEvent_1', 36], ['Catch event', 'IntermediateCatchEvent_1', 36],
+      ['Exclusive gateway', 'ExclusiveGateway_1', 54], ['Parallel gateway', 'ParallelGateway_1', 54],
+    ];
+    for (const [name, id, size] of entries) {
+      await button(page, name).click();
+      const body = await nodeBounds(page, id);
+      expect(body.width).toBeCloseTo(size ?? 120, 3);
+      expect(body.height).toBeCloseTo(size ?? 76, 3);
+      const footprint = [body];
+      if (size) {
+        const label = await labelBounds(page, id);
+        expect(label.y).toBeGreaterThanOrEqual(body.y + body.height);
+        expect(label.width).toBeGreaterThan(0);
+        await expect(canvasShape(page, id).locator('text')).toHaveText(name);
+        footprint.push(label);
+      }
+      for (const bounds of footprint) {
+        expectInside(bounds, poolBounds, horizontal);
+        expect(obstacles.some(obstacle => overlaps(bounds, obstacle))).toBe(false);
+      }
+      obstacles.push(...footprint);
+    }
+    expect(await rect(page, 'PoolB')).toEqual(poolBounds);
+    expect(await rect(page, 'B')).toEqual(oldTask);
+    const initialGateway = await nodeBounds(page, 'ParallelGateway_1');
+    const beforeMove = await save(page);
+    await page.keyboard.press('ArrowRight');
+    const moved = await nodeBounds(page, 'ParallelGateway_1');
+    expect(moved.x).toBeCloseTo(initialGateway.x + 4, 3);
+    expect(moved.y).toBeCloseTo(initialGateway.y, 3);
+    expectInside(await labelBounds(page, 'ParallelGateway_1'), poolBounds, horizontal);
+    const after = await save(page);
+    expect(after).toContain(diagramA);
+    expect(after).toContain(shape('PoolB', pool, horizontal));
+    expect(after).toContain(shape('B', [270, 145, 120, 75]));
+    const { elements, references } = bpmn.parse(after).model;
+    for (const [, id] of entries) {
+      const element = elements.findIndex(entry => entry.id === id);
+      expect(elements[elements[element].parent].id).toBe('PB');
+      const di = references.filter(ref => ref.property === 'bpmnElement' && ref.target === element);
+      expect(di.map(ref => elements[elements[ref.owner].parent].id)).toEqual(['PlaneB']);
+      expect(elements.some(entry => entry.type_name === 'bpmndi:BPMNLabel' && entry.parent === di[0].owner)).toBe(false);
+    }
+    await button(page, 'Undo').click();
+    expect(await save(page)).toBe(beforeMove);
+    for (let index = 0; index < entries.length; index++) await button(page, 'Undo').click();
+    expect(await save(page)).toBe(baseline);
+    for (let index = 0; index <= entries.length; index++) await button(page, 'Redo').click();
+    expect(await save(page)).toBe(after);
+    await open(page, 'pool-event-placement-reopened', after);
+    await expect(canvasShape(page, 'ParallelGateway_1')).toHaveCount(0);
+    await diagramPicker(page).selectOption('DB');
+    expect(await nodeBounds(page, 'ParallelGateway_1')).toEqual(moved);
+    expect(await save(page)).toBe(after);
+  });
+}
+
+test('a narrow pool can fit a labelled end event without fitting a task', async ({ page }) => {
+  await page.goto('/');
+  await open(page, 'narrow-event-pool', fixture({ pool: [100, 100, 119, 90] }));
+  await diagramPicker(page).selectOption('DB');
+  await button(page, 'End event').click();
+  expectInside(await nodeBounds(page, 'EndEvent_1'), await rect(page, 'PoolB'), true);
+  expectInside(await labelBounds(page, 'EndEvent_1'), await rect(page, 'PoolB'), true);
+  const after = await save(page);
+  await button(page, 'Task').click();
+  await expect(page.getByRole('alert')).toContainText('No free space in this pool for Task');
+  expect(await save(page)).toBe(after);
+});
+
+for (const [reason, options, name, error] of [
+  ['body fits but label does not', { pool: [100, 100, 105, 51] }, 'End event', 'No free space in this pool'],
+  ['pool has no visible shape', { pool: null }, 'Exclusive gateway', 'without one visible pool shape on this diagram'],
+]) {
+  test(`palette leaves document and history unchanged if ${reason}`, async ({ page }) => {
+    await page.goto('/');
+    await open(page, 'no-event-placement', fixture(options));
+    await diagramPicker(page).selectOption('DB');
+    const baseline = await save(page);
+    await button(page, name).click();
+    await expect(page.getByRole('alert')).toContainText(error);
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await expect(button(page, 'Redo')).toBeDisabled();
+    expect(await save(page)).toBe(baseline);
+  });
+}
+
+for (const colliding of [false, true]) {
+  test(`a task ${colliding ? 'moves only to avoid' : 'keeps its previous position beside'} the outside label of an existing event`, async ({ page }) => {
+    const extra = shape('Prior', [colliding ? 190 : 550, 64, 36, 36]);
+    const input = fixture({ extra }).replace('<bpmn:process id="PB">',
+      '<bpmn:process id="PB"><bpmn:startEvent id="Prior" name="Preexisting start"/>');
+    await page.goto('/');
+    await open(page, 'task-next-to-outside-label', input);
+    await diagramPicker(page).selectOption('DB');
+    const previousTask = { x: 136, y: 108, width: 120, height: 76 };
+    const external = await labelBounds(page, 'Prior');
+    expect(overlaps(external, previousTask)).toBe(colliding);
+    await button(page, 'Task').click();
+    const task = await rect(page, 'Task_1');
+    if (colliding) expect(task).not.toEqual(previousTask);
+    else expect(task).toEqual(previousTask);
+    expect(overlaps(task, external)).toBe(false);
+    expect(await save(page)).toContain(extra);
+  });
+}
+
+for (const [kind, labelX, collision] of [
+  ['near authored', 128, true], ['far authored', 615, false], ['implicit', undefined, true],
+]) {
+  test(`palette avoids existing ${kind} flow lettering, not its line`, async ({ page }) => {
+    const breakPoint = { x: 165, y: 120 };
+    const edgeLabel = labelX === undefined ? '' :
+      `<bpmndi:BPMNLabel><dc:Bounds x="${labelX}" y="100" width="100" height="28"/></bpmndi:BPMNLabel>`;
+    const edge = `<bpmndi:BPMNEdge id="Flow_di" bpmnElement="Flow"><di:waypoint x="390" y="182.5"/><di:waypoint x="${breakPoint.x}" y="${breakPoint.y}"/><di:waypoint x="570" y="182.5"/>${edgeLabel}</bpmndi:BPMNEdge>`;
+    const next = shape('Next', [570, 145, 120, 75]);
+    const input = name => fixture({ extra: next + edge }).replace('targetNamespace="urn:placement"',
+      'xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:placement"')
+      .replace('name="Existing B"/></bpmn:process>', 'name="Existing B"/><bpmn:task id="Next" name="Next task"/>' +
+        `<bpmn:sequenceFlow id="Flow" sourceRef="B" targetRef="Next"${name ? ' name="Urgent requests"' : ''}/></bpmn:process>`);
+    await page.goto('/');
+    await open(page, 'unnamed-flow', input(false));
+    await diagramPicker(page).selectOption('DB');
+    await expect(canvasShape(page, 'Flow').locator('text')).toHaveCount(0);
+    await button(page, 'Start event').click();
+    const originalBody = await nodeBounds(page, 'StartEvent_1');
+    const originalLabel = await labelBounds(page, 'StartEvent_1');
+    // The edge can cross the old candidate without acting as an obstacle.
+    expect(breakPoint.x).toBeGreaterThan(originalBody.x);
+    expect(breakPoint.x).toBeLessThan(originalBody.x + originalBody.width);
+    expect(breakPoint.y).toBeGreaterThan(originalBody.y);
+    expect(breakPoint.y).toBeLessThan(originalBody.y + originalBody.height);
+    await save(page);
+
+    await open(page, 'named-flow', input(true));
+    await diagramPicker(page).selectOption('DB');
+    const baseline = await save(page);
+    const flowText = await labelBounds(page, 'Flow');
+    expect(overlaps(flowText, originalBody) || overlaps(flowText, originalLabel)).toBe(collision);
+    await button(page, 'Start event').click();
+    const body = await nodeBounds(page, 'StartEvent_1');
+    const label = await labelBounds(page, 'StartEvent_1');
+    if (collision) expect(body).not.toEqual(originalBody);
+    else expect(body).toEqual(originalBody);
+    for (const placed of [body, label]) {
+      expectInside(placed, await rect(page, 'PoolB'), true);
+      expect(overlaps(placed, flowText)).toBe(false);
+    }
+    expect(await labelBounds(page, 'Flow')).toEqual(flowText);
+    expect(await save(page)).toContain(edge);
+    await button(page, 'Undo').click();
+    expect(await save(page)).toBe(baseline);
+  });
+}
