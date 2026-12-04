@@ -1371,11 +1371,12 @@ function App() {
     const planeElements = preview.model.elements;
     const planeRoot = planeElements[target];
     const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
-    if (type === 'Task' && !useParent && planeRoot.type_name === 'bpmn:Collaboration' &&
+    if (type !== 'Participant' && type !== 'BoundaryEvent' && !useParent &&
+        planeRoot.type_name === 'bpmn:Collaboration' &&
         planeRoot.uri === MODEL && planeRoot.parent === 0 &&
         planeElements.filter(element => element.parent === target && element.uri === MODEL &&
           element.type_name === 'bpmn:Participant').length > 1) {
-      setError('Cannot add a standalone Task on a collaboration diagram with multiple pools. Select a subprocess to add a Task inside it.');
+      setError(`Cannot add a standalone ${label} on a collaboration diagram with multiple pools.`);
       return;
     }
     // The collaboration fallback prefers a process referenced by a participant.

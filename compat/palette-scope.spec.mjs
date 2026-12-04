@@ -45,14 +45,23 @@ const collaborationFixture = (twoPools = true) => `<bpmn:definitions xmlns:bpmn=
     <bpmndi:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="270" y="145" width="120" height="75"/></bpmndi:BPMNShape>
     ${twoPools ? '<bpmndi:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="270" y="375" width="120" height="75"/></bpmndi:BPMNShape>' : ''}
   </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+  ${twoPools ? '' : '<bpmndi:BPMNDiagram id="OtherDiagram"><bpmndi:BPMNPlane id="OtherPlane" bpmnElement="Other"/></bpmndi:BPMNDiagram>'}
 </bpmn:definitions>`;
 
 const twoPools = collaborationFixture();
 const typedCollaboration = twoPools.replace('<bpmn:collaboration id="C">', '<bpmn:rootElement xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tCollaboration" id="C">')
   .replace('</bpmn:collaboration>', '</bpmn:rootElement>');
+const taskAction = ['Task', 'Task'];
+const standaloneActions = [
+  taskAction, ['UserTask', 'User task'], ['ServiceTask', 'Service task'],
+  ['StartEvent', 'Start event'], ['EndEvent', 'End event'], ['IntermediateCatchEvent', 'Catch event'],
+  ['ExclusiveGateway', 'Exclusive gateway'], ['ParallelGateway', 'Parallel gateway'],
+  ['SubProcess', 'Subprocess'], ['TextAnnotation', 'Annotation'], ['Lane', 'Lane'],
+];
 for (const [label, xml] of [['Collaboration', twoPools], ['explicit Collaboration type', typedCollaboration]]) {
   for (const [name, id, kind] of [['Second pool', 'PoolB', 'Participant'], ['Second task', 'B', 'Task']]) {
-    test(`standalone Task preserves the document, selection and history when ${name} is selected · ${label}`, async ({ page }) => {
+    const actions = xml === twoPools && id === 'B' ? standaloneActions : [taskAction];
+    test(`standalone palette preserves the document, selection and history when ${name} is selected · ${label}`, async ({ page }) => {
       await page.goto('/');
       await open(page, 'two-pools', xml);
       const original = await exportedXml(page);
@@ -75,16 +84,19 @@ for (const [label, xml] of [['Collaboration', twoPools], ['explicit Collaboratio
       const selectedShape = page.getByTestId('diagram').locator(`[data-element="${id}"][data-di-key="${id}_di"]`);
       await expect(selectedShape).toHaveClass(/\bselected\b/);
 
-      await button(page, 'Task').click();
-
-      await expect(page.getByRole('alert')).toContainText('Cannot add a standalone Task on a collaboration diagram with multiple pools.');
-      await expect(item(page, name + ' ' + kind, true)).toBeVisible();
-      await expect(selectedShape).toHaveClass(/\bselected\b/);
-      await expect(page.getByRole('complementary', { name: 'Inspector' }).getByText(`${kind} · ${id}`, { exact: true })).toBeVisible();
-      await expect(page.getByTestId('diagram').locator('[data-element="Task_1"]')).toHaveCount(0);
-      await expect(button(page, 'Undo')).toBeEnabled();
-      await expect(button(page, 'Redo')).toBeEnabled();
-      expect(await exportedXml(page)).toBe(firstEdit);
+      for (const [type, action] of actions) {
+        await test.step(action, async () => {
+          await button(page, action).click();
+          await expect(page.getByRole('alert')).toContainText(`Cannot add a standalone ${action} on a collaboration diagram with multiple pools.`);
+          await expect(item(page, name + ' ' + kind, true)).toBeVisible();
+          await expect(selectedShape).toHaveClass(/\bselected\b/);
+          await expect(page.getByRole('complementary', { name: 'Inspector' }).getByText(`${kind} · ${id}`, { exact: true })).toBeVisible();
+          await expect(page.getByTestId('diagram').locator(`[data-element="${type}_1"]`)).toHaveCount(0);
+          await expect(button(page, 'Undo')).toBeEnabled();
+          await expect(button(page, 'Redo')).toBeEnabled();
+          expect(await exportedXml(page)).toBe(firstEdit);
+        });
+      }
 
       await button(page, 'Undo').click();
       expect(await exportedXml(page)).toBe(original);
@@ -98,18 +110,24 @@ for (const [label, xml] of [['Collaboration', twoPools], ['explicit Collaboratio
   }
 }
 
-test('standalone Task uses the only process when the active collaboration has one pool', async ({ page }) => {
+test('standalone Task and User task use the active one-pool collaboration despite an unrelated multi-pool diagram', async ({ page }) => {
   await page.goto('/');
   await open(page, 'one-pool', collaborationFixture(false));
+  await expect(diagram(page)).toHaveValue('Diagram');
   await item(page, 'First pool Participant').click();
   await button(page, 'Task').click();
   await expect(item(page, 'Task Task', true)).toBeVisible();
+  await item(page, 'First pool Participant').click();
+  await button(page, 'User task').click();
+  await expect(item(page, 'User task User Task', true)).toBeVisible();
   const { elements, references } = bpmn.parse(await exportedXml(page)).model;
-  const task = elements.findIndex(element => element.id === 'Task_1');
-  expect(elements[elements[task].parent].id).toBe('First');
-  const shapes = references.filter(ref => ref.property === 'bpmnElement' && ref.target === task)
-    .map(ref => elements[ref.owner]);
-  expect(shapes.map(shape => [shape.type_name, elements[shape.parent].id])).toEqual([['bpmndi:BPMNShape', 'Plane']]);
+  for (const id of ['Task_1', 'UserTask_1']) {
+    const task = elements.findIndex(element => element.id === id);
+    expect(elements[elements[task].parent].id).toBe('First');
+    const shapes = references.filter(ref => ref.property === 'bpmnElement' && ref.target === task)
+      .map(ref => elements[ref.owner]);
+    expect(shapes.map(shape => [shape.type_name, elements[shape.parent].id])).toEqual([['bpmndi:BPMNShape', 'Plane']]);
+  }
 });
 
 const typedProcess = secondProcess.replace('<bpmn:process', '<bpmn:rootElement xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmn:tProcess"')
@@ -198,8 +216,9 @@ for (const [name, xml] of [
   });
 }
 
-test('palette uses the collaboration for Pool and the selected owners in a subprocess drilldown', async ({ page }) => {
-  const xml = await readFile(new URL('./fixtures/nested-subprocess-growth.bpmn', import.meta.url), 'utf8');
+test('palette uses explicit owners in a multi-pool collaboration and subprocess drilldown', async ({ page }) => {
+  const nested = await readFile(new URL('./fixtures/nested-subprocess-growth.bpmn', import.meta.url), 'utf8');
+  const xml = nested.replace('</bpmn:collaboration>', '<bpmn:participant id="SecondPool"/></bpmn:collaboration>');
   await page.goto('/');
   await open(page, 'palette-containers', xml);
   await button(page, 'Pool').click();
@@ -220,7 +239,17 @@ test('palette uses the collaboration for Pool and the selected owners in a subpr
   await diagram(page).selectOption('D');
   await item(page, 'Expanded subprocess Sub Process').click();
   await button(page, 'Task').click();
+  await item(page, 'Expanded subprocess Sub Process').click();
+  await button(page, 'User task').click();
+  await expect(item(page, 'User task User Task', true)).toBeVisible();
+  await item(page, 'Move me Task').click();
+  await button(page, 'Boundary event').click();
+  await expect(page.getByTestId('diagram').locator('[data-element="BoundaryEvent_2"]')).toBeVisible();
   const { elements: collaborationElements } = bpmn.parse(await exportedXml(page)).model;
-  const nestedTask = collaborationElements.find(element => element.id === 'Task_2');
-  expect(collaborationElements[nestedTask?.parent]?.id).toBe('S');
+  for (const id of ['Task_2', 'UserTask_1', 'BoundaryEvent_2']) {
+    const element = collaborationElements.find(element => element.id === id);
+    expect(collaborationElements[element?.parent]?.id).toBe('S');
+  }
+  const boundary = collaborationElements.find(element => element.id === 'BoundaryEvent_2');
+  expect(boundary.attributes.find(attr => attr.uri === '' && attr.name === 'attachedToRef')?.value).toBe('A');
 });
