@@ -531,10 +531,10 @@ pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
 }
 
 ///|
-pub fn literal_boundary_duration(
+fn inline_boundary_timer(
   doc : Document,
   boundary : @model.Entry,
-) -> Bool {
+) -> @model.Entry? {
   // An explicit xsi:type can resolve even when the physical tag is shadowed.
   guard standard_bpmn(doc, boundary, "BoundaryEvent", generic="flowElement") &&
     (if boundary.node.name_part == "flowElement" {
@@ -561,6 +561,93 @@ pub fn literal_boundary_duration(
       (attr.uri == "" || attr.uri == @model.bpmn) &&
       attr.name_part == "eventDefinitionRef"
     }) else {
+    return None
+  }
+  Some(timer)
+}
+
+///|
+fn standard_boundary_timer_head(
+  doc : Document,
+  entry : @model.Entry,
+  name : String,
+  tag : String,
+) -> Bool {
+  let key = "bpmn:" + name
+  let schema_type = "t" + name
+  doc.registry.type_for(@model.bpmn, tag) == key &&
+  doc.registry.xsi_type(@model.bpmn, schema_type) == Some(key) &&
+  doc.registry.type_by_name(key) is Some(head) &&
+  head.uri == @model.bpmn &&
+  head.tag == tag &&
+  head.xsi_name == schema_type &&
+  doc.registry.is_a(entry.kind, key)
+}
+
+///|
+pub fn boundary_non_interrupting(
+  doc : Document,
+  boundary : @model.Entry,
+) -> Bool {
+  let raw = boundary.node.get("cancelActivity").unwrap_or("")
+  if raw == "false" || raw == "0" {
+    return true
+  }
+  guard raw.trim(chars=" \t\r\n") is ("false" | "0") &&
+    boundary.node.attributes.any(attr => {
+      attr.qualified == "cancelActivity" && attr.uri == ""
+    }) &&
+    inline_boundary_timer(doc, boundary) is Some(timer) &&
+    timer.property == "eventDefinitions" else {
+    return false
+  }
+  // The padding rule requires the effective declarations, including the heads
+  // used by xsi:type substitutions. Keep the literal-duration policy separate.
+  let names = ["BoundaryEvent", "TimerEventDefinition"]
+  if boundary.node.name_part == "flowElement" {
+    guard standard_boundary_timer_head(
+      doc, boundary, "FlowElement", "flowElement",
+    ) else {
+      return false
+    }
+    names.push("FlowElement")
+  }
+  if timer.node.name_part == "eventDefinition" {
+    guard standard_boundary_timer_head(
+      doc, timer, "EventDefinition", "eventDefinition",
+    ) else {
+      return false
+    }
+    names.push("EventDefinition")
+  }
+  doc.registry.type_for(@model.bpmn, "boundaryEvent") == boundary.kind &&
+  doc.registry.type_for(@model.bpmn, "timerEventDefinition") == timer.kind &&
+  doc.registry.xsi_type(@model.bpmn, "tBoundaryEvent") == Some(boundary.kind) &&
+  doc.registry.xsi_type(@model.bpmn, "tTimerEventDefinition") ==
+  Some(timer.kind) &&
+  !boundary_timer_types_replaced(doc, names) &&
+  doc.registry
+  .properties(boundary.kind)
+  .any(property => {
+    property.uri == @model.bpmn &&
+    property.name == "cancelActivity" &&
+    property.kind == "Boolean" &&
+    property.attribute &&
+    !property.reference &&
+    !property.identifier &&
+    !property.many &&
+    !property.body &&
+    property.default_value is Some(True) &&
+    doc.attribute_uri(boundary, property) == ""
+  })
+}
+
+///|
+pub fn literal_boundary_duration(
+  doc : Document,
+  boundary : @model.Entry,
+) -> Bool {
+  guard inline_boundary_timer(doc, boundary) is Some(timer) else {
     return false
   }
   // BPMN metadata can accompany the timer. Any other child must be the
@@ -634,12 +721,12 @@ pub fn literal_boundary_duration(
   } else {
     guard duration.kind == expression else { return false }
   }
-  !duration_descriptors_replaced(doc, canonical_types) &&
+  !boundary_timer_types_replaced(doc, canonical_types) &&
   literal_duration(duration.node.text().trim(chars=" \t\r\n"))
 }
 
 ///|
-fn duration_descriptors_replaced(doc : Document, names : Array[String]) -> Bool {
+fn boundary_timer_types_replaced(doc : Document, names : Array[String]) -> Bool {
   // A replacement can keep the same tag, xsi:type, or property declaration.
   doc.extensions.any(descriptor => {
     guard descriptor is Object(fields) &&

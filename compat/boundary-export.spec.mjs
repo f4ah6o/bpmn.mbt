@@ -38,7 +38,7 @@ const bothTasks = ['2 · Review', '3 · Escalate'];
 const escalation = ['3 · Escalate'];
 
 for (const [name, value, canonical, authoredTasks, exportedTasks] of [
-  ['padded-false', ' false ', 'false', escalation, bothTasks],
+  ['padded-false', ' false ', 'false', bothTasks, bothTasks],
   ['standard-0', '0', 'false', bothTasks, bothTasks],
   ['standard-1', '1', 'true', escalation, escalation],
 ]) {

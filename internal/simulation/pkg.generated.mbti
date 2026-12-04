@@ -9,6 +9,8 @@ import {
 // Values
 pub fn boundary_host(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> @bpmn_moddle.Entry?
 
+pub fn boundary_non_interrupting(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool
+
 pub fn choose_flows(@bpmn_moddle.Document, @bpmn_moddle.Entry, Array[@bpmn_moddle.Entry], String?) -> Routing raise @bpmn_moddle.Failure
 
 pub fn expanded(@bpmn_moddle.Document, @bpmn_moddle.Entry) -> Bool

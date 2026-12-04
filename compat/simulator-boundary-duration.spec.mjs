@@ -87,10 +87,37 @@ test('a foreign eventDefinitionRef attribute survives one-shot simulation', asyn
   expect(await downloadBpmn(page)).toBe(before);
 });
 
+for (const [label, suffix, padded, host, active, timeout, normalSteps] of [
+  ['task', '', ' false ', 'Token 2', '2 · Review', '3', 2],
+  ['expanded subprocess', '-frame', '&#9;0&#10;&#13;', 'Frame 3', '3 · SubStart', '4', 4],
+]) {
+  test(`XML-padded cancelActivity preserves the ${label} path`, async ({ page }) => {
+    await openSimulation(page, suffix, xml => xml.replace('cancelActivity="false"', `cancelActivity="${padded}"`));
+    const before = await downloadBpmn(page);
+    if (suffix) await button(page, 'Step').click();
+    await fire(page, host);
+    await expect(tokens(page).locator('option')).toHaveText([active, `${timeout} · Escalate`]);
+    await expect(timer(page)).toHaveCount(0);
+    await expect(button(page, 'Trigger boundary timer')).toHaveCount(0);
+
+    await tokens(page).selectOption(timeout);
+    await button(page, 'Step').click();
+    await button(page, 'Step').click();
+    await expect(trace(page).last()).toHaveText('end TimeoutEnd');
+    await expect(tokens(page).locator('option')).toHaveText([active]);
+    for (let step = 0; step < normalSteps; step++) await button(page, 'Step').click();
+    await expect(trace(page).last()).toHaveText('end NormalEnd');
+    await expect(trace(page).filter({ hasText: /^cancel / })).toHaveCount(0);
+    await expect(tokens(page)).toHaveCount(0);
+    await expect(button(page, 'Step')).toBeDisabled();
+    expect(await downloadBpmn(page)).toBe(before);
+  });
+}
+
 test('a repeating cycle keeps its host available', async ({ page }) => {
-  await openSimulation(page, '', xml => xml.replace(
-    '<bpmn:timeDuration>PT15M</bpmn:timeDuration>', '<bpmn:timeCycle>R2/PT15M</bpmn:timeCycle>',
-  ));
+  await openSimulation(page, '', xml => xml
+    .replace('cancelActivity="false"', 'cancelActivity="&#9;0&#10;&#13;"')
+    .replace('<bpmn:timeDuration>PT15M</bpmn:timeDuration>', '<bpmn:timeCycle>R2/PT15M</bpmn:timeCycle>'));
   await fire(page, 'Token 2');
   await fire(page, 'Token 2');
   await expect(tokens(page).locator('option')).toHaveText(['2 · Review', '3 · Escalate', '4 · Escalate']);

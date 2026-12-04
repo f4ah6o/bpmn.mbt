@@ -26,10 +26,15 @@ let duration_boundary_fixture =
 fn duration_boundary_sim(
   spec : String,
   root~ : String = "",
+  cancel~ : String = "false",
 ) -> Simulator raise Failure {
   let xml = duration_boundary_fixture
     .replace(old="SPEC", new=spec)
     .replace(old="ROOT", new=root)
+    .replace(
+      old="cancelActivity=\"false\"",
+      new="cancelActivity=\"" + cancel + "\"",
+    )
   let sim = Simulator::new(parse(xml).0, "P")
   ignore(sim.step())
   ignore(sim.step())
@@ -40,6 +45,7 @@ fn duration_boundary_sim(
 test "literal boundary duration is local to the event and host activation" {
   let sim = duration_boundary_sim(
     "<timerEventDefinition><timeDuration>PT15M</timeDuration></timerEventDefinition>",
+    cancel=" &#9;0&#10;&#13;",
   )
   assert_eq(sim.tokens.map(token => token.serial), [3, 4])
   let ambiguous = Ok(sim.trigger_boundary("Timer")) catch { e => Err(e) }
@@ -90,6 +96,25 @@ test "literal boundary duration is local to the event and host activation" {
   let fresh = sim.trigger_boundary("Timer", host=TokenHost(3))
   assert_eq(fresh.tokens.map(token => token.serial), [3, 4, 5])
   assert_eq(fresh.transitions.length(), 6)
+}
+
+///|
+test "XML-padded cancelActivity preserves manual repeatability for standard timers" {
+  for
+    spec in [
+      "<timeCycle>R2/PT15M</timeCycle>", "<timeDate>2026-12-04T12:00:00Z</timeDate>",
+      "<timeDuration>${delay}</timeDuration>",
+    ] {
+    let sim = duration_boundary_sim(
+      "<timerEventDefinition>" + spec + "</timerEventDefinition>",
+      cancel="&#9;false&#10;&#13;",
+    )
+    let once = sim.trigger_boundary("Timer", host=TokenHost(3))
+    assert_eq(once.tokens.map(token => token.serial), [3, 4, 5])
+    let twice = sim.trigger_boundary("Timer", host=TokenHost(3))
+    assert_eq(twice.tokens.map(token => token.serial), [3, 4, 5, 6])
+    assert_eq(twice.transitions[6].token, 3)
+  }
 }
 
 ///|
@@ -231,6 +256,7 @@ test "subprocess entry preserves the duration state of each activation" {
   let xml = duration_boundary_fixture
     .replace(old="ROOT", new="")
     .replace(old="<task id=\"Host\"/>", new=subprocess)
+    .replace(old="cancelActivity=\"false\"", new="cancelActivity=\" false \"")
     .replace(
       old="SPEC",
       new="<timerEventDefinition><timeDuration>PT15M</timeDuration></timerEventDefinition>",
