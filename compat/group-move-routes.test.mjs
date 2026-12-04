@@ -100,8 +100,6 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       ['explicit DI pointing to another plane', xml.replace(edgeHead,
         edgeHead.replace('>', ' sourceElement="A_other">')), moves],
       ['duplicate DI ID in another plane', xml.replace('id="A_other"', 'id="A_di"'), moves],
-      ['duplicate semantic ID', xml.replace('<bpmn:endEvent id="End"/>',
-        '<bpmn:endEvent id="End"/><bpmn:task id="A"/>'), moves],
       ['multiple edge representations', xml.replace('</bpmndi:BPMNPlane>',
         '<bpmndi:BPMNEdge id="Route_copy" bpmnElement="Route"><di:waypoint x="260" y="175"/>' +
         '<di:waypoint x="380" y="200"/></bpmndi:BPMNEdge></bpmndi:BPMNPlane>'), moves],
@@ -128,6 +126,18 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
         editor.dispose();
       }
     }
+    const duplicateTask = xml.replace('<bpmn:endEvent id="End"/>',
+      '<bpmn:endEvent id="End"/><bpmn:task id="A"/>');
+    const ambiguous = api.createEditor({ xml: duplicateTask });
+    try {
+      const before = ambiguous.state();
+      const duplicateId = error => error.diagnostic?.code === 'duplicate-id' &&
+        error.diagnostic.element_id === 'A';
+      assert.throws(() => legacyMove(ambiguous, moves), duplicateId);
+      assert.deepEqual(ambiguous.state(), before);
+      assert.throws(() => ambiguous.moveSelection(moves, diagram), duplicateId);
+      assert.deepEqual(ambiguous.state(), before);
+    } finally { ambiguous.dispose(); }
     const generic = api.createEditor({ xml });
     try {
       legacyMove(generic, moves);

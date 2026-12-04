@@ -1,9 +1,10 @@
 ///|
 fn standard_group_task(task : @model.Entry) -> Bool {
-  guard task.kind.split_once(":") is Some((prefix, local)) && prefix == "bpmn" else {
+  guard task.kind.split_once(":") is Some((prefix, task_name)) &&
+    prefix == "bpmn" else {
     return false
   }
-  let name = local.to_owned()
+  let name = task_name.to_owned()
   let tag = task.node.name_part
   guard task.node.uri == @model.bpmn &&
     task.property == "flowElements" &&
@@ -149,10 +150,11 @@ pub fn preserve_group_routes(
   }
   guard !moved.is_empty() else { return }
   let representations : Map[Int32, Int32] = Map([])
-  for member in members {
-    if original.is_a(member, "bpmndi:BPMNEdge") &&
-      original.resolve_ref_attribute(member, "bpmnElement") is Some(flow) {
-      representations[flow.index] = representations.get(flow.index).unwrap_or(0) + 1
+  for item in members {
+    if original.is_a(item, "bpmndi:BPMNEdge") &&
+      original.resolve_ref_attribute(item, "bpmnElement") is Some(flow) {
+      representations[flow.index] = representations.get(flow.index).unwrap_or(0) +
+        1
     }
   }
   let mut changed = false
@@ -180,7 +182,9 @@ pub fn preserve_group_routes(
       group_endpoint(original, members, edge, source, "sourceElement", moved)
       is Some(delta) &&
       group_endpoint(original, members, edge, target, "targetElement", moved)
-      == Some(delta) &&
+      is Some(other_delta) &&
+      delta.x == other_delta.x &&
+      delta.y == other_delta.y &&
       group_label_translatable(edge.node, delta) else {
       continue
     }
