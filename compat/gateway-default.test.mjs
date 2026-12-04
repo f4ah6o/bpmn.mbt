@@ -215,8 +215,101 @@ const withCondition = (flow, condition) =>
   flow.replace('/>', '>' + condition + '</bpmn:sequenceFlow>');
 const plainCondition = '<bpmn:conditionExpression>imported</bpmn:conditionExpression>';
 const decoratedCondition = '<bpmn:conditionExpression xmlns:ext="urn:preserved" xsi:type="bpmn:tFormalExpression" language="urn:example"><![CDATA[imported]]><!--keep--></bpmn:conditionExpression>';
+const formalType = ' xsi:type="bpmn:tFormalExpression"';
+const formalCondition = plainCondition.replace('>', formalType + '>');
 
 for (const [backend, bpmn] of [['JS', js], ['Wasm', wasm]]) {
+  test(backend + ': clear a plain formal condition using the flow namespace scope', () => {
+    const scopedFlow = fallback.replace(' id=', ' xmlns:式="http://www.omg.org/spec/BPMN/20100524/MODEL" id=');
+    const aliased = formalCondition.replace('xsi:type="bpmn:tFormalExpression"',
+      'schema:type=" &#9;式:tFormalExpression&#13;&#10; "');
+    const scoped = draft.replace(fallback, scopedFlow)
+      .replace('xmlns:xsi=', 'xmlns:schema=')
+      .replaceAll('xsi:type=', 'schema:type=');
+    for (const [source, flow, expression, isDefault] of [
+      [draft, fallback, formalCondition, false],
+      [withDefault, fallback, formalCondition, true],
+      [scoped, scopedFlow, aliased, false],
+    ]) {
+      const xml = source.replace(flow, withCondition(flow, '\n' + expression + '\n'));
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        const before = editor.state();
+        const savedExpression = before.xml.match(/<bpmn:conditionExpression[^>]*>imported<\/bpmn:conditionExpression>/)?.[0];
+        assert.ok(savedExpression);
+        assert.equal(conditionField(editor).condition_edit, isDefault ? 'clear-only' : undefined);
+        const cleared = editor.apply(editCondition(''));
+        assert.equal(cleared.xml, before.xml.replace(savedExpression, ''));
+        assert.equal(conditionField(editor).condition_edit, isDefault ? 'locked' : undefined);
+        assert.equal(editor.gatewayDefaultOptions('Decision').current?.id, isDefault ? 'ToEscalate' : undefined);
+        assert.equal(editor.gatewayDefaultOptions('Decision').alternatives.some(flow => flow.id === 'ToEscalate'), !isDefault);
+        assert.deepEqual(editor.undo(), { ...before, canRedo: true });
+        assert.deepEqual(editor.redo(), cleared);
+        assert.equal(bpmn.parse(cleared.xml).xml, cleared.xml);
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
+
+  test(backend + ': preserve authored and unsupported conditions on rejected clear', () => {
+    const foreignDeclaration = 'xmlns:foreign="urn:foreign" ';
+    const namespaced = withDefault.replace('xmlns:xsi=', foreignDeclaration + 'xmlns:xsi=');
+    const rebound = fallback.replace(' id=', ' xmlns:typeName="urn:foreign" id=');
+    const foreign = fallback.replace('bpmn:sequenceFlow', 'foreign:sequenceFlow xsi:type="bpmn:tSequenceFlow"');
+    const cases = [
+      ...['foreign:tFormalExpression', 'missing:tFormalExpression', 'tFormalExpression',
+        ':tFormalExpression', 'bpmn::tFormalExpression', 'bpmn: tFormalExpression',
+        'bpmn :tFormalExpression', 'bpmn:tFormalExpression:extra', '1bpmn:tFormalExpression',
+        'bpmn:tFormalExpression&#xA0;', 'bpmn:tExpression', 'bpmn:tformalExpression'].map(type =>
+        [type, fallback, formalCondition.replace('bpmn:tFormalExpression', type)]),
+      ['foreign type attribute', fallback, formalCondition.replace('xsi:type', 'foreign:type')],
+      ['unqualified type attribute', fallback, formalCondition.replace('xsi:type', 'type')],
+      ['language', fallback, formalCondition.replace('>', ' language="urn:language">')],
+      ['foreign attribute', fallback, formalCondition.replace('>', ' foreign:keep="true">')],
+      ['local declaration', fallback, formalCondition.replace('>',
+        ' xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">')],
+      ['condition rebind', fallback, formalCondition.replace('bpmn:tFormalExpression', 'typeName:tFormalExpression')
+        .replace('>', ' xmlns:typeName="urn:foreign">')],
+      ['flow rebind', rebound, formalCondition.replace('bpmn:tFormalExpression', 'typeName:tFormalExpression')],
+      ['comment', fallback, formalCondition.replace('imported', '<!-- retained -->imported')],
+      ['CDATA', fallback, formalCondition.replace('imported', '<![CDATA[imported]]>')],
+      ['mixed content', fallback, formalCondition.replace('imported', 'imported<foreign:detail/>')],
+      ['processing instruction', fallback, formalCondition.replace('imported', '<?keep imported?>imported')],
+      ['duplicate', fallback, formalCondition + plainCondition, 'ambiguous-condition'],
+      ['foreign flow typed as SequenceFlow', foreign, formalCondition],
+    ];
+    for (const [reason, flow, expression, code = 'decorated-condition'] of cases) {
+      const decorated = withCondition(flow, expression);
+      const xml = namespaced
+        .replace('xmlns:xsi=', 'xmlns:typeName="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi=')
+        .replace(fallback, flow === foreign ? decorated.replace('</bpmn:sequenceFlow>', '</foreign:sequenceFlow>') : decorated);
+      const editor = bpmn.createEditor(bpmn.parse(xml));
+      try {
+        editor.apply({ type: 'setName', id: 'Approved', name: 'Changed' });
+        const before = editor.undo();
+        assert.equal(conditionField(editor).condition_edit, flow === foreign ? undefined : 'locked', reason);
+        reject(() => editor.apply(editCondition('')), code);
+        reject(() => editor.applyBatch([
+          { type: 'setName', id: 'Approved', name: 'Uncommitted' }, editCondition(''),
+        ]), code);
+        assert.deepEqual(editor.state(), before, reason);
+      } finally {
+        editor.dispose();
+      }
+    }
+
+    const unsupportedSlot = formalCondition.replaceAll('bpmn:conditionExpression', 'bpmn:formalExpression');
+    const editor = bpmn.createEditor(bpmn.parse(withDefault.replace(fallback, withCondition(fallback, unsupportedSlot))));
+    try {
+      const before = editor.state();
+      assert.equal(conditionField(editor).condition_edit, 'locked');
+      assert.equal(editor.apply(editCondition('')).xml, before.xml);
+    } finally {
+      editor.dispose();
+    }
+  });
+
   test(backend + ': block only nonempty condition writes on the active default', () => {
     const padded = fallback.replace('local:Decision', ' &#9;local:Decision&#13; ')
       .replace('local:Escalate', ' &#10;local:Escalate ');
