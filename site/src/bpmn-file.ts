@@ -1,4 +1,16 @@
 type BomEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
+type FileEncoding = BomEncoding | 'us-ascii' | 'shift_jis';
+
+// These JIS pairs have Windows-compatible mappings in browser TextDecoder.
+// Match bytes at character boundaries so XML character references stay intact.
+const jisOverrides = new Map([
+  [0x8160, '\u301c'],
+  [0x8161, '\u2016'],
+  [0x817c, '\u2212'],
+  [0x8191, '\u00a2'],
+  [0x8192, '\u00a3'],
+  [0x81ca, '\u00ac'],
+]);
 
 const declarationStart = /^<\?xml[ \t\r\n]/;
 // XMLDecl requires version, then optional encoding and standalone, in that order.
@@ -10,9 +22,41 @@ function bomEncoding(bytes: Uint8Array): BomEncoding | undefined {
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
 }
 
-function decode(bytes: Uint8Array, encoding: BomEncoding | 'shift_jis') {
+function decodeShiftJis(bytes: Uint8Array, decoder: TextDecoder) {
+  const chunks: string[] = [];
+  let start = 0;
+  for (let i = 0; i < bytes.length;) {
+    const lead = bytes[i];
+    if (lead <= 0x7f || (lead >= 0xa1 && lead <= 0xdf)) {
+      i++;
+      continue;
+    }
+    // Exclude Windows extension leads before giving the ordinary pairs to TextDecoder.
+    const validLead = (lead >= 0x81 && lead <= 0x9f && lead !== 0x87) ||
+      (lead >= 0xe0 && lead <= 0xea);
+    const trail = bytes[i + 1];
+    const validTrail = (trail >= 0x40 && trail <= 0x7e) || (trail >= 0x80 && trail <= 0xfc);
+    if (!validLead || !validTrail) throw new Error('Invalid Shift_JIS byte sequence.');
+
+    const override = jisOverrides.get((lead << 8) | trail);
+    if (override !== undefined) {
+      chunks.push(decoder.decode(bytes.subarray(start, i)), override);
+      start = i + 2;
+    }
+    i += 2;
+  }
+  chunks.push(decoder.decode(bytes.subarray(start)));
+  return chunks.join('');
+}
+
+function decode(bytes: Uint8Array, encoding: FileEncoding) {
   try {
-    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    // Browsers resolve the us-ascii label to Windows-1252. ASCII bytes are valid UTF-8.
+    if (encoding === 'us-ascii' && bytes.some(byte => byte > 0x7f)) {
+      throw new Error('Invalid US-ASCII byte.');
+    }
+    const decoder = new TextDecoder(encoding === 'us-ascii' ? 'utf-8' : encoding, { fatal: true });
+    return encoding === 'shift_jis' ? decodeShiftJis(bytes, decoder) : decoder.decode(bytes);
   } catch {
     throw new Error(`Could not decode BPMN XML as ${encoding}.`);
   }
@@ -36,14 +80,15 @@ export async function readBpmnFile(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const bom = bomEncoding(bytes);
   const source = bom ? decode(bytes, bom) : undefined;
-  // UTF-8 and Shift_JIS share the ASCII declaration syntax. Read only the
-  // declaration before choosing a decoder for the rest of a BOM-less file.
+  // The supported BOM-less encodings share ASCII declaration syntax. Read only
+  // the declaration before choosing a decoder for the rest of the file.
   const label = declaredEncoding(source ?? readAsciiDeclaration(bytes));
   const encoding = label?.toLowerCase();
 
   switch (encoding) {
     case undefined:
     case 'utf-8':
+    case 'us-ascii':
     case 'shift_jis':
       break;
     case 'utf-16':
@@ -58,7 +103,7 @@ export async function readBpmnFile(file: File): Promise<string> {
     throw new Error(`BPMN XML encoding "${label}" conflicts with the ${bom} byte order mark (BOM).`);
   }
 
-  const xml = source ?? decode(bytes, encoding === 'shift_jis' ? 'shift_jis' : 'utf-8');
+  const xml = source ?? decode(bytes, encoding === 'shift_jis' || encoding === 'us-ascii' ? encoding : 'utf-8');
   if (xml.includes('\0')) throw new Error('BPMN XML contains a NUL character. UTF-16 input requires a BOM.');
   return xml;
 }
