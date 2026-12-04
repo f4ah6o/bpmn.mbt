@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 
 const fixture = new URL('./simulator-boundary-duration.bpmn', import.meta.url);
 // Synthetic fixture from the boundary notation review, with hand-authored DI.
-const choreography = readFileSync(new URL('./boundary-choreography.bpmn', import.meta.url), 'utf8');
+// Match the serializer's existing XML document boundaries.
+const choreography = readFileSync(new URL('./boundary-choreography.bpmn', import.meta.url), 'utf8')
+  .replace('?>\n', '?>')
+  .replace(/\n$/, '');
 const xml4 = '&#9;&#10; &#13;';
 
 export const boundaryNotationCases = [
@@ -54,7 +57,7 @@ export const boundaryParentNotationCases = [
 ];
 
 export function boundaryParentNotationSource(api, {
-  tag = 'bpmn:subProcess', type, attributes = '', rootAttributes = '', adHoc = false,
+  tag = 'bpmn:subProcess', type, localNamespaces = '', attributes = '', rootAttributes = '', adHoc = false,
 } = {}) {
   let source = readFileSync(fixture, 'utf8');
   if (adHoc) {
@@ -68,7 +71,7 @@ export function boundaryParentNotationSource(api, {
       + '<bpmn:sequenceFlow id="LeaveWrapper" sourceRef="Wrapper" targetRef="Done"/></bpmn:process>');
   const laidOut = api.layout(api.parse(nested)).xml;
   const annotation = type === undefined ? '' :
-    ` xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="${type}"`;
+    ` xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"${localNamespaces} xsi:type="${type}"`;
   return laidOut
     .replace('<bpmn:definitions ', `<bpmn:definitions${rootAttributes} `)
     .replace('<bpmn:subProcess ', `<${tag}${annotation}${attributes} `)

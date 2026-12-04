@@ -140,8 +140,9 @@ const replaceBuiltin = name => ({
 });
 
 test('Standard typed choreography matches the direct authored rendering', () => {
+  const canonicalSource = boundaryChoreographySource({ value: 'true' });
   for (const api of [bpmn, wasm]) {
-    const canonical = api.parse(boundaryChoreographySource({ value: 'true' }));
+    const canonical = api.parse(canonicalSource);
     const canonicalSvg = api.renderSvg(canonical);
     assert.ok(rings(api, canonical).every(tag => !tag.includes('stroke-dasharray')));
     const drawing = api.draw(canonical);
@@ -156,7 +157,7 @@ test('Standard typed choreography matches the direct authored rendering', () => 
       assert.equal(doc.model.elements.find(element => element.id === 'Approval')?.type_name, 'bpmn:Choreography');
       assert.equal(api.renderSvg(doc), canonicalSvg);
       assert.equal(api.stringify(doc), source);
-      assert.equal(api.stringifyInteroperable(doc), options === typedChoreography ? source : canonical.xml);
+      assert.equal(api.stringifyInteroperable(doc), options === typedChoreography ? source : canonicalSource);
       assert.deepEqual(api.validateSimulation(doc, 'Approval').map(issue => issue.code), ['invalid-process']);
     }
   }
@@ -180,13 +181,13 @@ test('Typed choreography styling requires the standard root head and declaration
 const paddedParent = { type: ' bpmn:tTransaction ' };
 for (const [name, options, indexedType, dashed, extension] of [
   ...boundaryParentNotationCases.map(([name, options, indexedType]) => [name, options, indexedType, false]),
-  ['locally bound type', { type: ' q:tTransaction ', attributes: ` xmlns:q="${standardUri}"` }, 'SubProcess', false],
+  ['locally bound type', { type: ' q:tTransaction ', localNamespaces: ` xmlns:q="${standardUri}"` }, 'SubProcess', false],
   ['NBSP', { type: '\u00a0bpmn:tTransaction\u00a0' }, 'SubProcess', true],
   ['malformed QName', { type: ' :tTransaction ' }, 'SubProcess', true],
   ['embedded QName whitespace', { type: ' bpmn: tTransaction ' }, 'SubProcess', true],
-  ['foreign namespace', { type: ' f:tTransaction ', attributes: ' xmlns:f="urn:foreign"' }, 'SubProcess', true],
+  ['foreign namespace', { type: ' f:tTransaction ', localNamespaces: ' xmlns:f="urn:foreign"' }, 'SubProcess', true],
   ['rebound QName', { type: ' q:tTransaction ', rootAttributes: ` xmlns:q="${standardUri}"`,
-    attributes: ' xmlns:q="urn:foreign"' }, 'SubProcess', true],
+    localNamespaces: ' xmlns:q="urn:foreign"' }, 'SubProcess', true],
   ['unresolved prefix', { type: ' missing:tTransaction ' }, 'SubProcess', true],
   ['descriptor alias', { type: ' bpmn:Transaction ' }, 'SubProcess', true],
   ['unsupported physical head', { ...paddedParent, tag: 'bpmn:task' }, 'Task', true],
