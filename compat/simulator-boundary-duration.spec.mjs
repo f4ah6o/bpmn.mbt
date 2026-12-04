@@ -28,6 +28,14 @@ async function fire(page, host) {
   await button(page, 'Trigger boundary timer').click();
 }
 
+async function downloadBpmn(page) {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    button(page, 'BPMN ↓').click(),
+  ]);
+  return readFile(await file.path(), 'utf8');
+}
+
 test('a task duration fires once, including after resetting the simulation', async ({ page }) => {
   await openSimulation(page);
   for (let run = 0; run < 2; run++) {
@@ -64,6 +72,19 @@ test('entering a subprocess preserves consumption for its activation', async ({ 
   await expect(trace(page)).toHaveText([
     'start Start', 'flow Review', 'enter-subprocess SubStart', 'trigger-boundary Reminder', 'flow Escalate',
   ]);
+});
+
+test('a foreign eventDefinitionRef attribute survives one-shot simulation', async ({ page }) => {
+  await openSimulation(page, '', xml => xml
+    .replace('<bpmn:definitions ', '<bpmn:definitions xmlns:v="urn:vendor" ')
+    .replace('<bpmn:boundaryEvent ', '<bpmn:boundaryEvent v:eventDefinitionRef="custom-policy" '));
+  const before = await downloadBpmn(page);
+  expect(before).toContain('v:eventDefinitionRef="custom-policy"');
+  await fire(page, 'Token 2');
+  await expect(tokens(page).locator('option')).toHaveText(['2 · Review', '3 · Escalate']);
+  await expect(timer(page)).toHaveCount(0);
+  await expect(button(page, 'Trigger boundary timer')).toHaveCount(0);
+  expect(await downloadBpmn(page)).toBe(before);
 });
 
 test('a repeating cycle keeps its host available', async ({ page }) => {

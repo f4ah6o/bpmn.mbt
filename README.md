@@ -119,6 +119,8 @@ Load a template catalog in the workbench to resolve the exact applied ID and ver
 Conditions compare typed values with `equals`. The native `ApplyTemplateValues` and `SetTemplateField` commands accept caller-provided UUID v4 strings indexed by property order. JS and Wasm GC request these from host crypto. Reapplication and compatible updates retain committed UUIDs for the same generated binding. Undo and redo restore the committed XML.
 Use `Simulator::step_inclusive` or `step({ choices })` to supply an outgoing subset at an inclusive split. Inclusive joins consume one arrival per participating incoming flow and wait only when a live scope in the same execution frame can reach a missing incoming flow without also reaching one that already has a token. Use `boundary_targets` or `boundaryTargets()` to find active host tokens and frames, then trigger a timer with `trigger_boundary` or `triggerBoundary`. The timer fires on request and follows the boundary route.
 
+A non-interrupting boundary timer with a single standard inline literal duration fires once per host activation. The duration starts with `P`. Date components, when present, use `Y`, `M`, `D` in that order. Time components follow `T` and use `H`, `M`, `S` in that order. Each value starts with ASCII integer digits, and seconds can include a period followed by fractional digits. At least one digit must be nonzero. Examples include `P1D`, `PT0H15M`, and `PT0.5S`. Supported timers with cycles, references, or duration text outside this syntax remain manually repeatable.
+
 The key is the authored DI ID when available. Otherwise it has the form
 `#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
 counting only anonymous peers of the same kind and reference in document

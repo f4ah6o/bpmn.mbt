@@ -97,8 +97,8 @@ test "classifies only standard inline literal boundary durations" {
   for
     duration in [
       "<timeDuration>PT15M</timeDuration>", "<timeDuration> P1Y2M3DT4H5M6.75S </timeDuration>",
-      "<timeDuration>P2W</timeDuration>", "<timeDuration>P0D</timeDuration>", "<timeDuration>PT0,5S</timeDuration>",
-      "<timeDuration xsi:type=\"b:tFormalExpression\"><![CDATA[PT0H15M]]></timeDuration>",
+      "<timeDuration>P1D</timeDuration>", "<timeDuration>PT0.5S</timeDuration>",
+      "<timeDuration>PT0H15M</timeDuration>", "<timeDuration xsi:type=\"b:tFormalExpression\"><![CDATA[PT0H15M]]></timeDuration>",
       "<timeDuration xsi:type=\" tExpression \">PT15M</timeDuration>",
     ] {
     let sim = duration_boundary_sim(
@@ -143,6 +143,53 @@ test "classifies only standard inline literal boundary durations" {
     let again = sim.trigger_boundary("Timer", host=TokenHost(3))
     assert_eq(again.tokens.map(token => token.serial), [3, 4, 5, 6])
     assert_eq(again.transitions[6].token, 3)
+  }
+}
+
+///|
+test "other duration spellings remain manually repeatable" {
+  for
+    text in [
+      "P2W", "PT0,5S", "P1.5D", "-PT15M", "+PT15M", "PT1.5H", "PT1.5M", "PT0S", "P0D",
+      "PT0.000S", "P0Y0M0DT0H0M0.0S", "PT.5S", "PT1.S", "PT0.٥S", "PT１S", "P",
+      "pt15m", "PT1M2M", "PT1S1M", "PT1.5S2",
+    ] {
+    let sim = duration_boundary_sim(
+      "<timerEventDefinition><timeDuration>" +
+      text +
+      "</timeDuration></timerEventDefinition>",
+    )
+    ignore(sim.trigger_boundary("Timer", host=TokenHost(3)))
+    let again = sim.trigger_boundary("Timer", host=TokenHost(3))
+    assert_eq(again.tokens.map(token => token.serial), [3, 4, 5, 6])
+  }
+}
+
+///|
+test "only BPMN event definition references affect literal duration classification" {
+  let timer = "<timerEventDefinition><timeDuration>PT15M</timeDuration></timerEventDefinition>"
+  for
+    (attr, child, repeatable) in [
+      (" v:eventDefinitionRef=\"custom-policy\"", "", false),
+      ("", "<v:eventDefinitionRef>custom-policy</v:eventDefinitionRef>", false),
+      (" eventDefinitionRef=\"q:Definition\"", "", true),
+      (" b:eventDefinitionRef=\"q:Definition\"", "", true),
+    ] {
+    let xml = duration_boundary_fixture
+      .replace(old="ROOT", new="")
+      .replace(old="SPEC", new=child + timer)
+      .replace(old="id=\"Timer\"", new="id=\"Timer\"" + attr)
+    let doc = parse(xml).0
+    let before = stringify(doc)
+    let sim = Simulator::new(doc, "P")
+    ignore(sim.step())
+    ignore(sim.step())
+    ignore(sim.trigger_boundary("Timer", host=TokenHost(3)))
+    let active = sim
+      .boundary_targets()
+      .any(t => t.boundary_id == "Timer" && t.token_serial == Some(3))
+    assert_eq(active, repeatable)
+    assert_eq(stringify(doc), before)
   }
 }
 

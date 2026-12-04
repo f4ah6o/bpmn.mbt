@@ -25,6 +25,10 @@ const timerType = {
 };
 const durationProperty = { name: 'timeDuration', type: 'Expression', xml: { serialize: 'xsi:type' } };
 const timerWithDuration = { ...timerType, properties: [...timerType.properties, durationProperty] };
+const vendor = {
+  name: 'Vendor', prefix: 'vendor', uri: 'urn:vendor',
+  types: [timerType, { name: 'Expression' }],
+};
 
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   for (const [label, suffix] of [['task', ''], ['subprocess', '-frame']]) {
@@ -80,6 +84,15 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
 
   const xml = fixture().replace('<bpmn:definitions ', `<bpmn:definitions xmlns:xsi="${xsiUri}" `);
   const typed = type => xml.replace('<bpmn:timeDuration>', `<bpmn:timeDuration xsi:type="${type}">`);
+  const vendorRef = xml
+    .replace('<bpmn:definitions ', '<bpmn:definitions xmlns:v="urn:vendor" ')
+    .replace('<bpmn:boundaryEvent ', '<bpmn:boundaryEvent v:eventDefinitionRef="custom-policy" ');
+  const inline = '<bpmn:timerEventDefinition><bpmn:timeDuration>PT15M</bpmn:timeDuration></bpmn:timerEventDefinition>';
+  const referenced = xml
+    .replace(inline, '<bpmn:eventDefinitionRef>q:SharedTimer</bpmn:eventDefinitionRef>')
+    .replace('<bpmn:definitions ', '<bpmn:definitions xmlns:q="urn:bpmn-mbt:boundary-timer" ')
+    .replace('</bpmn:definitions>', inline.replace('<bpmn:timerEventDefinition>',
+      '<bpmn:timerEventDefinition id="SharedTimer">') + '</bpmn:definitions>');
   const generic = xml
     .replace('<bpmn:boundaryEvent ', '<bpmn:flowElement xsi:type="bpmn:tBoundaryEvent" ')
     .replace('</bpmn:boundaryEvent>', '</bpmn:flowElement>')
@@ -113,23 +126,40 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     ['generic timer head replacement', generic, {
       ...descriptor, types: [{ name: 'EventDefinition', superClass: ['RootElement'] }],
     }, 'bpmn:Expression', true],
-    ['unrelated vendor extension', xml, {
-      name: 'Vendor', prefix: 'vendor', uri: 'urn:vendor',
-      types: [timerType, { name: 'Expression' }],
-    }, 'bpmn:Expression', false],
+    ['generic boundary head shadowed by a different prefix', generic, {
+      ...descriptor, prefix: 'vendor', types: [{ name: 'FlowElement', superClass: ['bpmn:BaseElement'] }],
+    }, 'bpmn:Expression', true],
+    ['generic timer head shadowed by a different prefix', generic, {
+      ...descriptor, prefix: 'vendor', types: [{ name: 'EventDefinition', superClass: ['bpmn:RootElement'] }],
+    }, 'bpmn:Expression', true],
+    ['unrelated vendor extension', xml, vendor, 'bpmn:Expression', false],
+    ['generic boundary and timer with an unrelated vendor extension',
+      generic, vendor, 'bpmn:Expression', false],
+    ['foreign eventDefinitionRef attribute', vendorRef, undefined, 'bpmn:Expression', false],
+    ['genuine referenced timer', referenced, undefined, 'bpmn:Expression', true],
     ['canonical formal expression', typed('bpmn:tFormalExpression'), undefined, 'bpmn:FormalExpression', false],
     ['padded canonical formal expression', typed('  bpmn:tFormalExpression  '), undefined, 'bpmn:Expression', false],
   ];
-  for (const [label, source, extension, durationKind, repeatable] of cases) {
+  for (const [value, repeatable] of [
+    ['PT0.5S', false], ['PT0H15M', false], ['P1D', false],
+    ['P2W', true], ['PT0,5S', true], ['P1.5D', true], ['-PT15M', true],
+    ['PT0S', true], ['P0D', true], ['PT0.000S', true],
+  ]) {
+    cases.push([`literal text ${value}`, xml.replace('>PT15M<', `>${value}<`),
+      undefined, 'bpmn:Expression', repeatable, value]);
+  }
+  for (const [label, source, extension, durationKind, repeatable, value = 'PT15M'] of cases) {
     test(`boundary duration with ${label} · ${backend}`, () => {
       const doc = api.parse(source, extension ? [extension] : []);
       const duration = doc.model.elements.find(element =>
         element.uri === bpmnUri && element.tag === 'timeDuration');
       assert.ok(duration);
       assert.equal(duration.type_name, durationKind);
-      assert.equal(duration.text, 'PT15M');
+      assert.equal(duration.text, value);
       assert.equal(doc.model.elements[duration.parent].type_name, 'bpmn:TimerEventDefinition');
       assert.deepEqual(api.validateSimulation(doc, 'BoundaryTimerProcess'), []);
+      const before = api.stringify(doc);
+      if (source === vendorRef) assert.match(before, /v:eventDefinitionRef="custom-policy"/);
       const sim = api.createSimulator(doc, 'BoundaryTimerProcess');
       try {
         const host = { tokenSerial: 2 };
@@ -152,9 +182,31 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
           assert.throws(() => sim.triggerBoundary('Reminder', host), inactive);
           assert.deepEqual(sim.state(), first);
         }
+        assert.equal(api.stringify(doc), before);
       } finally {
         sim.dispose();
       }
+    });
+  }
+
+  test(`inline timer with a genuine reference stays unsupported · ${backend}`, () => {
+    const source = referenced.replace('<bpmn:eventDefinitionRef>',
+      inline + '<bpmn:eventDefinitionRef>');
+    assert.ok(api.validateSimulation(api.parse(source), 'BoundaryTimerProcess').some(issue =>
+      issue.code === 'simulation-unsupported' && issue.element_id === 'Reminder'));
+  });
+
+  for (const [tag, type, superclass] of [
+    ['timerEventDefinition', 'TimerEventDefinition', 'EventDefinition'],
+    ['boundaryEvent', 'BoundaryEvent', 'CatchEvent'],
+  ]) {
+    test(`shadowed concrete ${tag} stays unsupported · ${backend}`, () => {
+      const extension = {
+        ...descriptor, prefix: 'vendor', types: [{ name: type, superClass: [`bpmn:${superclass}`] }],
+      };
+      const source = xml.replace(`<bpmn:${tag}`, `<bpmn:${tag} xsi:type="bpmn:t${type}"`);
+      assert.ok(api.validateSimulation(api.parse(source, [extension]), 'BoundaryTimerProcess').some(issue =>
+        issue.code === 'simulation-unsupported' && issue.element_id === 'Reminder'));
     });
   }
 }

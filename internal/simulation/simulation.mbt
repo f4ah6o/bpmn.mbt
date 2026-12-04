@@ -536,13 +536,28 @@ pub fn literal_boundary_duration(
   boundary : @model.Entry,
 ) -> Bool {
   guard standard_bpmn(doc, boundary, "BoundaryEvent", generic="flowElement") &&
+    (
+      boundary.node.name_part != "flowElement" ||
+      standard_flow_element_head(doc)
+    ) &&
     event_defs(doc, boundary) is [timer] &&
     timer.parent == Some(boundary.index) &&
     standard_bpmn(doc, timer, "TimerEventDefinition", generic="eventDefinition") &&
+    (
+      timer.node.name_part != "eventDefinition" ||
+      doc.registry.type_for(@model.bpmn, "eventDefinition") ==
+      "bpmn:EventDefinition"
+    ) &&
     !doc
     .children(boundary)
-    .any(child => child.node.name_part == "eventDefinitionRef") &&
-    !boundary.node.attributes.any(attr => attr.name_part == "eventDefinitionRef") else {
+    .any(child => {
+      child.node.uri == @model.bpmn &&
+      child.node.name_part == "eventDefinitionRef"
+    }) &&
+    !boundary.node.attributes.any(attr => {
+      (attr.uri == "" || attr.uri == @model.bpmn) &&
+      attr.name_part == "eventDefinitionRef"
+    }) else {
     return false
   }
   // BPMN metadata can accompany the timer. Any other child must be the
@@ -638,24 +653,25 @@ fn duration_descriptors_replaced(doc : Document, names : Array[String]) -> Bool 
 }
 
 ///|
-// Recognize unit-designator duration text without interpreting any values.
-// Calendar and clock units are ordered, with an optional final decimal unit.
-// A week duration is standalone.
+// Recognize positive literal durations with ordered date and time units.
+// Only seconds may have a fraction. Check positivity without converting digits.
 fn literal_duration(value : StringView) -> Bool {
   let body = match value {
-    ['P', .. body] | ['-', 'P', .. body] => body
+    ['P', .. body] => body
     _ => return false
   }
   let mut time = false
   let mut last_unit = 0
   let mut digits = false
   let mut fraction = false
-  for index, char in body.iter2() {
+  let mut nonzero = false
+  for char in body {
     if char >= '0' && char <= '9' {
       digits = true
+      nonzero = nonzero || char != '0'
       continue
     }
-    if (char == '.' || char == ',') && digits && !fraction {
+    if char == '.' && time && digits && !fraction {
       fraction = true
       digits = false
       continue
@@ -672,17 +688,14 @@ fn literal_duration(value : StringView) -> Bool {
       (true, 'H') => 4
       (true, 'M') => 5
       (true, 'S') => 6
-      (false, 'W') => return last_unit == 0 && index + 1 == body.length()
       _ => return false
     }
-    guard unit > last_unit else { return false }
-    if fraction {
-      return index + 1 == body.length()
-    }
+    guard unit > last_unit && (!fraction || char == 'S') else { return false }
     last_unit = unit
     digits = false
+    fraction = false
   }
-  !digits && !fraction && last_unit > (if time { 3 } else { 0 })
+  nonzero && !digits && !fraction && last_unit > (if time { 3 } else { 0 })
 }
 
 ///|
