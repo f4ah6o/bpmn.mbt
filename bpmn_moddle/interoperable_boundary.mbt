@@ -107,6 +107,40 @@ fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
 }
 
 ///|
+/// Check whether the effective cancelActivity is the standard BPMN attribute.
+pub fn has_standard_boundary_cancel_activity(
+  doc : Document,
+  event : Entry,
+) -> Bool {
+  // Match the property selection in Document::attribute.
+  guard doc.registry
+    .properties(event.kind)
+    .iter()
+    .find_first(property => {
+      property.name == "cancelActivity" && (property.attribute || property.body)
+    })
+    is Some(property) &&
+    property.uri == bpmn &&
+    property.kind == "Boolean" &&
+    property.attribute &&
+    !property.reference &&
+    !property.identifier &&
+    !property.many &&
+    !property.body &&
+    property.override_name == "" &&
+    property.override_type == "" &&
+    property.default_value is Some(True) &&
+    doc.attribute_uri(event, property) == "" else {
+    return false
+  }
+  export_standard_element(doc, event, "BoundaryEvent", heads=[
+    ("FlowElement", "flowElement"),
+    ("Event", "event"),
+  ]) &&
+  export_boundary_flow_scope(doc, event)
+}
+
+///|
 fn normalize_boundary_cancel_activity(copy : Document) -> Unit {
   for entry in copy.entries {
     guard export_standard_element(copy, entry, "BoundaryEvent", heads=[

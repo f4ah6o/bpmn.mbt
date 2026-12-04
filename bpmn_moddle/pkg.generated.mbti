@@ -18,6 +18,8 @@ pub let di : String
 
 pub fn diagnostic(String, String, element_id? : String, severity? : String) -> Diagnostic
 
+pub fn has_standard_boundary_cancel_activity(Document, Entry) -> Bool
+
 pub fn parse(String, extensions? : Array[@json.Json]) -> (Document, Array[Diagnostic]) raise Failure
 
 pub fn remove_reference(Document, Reference) -> Unit

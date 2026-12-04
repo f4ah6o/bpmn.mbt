@@ -22,6 +22,24 @@ using @model_ops {attr, fail, id, is_a, is_true, kind, node_ref, own_child}
 using @model {type Diagnostic, type Document, type Failure}
 
 ///|
+fn boundary_interrupting(doc : Document, event : @model.Entry) -> Bool {
+  if is_true(doc, event, "cancelActivity") {
+    return true
+  }
+  // Keep existing boolean readings and extend only the padded true forms.
+  guard event.node.attributes
+    .iter()
+    .find_first(attr => attr.qualified == "cancelActivity" && attr.uri == "")
+    is Some(attribute) &&
+    attribute.value != "true" &&
+    attribute.value != "1" &&
+    attribute.value.trim(chars=" \t\r\n") is ("true" | "1") else {
+    return false
+  }
+  @model.has_standard_boundary_cancel_activity(doc, event)
+}
+
+///|
 #derive(ToJson)
 pub(all) struct Shape {
   id : String
@@ -458,7 +476,7 @@ pub fn draw_detailed(
             kind(target, "SendTask"),
             dashed: (
               kind(target, "BoundaryEvent") &&
-              !is_true(active, target, "cancelActivity")
+              !boundary_interrupting(active, target)
             ) ||
             (
               kind(target, "StartEvent") &&
