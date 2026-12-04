@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:b="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  id="InvoiceDefinitions" targetNamespace="urn:example:invoice">
+  <bpmn:process id="Payment" name="請求承認" isExecutable="false">
+    <bpmn:startEvent id="Received" name="受付"><bpmn:outgoing>ToReview</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="Review" name="請求内容を確認">
+      <bpmn:incoming>ToReview</bpmn:incoming><bpmn:outgoing>ToApprove</bpmn:outgoing>
+      <bpmn:ioSpecification>
+        <bpmn:dataInput id="ReviewInput" name="照合資料"/>
+        <bpmn:inputSet><bpmn:dataInputRefs>ReviewInput</bpmn:dataInputRefs><bpmn:optionalInputRefs>ReviewInput</bpmn:optionalInputRefs></bpmn:inputSet>
+        <bpmn:outputSet/>
+      </bpmn:ioSpecification>
+      <bpmn:dataInputAssociation id="ReadInvoice"><bpmn:sourceRef>InvoiceRef</bpmn:sourceRef><bpmn:targetRef>ReviewInput</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:userTask>
+    <bpmn:userTask id="Approve" name="支払を承認"><bpmn:incoming>ToApprove</bpmn:incoming><bpmn:outgoing>ToDone</bpmn:outgoing></bpmn:userTask>
+    <bpmn:endEvent id="Done" name="完了"><bpmn:incoming>ToDone</bpmn:incoming></bpmn:endEvent>
+    <bpmn:flowElement xsi:type=" &#9;b:tDataObject&#10;&#13; " id="Invoice"/>
+    <bpmn:dataObjectReference id="InvoiceRef" name="請求明細" dataObjectRef="Invoice"/>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="Received" targetRef="Review"/>
+    <bpmn:sequenceFlow id="ToApprove" sourceRef="Review" targetRef="Approve"/>
+    <bpmn:sequenceFlow id="ToDone" sourceRef="Approve" targetRef="Done"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram"><bpmndi:BPMNPlane id="Plane" bpmnElement="Payment">
+    <bpmndi:BPMNShape id="Received_di" bpmnElement="Received"><dc:Bounds x="48" y="160" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Review_di" bpmnElement="Review"><dc:Bounds x="145" y="138" width="110" height="80"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Approve_di" bpmnElement="Approve"><dc:Bounds x="320" y="138" width="110" height="80"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Done_di" bpmnElement="Done"><dc:Bounds x="500" y="160" width="36" height="36"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="InvoiceRef_di" bpmnElement="InvoiceRef"><dc:Bounds x="182" y="30" width="36" height="50"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="ToReview_di" bpmnElement="ToReview"><di:waypoint x="84" y="178"/><di:waypoint x="145" y="178"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="ToApprove_di" bpmnElement="ToApprove"><di:waypoint x="255" y="178"/><di:waypoint x="320" y="178"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="ToDone_di" bpmnElement="ToDone"><di:waypoint x="430" y="178"/><di:waypoint x="500" y="178"/></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="ReadInvoice_di" bpmnElement="ReadInvoice"><di:waypoint x="200" y="80"/><di:waypoint x="200" y="138"/></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>
