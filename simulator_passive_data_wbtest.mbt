@@ -17,6 +17,32 @@ let approval_with_data : String =
   #|</definitions>
 
 ///|
+let padded_data_object = " &#9;b:tDataObject&#10;&#13; "
+
+///|
+let padded_data_reference = " &#9;tDataObjectReference&#10;&#13; "
+
+///|
+fn approval_with_generic_data(object : Bool, reference : Bool) -> String {
+  let xml = if object {
+    approval_with_data.replace(
+      old="<dataObject id=",
+      new="<b:flowElement xsi:type=\"\{padded_data_object}\" id=",
+    )
+  } else {
+    approval_with_data
+  }
+  if reference {
+    xml.replace(
+      old="<dataObjectReference id=",
+      new="<flowElement xsi:type=\"\{padded_data_reference}\" id=",
+    )
+  } else {
+    xml
+  }
+}
+
+///|
 test "passive BPMN data and an input association preserve approval execution and XML" {
   for
     xml in [
@@ -30,6 +56,22 @@ test "passive BPMN data and an input association preserve approval execution and
         old="<dataObjectReference id=",
         new="<flowElement xsi:type=\"tDataObjectReference\" id=",
       ),
+      approval_with_data
+      .replace(
+        old="<dataObject id=",
+        new="<b:flowElement xsi:type=\"b:tDataObject\" id=",
+      )
+      .replace(
+        old="<dataObjectReference id=",
+        new="<b:flowElement xsi:type=\"b:tDataObjectReference\" id=",
+      ),
+      approval_with_data.replace(
+        old="<dataObject id=",
+        new="<b:dataObject xsi:type=\"\{padded_data_object}\" id=",
+      ),
+      approval_with_generic_data(true, false),
+      approval_with_generic_data(false, true),
+      approval_with_generic_data(true, true),
     ] {
     let (doc, diagnostics) = parse(xml)
     assert_eq(diagnostics.length(), 0)
@@ -48,6 +90,110 @@ test "passive BPMN data and an input association preserve approval execution and
     assert_eq(finished.transitions.filter_map(transition => transition.via), [
       "F1", "F2",
     ])
+    assert_eq(stringify(doc), before)
+  }
+}
+
+///|
+test "padded generic data preserve the indexed kind and lexical type values" {
+  let (doc, _) = parse(approval_with_generic_data(true, true))
+  let before = stringify(doc)
+  for
+    (id, value) in [
+      ("Data", padded_data_object),
+      ("Form", padded_data_reference),
+    ] {
+    assert_eq(doc.lookup(id).unwrap().kind, "bpmn:FlowElement")
+    assert_true(before.contains("xsi:type=\"\{value}\""))
+  }
+  let sim = Simulator::new(doc, "P")
+  for _ in 0..<4 {
+    let _ = sim.step()
+  }
+  assert_eq(stringify(doc), before)
+}
+
+///|
+test "passive BPMN data reject duplicate IDs in the execution scope and document" {
+  for
+    (object, reference, xml) in [
+      ("<dataObject", "<dataObjectReference", approval_with_data),
+      (
+        "<b:flowElement xsi:type=\"\{padded_data_object}\"",
+        "<flowElement xsi:type=\"\{padded_data_reference}\"",
+        approval_with_generic_data(true, true),
+      ),
+    ] {
+    for
+      (id, addition, count) in [
+        ("Data", "\{object} id=\"Data\"/></process>", 2),
+        (
+          "Form",
+          "\{reference} id=\"Form\" dataObjectRef=\"Data\"/></process>",
+          2,
+        ),
+        ("T", "\{object} id=\"T\"/></process>", 2),
+        (
+          "Data", "</process><process id=\"Other\"><task id=\"Data\"/></process>",
+          1,
+        ),
+      ] {
+      let (doc, diagnostics) = parse(
+        xml.replace(old="</process>", new=addition),
+      )
+      assert_eq(
+        diagnostics.filter_map(issue => {
+          if issue.code == "duplicate-id" {
+            issue.element_id
+          } else {
+            None
+          }
+        }),
+        [id],
+      )
+      let before = stringify(doc)
+      assert_eq(
+        validate_simulation(doc, "P").map(issue => {
+          (issue.code, issue.element_id, issue.message, issue.severity)
+        }),
+        Array::make(
+          count,
+          (
+            "simulation-unsupported",
+            Some(id),
+            "Simulation requires an unambiguous element ID",
+            "error",
+          ),
+        ),
+      )
+      let result = Ok(Simulator::new(doc, "P")) catch { error => Err(error) }
+      assert_true(result is Err(_))
+      assert_eq(stringify(doc), before)
+    }
+  }
+}
+
+///|
+test "unreferenced anonymous passive BPMN data allow execution" {
+  for
+    artifacts in [
+      "<dataObject/><dataObjectReference dataObjectRef=\"Data\"/>",
+      "<b:flowElement xsi:type=\"\{padded_data_object}\"/><flowElement xsi:type=\"\{padded_data_reference}\" dataObjectRef=\"Data\"/>",
+    ] {
+    let (doc, diagnostics) = parse(
+      approval_with_data.replace(old="</process>", new=artifacts + "</process>"),
+    )
+    assert_eq(diagnostics.length(), 0)
+    let before = stringify(doc)
+    assert_eq(validate_simulation(doc, "P").length(), 0)
+    let sim = Simulator::new(doc, "P")
+    assert_eq(sim.state().tokens.map(token => token.at), ["S"])
+    for at in ["T", "E"] {
+      assert_eq(sim.step().tokens.map(token => token.at), [at])
+    }
+    let finished = sim.step()
+    assert_eq(finished.tokens.length(), 0)
+    assert_eq(finished.diagnostics.length(), 0)
     assert_eq(stringify(doc), before)
   }
 }
@@ -77,30 +223,99 @@ test "passive BPMN data remain invalid endpoints of sequence flows" {
       ("targetRef", "m:T", "F1"),
     ] {
     for data in ["Data", "Form"] {
-      let xml = approval_with_data.replace(
-        old=attribute + "=\"" + original + "\"",
-        new=attribute + "=\"m:" + data + "\"",
-      )
-      let (doc, _) = parse(xml)
-      assert_eq(
-        doc
-        .resolve_ref_attribute(doc.lookup(flow).unwrap(), attribute)
-        .bind(e => e.id()),
-        Some(data),
-      )
-      let issues = validate_simulation(doc, "P")
-      assert_true(
-        issues.any(issue => {
-          issue.code == "simulation-unsupported" &&
-          issue.element_id == Some(flow) &&
-          issue.message ==
-          "Sequence flow requires a flow node in the same scope for " +
-          attribute
-        }),
-      )
-      let result = Ok(Simulator::new(doc, "P")) catch { error => Err(error) }
-      assert_true(result is Err(_))
+      for source in [approval_with_data, approval_with_generic_data(true, true)] {
+        let xml = source.replace(
+          old=attribute + "=\"" + original + "\"",
+          new=attribute + "=\"m:" + data + "\"",
+        )
+        let (doc, _) = parse(xml)
+        assert_eq(
+          doc
+          .resolve_ref_attribute(doc.lookup(flow).unwrap(), attribute)
+          .bind(e => e.id()),
+          Some(data),
+        )
+        let issues = validate_simulation(doc, "P")
+        assert_true(
+          issues.any(issue => {
+            issue.code == "simulation-unsupported" &&
+            issue.element_id == Some(flow) &&
+            issue.message ==
+            "Sequence flow requires a flow node in the same scope for " +
+            attribute
+          }),
+        )
+        let result = Ok(Simulator::new(doc, "P")) catch { error => Err(error) }
+        assert_true(result is Err(_))
+      }
     }
+  }
+}
+
+///|
+test "padded generic data require an explicit scoped standard concrete type" {
+  let descriptor = @json.parse(
+    (
+      #|{"name":"Foreign","prefix":"ext","uri":"urn:extension","xml":{"tagAlias":"lowerCase","typePrefix":"t"},"types":[{"name":"DataObject","superClass":["bpmn:FlowElement"]}]}
+    ),
+  )
+  for
+    (replacement, kind) in [
+      (
+        "<b:flowElement xsi:type=\"ext:tDataObject\" id=\"Data\"/>", "ext:DataObject",
+      ),
+      (
+        "<b:flowElement xsi:type=\" &#9;ext:tDataObject&#10;&#13; \" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<flowElement xmlns:b=\"urn:extension\" xsi:type=\"\{padded_data_object}\" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement xmlns=\"\" xsi:type=\" &#9;tDataObject&#10;&#13; \" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement xsi:type=\" &#9;missing:tDataObject&#10;&#13; \" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement xsi:type=\" &#9;b:tDataStoreReference&#10;&#13; \" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement xsi:type=\" &#9;b:DataObject&#10;&#13; \" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement xsi:type=\"&#160;b:tDataObject&#160;\" id=\"Data\"/>", "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement xsi:nil=\"false\" xsi:type=\"\{padded_data_object}\" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<b:flowElement ext:type=\"\{padded_data_object}\" id=\"Data\"/>",
+        "bpmn:FlowElement",
+      ),
+      (
+        "<ext:flowElement xsi:type=\"b:tDataObject\" id=\"Data\"/>", "bpmn:DataObject",
+      ),
+    ] {
+    let (doc, _) = parse(
+      approval_with_data.replace(
+        old="<dataObject id=\"Data\"/>",
+        new=replacement,
+      ),
+      extensions=[descriptor],
+    )
+    assert_eq(
+      validate_simulation(doc, "P").map(issue => {
+        (issue.element_id, issue.message)
+      }),
+      [(Some("Data"), "Unsupported execution semantics for " + kind)],
+    )
   }
 }
 
@@ -185,6 +400,25 @@ test "passive BPMN data exemption does not hide custom types or unsupported exec
   assert_eq(
     validate_simulation(doc, "P").map(issue => (issue.element_id, issue.message)),
     [(Some("Data"), "Unsupported execution semantics for bpmn:DataObject")],
+  )
+  let (doc, _) = parse(approval_with_generic_data(true, false), extensions=[
+    descriptor,
+  ])
+  assert_eq(
+    validate_simulation(doc, "P").map(issue => (issue.element_id, issue.message)),
+    [(Some("Data"), "Unsupported execution semantics for bpmn:FlowElement")],
+  )
+  let replaced_head = @json.parse(
+    (
+      #|{"name":"Foreign","prefix":"bpmn","uri":"urn:extension","xml":{"tagAlias":"lowerCase","typePrefix":"t"},"types":[{"name":"FlowElement","superClass":["bpmn:BaseElement"]}]}
+    ),
+  )
+  let (doc, _) = parse(approval_with_generic_data(true, false), extensions=[
+    replaced_head,
+  ])
+  assert_eq(
+    validate_simulation(doc, "P").map(issue => (issue.element_id, issue.message)),
+    [(Some("Data"), "Unsupported execution semantics for bpmn:FlowElement")],
   )
 
   let (doc, _) = parse(

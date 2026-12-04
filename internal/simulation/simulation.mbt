@@ -91,19 +91,24 @@ pub fn validate_graph(
       )
     }
     for e in children_of(doc, scope, "FlowElement") {
-      if standard_scope && passive_data(doc, e) {
-        continue
-      }
+      let passive = standard_scope && passive_data(doc, e)
       let reject = fn(message) {
         issues.push(
           e.located("simulation-unsupported", message, severity="error"),
         )
       }
-      if e.id() is None ||
-        doc.diagnostics.any(fn(d) {
-          d.code == "duplicate-id" && d.element_id == e.id()
-        }) {
+      let invalid_id = match e.id() {
+        None => !passive
+        Some(element_id) =>
+          doc.diagnostics.any(fn(d) {
+            d.code == "duplicate-id" && d.element_id == Some(element_id)
+          })
+      }
+      if invalid_id {
         reject("Simulation requires an unambiguous element ID")
+      }
+      if passive {
+        continue
       }
       if kind(e, "SequenceFlow") {
         for endpoint in ["sourceRef", "targetRef"] {
@@ -206,10 +211,43 @@ pub fn validate_graph(
 
 ///|
 fn passive_data(doc : Document, entry : @model.Entry) -> Bool {
-  ["DataObject", "DataObjectReference"].any(type_name => {
-    standard_bpmn(doc, entry, type_name, generic="flowElement")
-  }) &&
-  !is_a(doc, entry, "FlowNode")
+  if ["DataObject", "DataObjectReference"].any(type_name => {
+      standard_bpmn(doc, entry, type_name, generic="flowElement")
+    }) {
+    return !is_a(doc, entry, "FlowNode")
+  }
+  // The model can retain the substitution head for a whitespace-padded QName.
+  // Resolve it here only to decide whether this artifact needs execution.
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  guard entry.node.uri == @model.bpmn &&
+    entry.node.name_part == "flowElement" &&
+    entry.kind == "bpmn:FlowElement" &&
+    doc.registry.type_for(@model.bpmn, "flowElement") == entry.kind &&
+    doc.registry.type_by_name(entry.kind) is Some(head) &&
+    head.uri == @model.bpmn &&
+    head.tag == "flowElement" &&
+    head.xsi_name == "tFlowElement" &&
+    entry.node.get("nil", uri=xsi) is None &&
+    entry.node.get("type", uri=xsi) is Some(value) &&
+    scoped_type_name(entry, value, @model.bpmn) is Some(schema_type) else {
+    return false
+  }
+  let (target, tag) = match schema_type {
+    "tDataObject" => ("bpmn:DataObject", "dataObject")
+    "tDataObjectReference" =>
+      ("bpmn:DataObjectReference", "dataObjectReference")
+    _ => return false
+  }
+  guard doc.registry.type_by_name(target) is Some(declaration) else {
+    return false
+  }
+  declaration.uri == @model.bpmn &&
+  declaration.tag == tag &&
+  declaration.xsi_name == schema_type &&
+  doc.registry.xsi_type(@model.bpmn, schema_type) == Some(target) &&
+  doc.registry.type_for(@model.bpmn, tag) == target &&
+  doc.registry.is_a(target, "bpmn:FlowElement") &&
+  !doc.registry.is_a(target, "bpmn:FlowNode")
 }
 
 ///|
