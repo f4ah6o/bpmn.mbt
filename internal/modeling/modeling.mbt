@@ -1385,6 +1385,7 @@ pub fn move_shapes(
   y : Double?,
   width : Double?,
   height : Double?,
+  translate_internal_routes~ : Bool = false,
 ) -> Unit raise Failure {
   let entry = required(doc, id)
   guard diagram_element(doc, plane, id) is Some(shape) else {
@@ -1394,7 +1395,18 @@ pub fn move_shapes(
       id~,
     )
   }
-  move_shape(doc, plane, shape, entry, x, y, width, height, addressed=false)
+  move_shape(
+    doc,
+    plane,
+    shape,
+    entry,
+    x,
+    y,
+    width,
+    height,
+    addressed=false,
+    translate_internal_routes~,
+  )
 }
 
 ///|
@@ -1405,10 +1417,22 @@ pub fn move_di(
   y : Double?,
   width : Double?,
   height : Double?,
+  translate_internal_routes~ : Bool = false,
 ) -> Unit raise Failure {
   let (plane, shape) = @di.resolve_di(doc, address, "bpmndi:BPMNShape")
   let entry = required(doc, node_ref(doc, shape, "bpmnElement"))
-  move_shape(doc, plane, shape, entry, x, y, width, height, addressed=true)
+  move_shape(
+    doc,
+    plane,
+    shape,
+    entry,
+    x,
+    y,
+    width,
+    height,
+    addressed=true,
+    translate_internal_routes~,
+  )
 }
 
 ///|
@@ -1423,6 +1447,7 @@ fn move_shape(
   height : Double?,
   addressed~ : Bool,
   preserve_static_children~ : Bool = false,
+  translate_internal_routes~ : Bool = false,
   transfer_from_lane? : Int32,
 ) -> Unit raise Failure {
   let id = self_id(entry)
@@ -1621,7 +1646,23 @@ fn move_shape(
       })
     }
   }
-  for geometry in doc.children(plane) {
+  let translation_ids = if translate_internal_routes &&
+    width is None &&
+    height is None &&
+    (dx != 0.0 || dy != 0.0) &&
+    entry.node.uri == @model.bpmn &&
+    is_a(doc, entry, "SubProcess") &&
+    standard_route_di(shape, "BPMNShape") &&
+    @di.shape_is_expanded(shape) &&
+    (addressed || unique_implicit_route_shape(doc, plane_members, id)) &&
+    unique_geometry_child(shape.node, @model.dc, "Bounds") is Some(_) &&
+    doc.resolve_ref_attribute(shape, "bpmnElement").map(e => e.index) ==
+    Some(entry.index) {
+    Some(duplicate_ids(doc))
+  } else {
+    None
+  }
+  for geometry in plane_members {
     guard geometry.kind == "bpmndi:BPMNEdge" &&
       doc.resolve(geometry, attr(geometry, "bpmnElement")) is Some(edge) &&
       (is_edge(edge) || @graph.data_association(edge)) else {
@@ -1658,6 +1699,23 @@ fn move_shape(
               id~,
             )
           }
+        }
+        if translation_ids is Some(duplicates) &&
+          identified_entry(entry, duplicates) &&
+          !duplicates.contains(self_id(shape)) &&
+          translate_subprocess_route(
+            doc,
+            plane_members,
+            entry,
+            geometry,
+            edge,
+            endpoints,
+            originals,
+            old,
+            { x: dx, y: dy, },
+            duplicates,
+          ) {
+          continue
         }
         reset_route(doc, geometry.node, endpoints, kind(edge, "MessageFlow"))
       }
