@@ -229,7 +229,7 @@ fn check_standard_size(
     }
     return
   }
-  if is_a(doc, element, "SubProcess") && is_true(doc, shape, "isExpanded") {
+  if is_a(doc, element, "SubProcess") && @di.shape_is_expanded(shape) {
     return
   }
   let (width, height) = if is_a(doc, element, "Task") ||
@@ -333,10 +333,7 @@ fn check_di(
     let container = if kind(parent, "Process") {
       pool_by_process.get(parent.index)
     } else if is_a(doc, parent, "SubProcess") &&
-      di_entries
-      .get(parent.index)
-      .map(fn(d) { attr(d, "isExpanded") == "true" })
-      .unwrap_or(false) {
+      di_entries.get(parent.index).map(@di.shape_is_expanded).unwrap_or(false) {
       Some(parent.index)
     } else {
       None

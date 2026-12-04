@@ -42,6 +42,8 @@ pub fn route_points(Bounds, Bounds, Bool) -> Array[Point]
 
 pub fn set_bounds(@moddle_xml.Element, Bounds) -> Unit
 
+pub fn shape_is_expanded(@bpmn_moddle.Entry) -> Bool
+
 pub fn waypoint(@moddle_xml.Element) -> Point?
 
 pub fn write_route(@moddle_xml.Element, Bounds, Bounds, Bool) -> Unit

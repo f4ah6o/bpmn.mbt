@@ -36,7 +36,7 @@ fn expanded_growth_frame(
       child_id,
     )
     is Some(shape) &&
-    is_true(doc, shape, "isExpanded") &&
+    @di.shape_is_expanded(shape) &&
     bounds_node(shape).bind(read_bounds) is Some(frame) else {
     raise growth_error(
       "Choose a task inside expanded subprocess representations", child_id,
