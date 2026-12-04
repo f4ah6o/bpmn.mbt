@@ -47,6 +47,8 @@ test "boundary export requires a standard declaration and real flow scope" {
     #|    <b:flowElement id="Head" x:type="b:tBoundaryEvent" cancelActivity="0"/>
     #|    <b:subProcess id="Nested"><b:flowElement id="NestedHead" x:type="b:tBoundaryEvent" cancelActivity="0"/></b:subProcess>
     #|    <b:subProcess id="Tx" x:type="t:tTransaction"><b:boundaryEvent id="TxBoundary" cancelActivity="0"/></b:subProcess>
+    #|    <b:subProcess id="AdHoc" x:type="t:tAdHocSubProcess"><b:boundaryEvent id="AdHocBoundary" cancelActivity="0"/></b:subProcess>
+    #|    <b:subProcess id="ForeignAdHoc" xmlns:t="urn:foreign" x:type="t:tAdHocSubProcess"><b:boundaryEvent id="ForeignAdHocBoundary" cancelActivity="0"/></b:subProcess>
     #|    <b:event id="EventHead" x:type="b:tBoundaryEvent" cancelActivity="0"/>
     #|    <b:subProcess id="ForeignTx" xmlns:t="urn:foreign" x:type="t:tTransaction"><b:boundaryEvent id="ForeignTxBoundary" cancelActivity="0"/></b:subProcess>
     #|    <b:catchEvent id="CatchHead" x:type="b:tBoundaryEvent" cancelActivity="0"/>
@@ -84,6 +86,10 @@ test "boundary export requires a standard declaration and real flow scope" {
     .replace(
       old="id=\"TxBoundary\" cancelActivity=\"0\"",
       new="id=\"TxBoundary\" cancelActivity=\"false\"",
+    )
+    .replace(
+      old="id=\"AdHocBoundary\" cancelActivity=\"0\"",
+      new="id=\"AdHocBoundary\" cancelActivity=\"false\"",
     )
     .replace(
       old="id=\"EventHead\" x:type=\"b:tBoundaryEvent\" cancelActivity=\"0\"",

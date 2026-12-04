@@ -49,7 +49,8 @@ fn export_standard_element(
     heads.any(head => {
       let (head_type, head_tag) = head
       entry.node.name_part == head_tag &&
-      export_standard_declaration(doc, head_type, head_tag)
+      export_standard_declaration(doc, head_type, head_tag) &&
+      doc.registry.is_a(entry.kind, "bpmn:" + head_type)
     }) else {
     return false
   }
@@ -91,7 +92,7 @@ fn export_boundary_flow_scope(doc : Document, event : Entry) -> Bool {
           doc,
           owner,
           name,
-          heads=if name == "Transaction" {
+          heads=if name == "Transaction" || name == "AdHocSubProcess" {
             [("FlowElement", "flowElement"), ("SubProcess", "subProcess")]
           } else {
             [("FlowElement", "flowElement")]

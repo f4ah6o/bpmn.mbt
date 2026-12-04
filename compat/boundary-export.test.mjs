@@ -107,7 +107,7 @@ function boundaryInProcess({
   return `<b:definitions xmlns:b="${bpmnNamespace}" xmlns:x="http://www.w3.org/2001/XMLSchema-instance" xmlns:v="urn:foreign" xmlns:t="urn:target" xmlns:q="${bpmnNamespace}" targetNamespace="urn:target"><${processTag} id="P"${processType}><${parentTag}${parentScope} id="Wrapper"${parentType}><b:userTask id="Host"/>${event}</${parentTag}></${processTag}></b:definitions>`;
 }
 
-test('explicit export accepts only canonical scoped transaction and boundary event heads', () => {
+test('explicit export accepts only canonical scoped subprocess and boundary event heads', () => {
   const event = (tag, type = '', scope = '') =>
     `<${tag}${scope} id="Reminder"${type} attachedToRef="Host" cancelActivity="0"/>`;
   const typedBoundary = ' x:type="b:tBoundaryEvent"';
@@ -120,7 +120,12 @@ test('explicit export accepts only canonical scoped transaction and boundary eve
     ['rebound transaction type', { parentScope: ' xmlns:q="urn:foreign"', parentType: ' x:type="q:tTransaction"' }, false],
     ['unrecognized transaction type', { parentType: ' x:type="b:tUnknown"' }, false],
     ['noncanonical transaction type', { parentType: ' x:type="b:Transaction"' }, false],
-    ['other subprocess subtype', { parentType: ' x:type="b:tAdHocSubProcess"' }, false],
+    ['scoped ad-hoc subprocess type', { parentType: ' x:type="q:tAdHocSubProcess"' }, true],
+    ['concrete ad-hoc subprocess', { parentTag: 'b:adHocSubProcess', parentType: '' }, true],
+    ['foreign ad-hoc subprocess head', { parentTag: 'v:subProcess', parentType: ' x:type="q:tAdHocSubProcess"' }, false],
+    ['rebound ad-hoc subprocess type', { parentScope: ' xmlns:q="urn:foreign"', parentType: ' x:type="q:tAdHocSubProcess"' }, false],
+    ['unbound ad-hoc subprocess type', { parentType: ' x:type="missing:tAdHocSubProcess"' }, false],
+    ['noncanonical ad-hoc subprocess type', { parentType: ' x:type="q:AdHocSubProcess"' }, false],
     ['event head', { event: event('b:event', typedBoundary) }, true],
     ['generic flowElement boundary', { event: event('b:flowElement', typedBoundary) }, true],
     ['untyped event head', { event: event('b:event') }, false],
@@ -139,6 +144,34 @@ test('explicit export accepts only canonical scoped transaction and boundary eve
         : source, label);
       assert.equal(api.stringifyInteroperable(doc, { preserveDocumentation: true }), source, label);
       assert.equal(api.stringify(doc), source, label);
+    }
+  }
+});
+
+test('typed event normalization requires effective derivation from Event', () => {
+  const reparentedCatchEvent = {
+    prefix: schema.prefix,
+    uri: schema.uri,
+    xml: schema.xml,
+    types: [{
+      ...schema.types.find(type => type.name === 'CatchEvent'),
+      superClass: ['bpmn:FlowNode'],
+    }],
+  };
+  for (const api of [bpmn, wasm]) {
+    for (const value of ['0', ' false ']) {
+      const directEvent = `<b:boundaryEvent id="Reminder" attachedToRef="Host" cancelActivity="${value}"/>`;
+      const genericEvent = directEvent.replace('<b:boundaryEvent', '<b:event x:type="b:tBoundaryEvent"');
+      const generic = boundaryInProcess({ event: genericEvent });
+      const direct = boundaryInProcess({ event: directEvent });
+      const authored = `cancelActivity="${value}"`;
+      const canonical = 'cancelActivity="false"';
+
+      assert.equal(api.stringifyInteroperable(api.parse(generic)), generic.replace(authored, canonical));
+      const reparented = api.parse(generic, [reparentedCatchEvent]);
+      assert.equal(reparented.model.elements.find(e => e.id === 'Reminder').type_name, 'bpmn:BoundaryEvent');
+      assert.equal(api.stringifyInteroperable(reparented), generic);
+      assert.equal(api.stringifyInteroperable(api.parse(direct, [reparentedCatchEvent])), direct.replace(authored, canonical));
     }
   }
 });
@@ -167,16 +200,18 @@ test('canonical replacement keys block normalization while custom reference clea
     }), true, false],
     ['harmless bpmn extension', source, replacement('bpmn', { name: 'OtherEvent' }), false, true],
   ];
-  for (const [key, options] of [
+  for (const [key, options, label = key] of [
     ['Definitions', {}],
     ['Process', {}],
     ['RootElement', { processTag: 'b:rootElement', processType: ' x:type="b:tProcess"' }],
     ['Transaction', {}],
     ['SubProcess', {}],
+    ['AdHocSubProcess', { parentType: ' x:type="q:tAdHocSubProcess"' }],
+    ['SubProcess', { parentType: ' x:type="q:tAdHocSubProcess"' }, 'SubProcess head for AdHocSubProcess'],
     ['FlowElement', { parentTag: 'b:flowElement' }],
     ['Event', { event: '<b:event id="Reminder" x:type="b:tBoundaryEvent" attachedToRef="t:Host" cancelActivity="0"/>' }],
   ]) {
-    cases.push([key, boundaryInProcess(options),
+    cases.push([label, boundaryInProcess(options),
       replacement('bpmn', schema.types.find(type => type.name === key)), false, false]);
   }
   for (const api of [bpmn, wasm]) {
