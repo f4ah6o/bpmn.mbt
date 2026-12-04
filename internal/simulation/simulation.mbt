@@ -150,6 +150,9 @@ pub fn validate_graph(
         incoming.any(fn(f) { f.parent != e.parent }) {
         reject("Connected sequence flow belongs to another scope")
       }
+      if task_default(doc, e, outgoing) is Err(_) {
+        reject(invalid_task_default)
+      }
       for reference in doc.references_from(e) {
         if reference.property == "incoming" || reference.property == "outgoing" {
           let endpoint = if reference.property == "incoming" {
@@ -285,6 +288,130 @@ fn standard_bpmn(
       doc.registry.xsi_type(@model.bpmn, schema_type) == Some(entry.kind)
     None => name == tag && doc.registry.type_for(@model.bpmn, tag) == entry.kind
   }
+}
+
+///|
+let invalid_task_default : String = "Task default must reference an unambiguous outgoing sequence flow in the same scope"
+
+///|
+fn standard_task_head(doc : Document) -> Bool {
+  let name = "bpmn:Task"
+  doc.registry.type_for(@model.bpmn, "task") == name &&
+  doc.registry.type_by_name(name) is Some(head) &&
+  head.uri == @model.bpmn &&
+  head.tag == "task" &&
+  head.xsi_name == "tTask"
+}
+
+///|
+let standard_task_names : Array[String] = [
+  "Task", "BusinessRuleTask", "ManualTask", "ReceiveTask", "ScriptTask", "SendTask",
+  "ServiceTask", "UserTask",
+]
+
+///|
+fn standard_padded_task_type(doc : Document, task : @model.Entry) -> Bool {
+  // A padded xsi:type can leave the standard task head indexed as Task.
+  // Resolve the subtype for default routing without changing the indexed kind.
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  guard kind(task, "Task") &&
+    task.node.uri == @model.bpmn &&
+    task.node.name_part == "task" &&
+    standard_task_head(doc) &&
+    task.node.get("nil", uri=xsi) is None &&
+    task.node.get("type", uri=xsi) is Some(value) &&
+    value.trim(chars=" \t\r\n").length() < value.length() &&
+    scoped_type_name(task, value, @model.bpmn) is Some(schema_type) else {
+    return false
+  }
+  guard standard_task_names
+    .iter()
+    .find_first(name => name != "Task" && "t" + name == schema_type)
+    is Some(name) else {
+    return false
+  }
+  let target = "bpmn:" + name
+  // Registry keys can be replaced even when the replacement keeps the BPMN
+  // tag, xsi:type, and Task ancestry used by the checks below.
+  guard !doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(entry_fields) &&
+        entry_fields.get("name") is Some(String(key)) else {
+        return false
+      }
+      key == "bpmn:Task" ||
+      key == target ||
+      (bpmn_prefix && (key == "Task" || key == name))
+    })
+  }) else {
+    return false
+  }
+  let tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
+  guard doc.registry.type_by_name(target) is Some(declaration) else {
+    return false
+  }
+  declaration.uri == @model.bpmn &&
+  declaration.tag == tag &&
+  declaration.xsi_name == schema_type &&
+  doc.registry.xsi_type(@model.bpmn, schema_type) == Some(target) &&
+  doc.registry.type_for(@model.bpmn, tag) == target &&
+  doc.registry.is_a(target, "bpmn:Task")
+}
+
+///|
+fn standard_task(doc : Document, task : @model.Entry) -> Bool {
+  guard is_a(doc, task, "Task") && task.kind.split_once(":") is Some((_, name)) else {
+    return false
+  }
+  let name = name.to_owned()
+  guard standard_task_names.contains(name) else { return false }
+  let generic = match task.node.name_part {
+    "flowElement" if standard_flow_element_head(doc) => Some("flowElement")
+    "task" if name != "Task" && standard_task_head(doc) => Some("task")
+    _ => None
+  }
+  standard_bpmn(doc, task, name, generic?) ||
+  standard_padded_task_type(doc, task)
+}
+
+///|
+fn task_default(
+  doc : Document,
+  task : @model.Entry,
+  outgoing : Array[@model.Entry],
+) -> Result[@model.Entry?, Unit] {
+  guard task.node.get("default") is Some(value) && standard_task(doc, task) else {
+    return Ok(None)
+  }
+  let normalized = value.trim(chars=" \t\r\n").to_owned()
+  if normalized.split_once(":") is Some((prefix, _)) &&
+    !@model.valid_id(prefix.to_owned()) {
+    return Err(())
+  }
+  guard doc.resolve(task, normalized) is Some(flow) &&
+    flow.parent == task.parent &&
+    outgoing.any(edge => edge.index == flow.index) &&
+    @model.valid_id(id(flow)) &&
+    !doc.diagnostics.any(issue => {
+      issue.code == "duplicate-id" && issue.element_id == flow.id()
+    }) else {
+    return Err(())
+  }
+  let generic = if flow.node.name_part == "flowElement" &&
+    standard_flow_element_head(doc) {
+    Some("flowElement")
+  } else {
+    None
+  }
+  guard standard_bpmn(doc, flow, "SequenceFlow", generic?) else {
+    return Err(())
+  }
+  Ok(Some(flow))
 }
 
 ///|
@@ -443,7 +570,12 @@ pub fn choose_flows(
     }
     [flow]
   } else {
-    outgoing
+    match task_default(doc, node, outgoing) {
+      Ok(Some(default_flow)) if outgoing.length() > 1 =>
+        outgoing.filter(flow => flow.index != default_flow.index)
+      Ok(_) => outgoing
+      Err(_) => return Waiting("simulation-unsupported", invalid_task_default)
+    }
   }
   if flows.any(fn(f) { node_ref(doc, f, "targetRef") == "" }) {
     return Waiting(
