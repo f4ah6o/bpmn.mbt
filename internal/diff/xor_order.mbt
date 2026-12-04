@@ -13,6 +13,12 @@ fn xml_token(value : String) -> String {
 }
 
 ///|
+fn allows_non_nil(entry : @model.Entry) -> Bool {
+  entry.node.get("nil", uri=xsi_uri).map(xml_token)
+  is (None | Some("false" | "0"))
+}
+
+///|
 fn standard_tag(entry : @model.Entry, type_name : String, tag : String) -> Bool {
   entry.node.uri == @model.bpmn &&
   entry.node.name_part == tag &&
@@ -102,13 +108,16 @@ fn flow_scope(
 ) -> Array[(String, String)]? {
   let path = []
   for cursor = scope {
-    guard index.unique(cursor) && doc.parent(cursor) is Some(parent) else {
+    guard allows_non_nil(cursor) &&
+      index.unique(cursor) &&
+      doc.parent(cursor) is Some(parent) else {
       return None
     }
     path.push((cursor.kind, id(cursor)))
     if standard_tag(cursor, "Process", "process") {
       guard parent.index == 0 &&
-        standard_tag(parent, "Definitions", "definitions") else {
+        standard_tag(parent, "Definitions", "definitions") &&
+        allows_non_nil(parent) else {
         return None
       }
       return Some(path)
@@ -182,6 +191,7 @@ fn text_only(entry : @model.Entry) -> Bool {
 ///|
 fn condition_signature(doc : Document, entry : @model.Entry) -> Json? {
   guard entry.node.uri == @model.bpmn &&
+    allows_non_nil(entry) &&
     text_only(entry) &&
     xml_token(entry.node.text()) != "" else {
     return None
@@ -198,7 +208,7 @@ fn condition_signature(doc : Document, entry : @model.Entry) -> Json? {
     }
   }
   guard entry.node.attributes.all(a => {
-    (a.uri == xsi_uri && a.name_part == "type") ||
+    (a.uri == xsi_uri && a.name_part is ("type" | "nil")) ||
     (
       a.uri == "" &&
       (
@@ -216,10 +226,16 @@ fn condition_signature(doc : Document, entry : @model.Entry) -> Json? {
     None => doc.tree.root.get("expressionLanguage")
     explicit => explicit
   }
+  // The full in-scope map can affect expression meaning. A changed unused
+  // binding can also suppress the order row.
+  let prefixes = entry.scope.keys().to_array()
+  prefixes.sort()
+  let bindings = prefixes.map(prefix => (prefix, entry.scope[prefix]))
   let result = [
     Json::string(type_name),
     Json::string(entry.node.text()),
     to_json(language),
+    to_json(bindings),
   ]
   if entry.node.get("evaluatesToTypeRef") is Some(raw) {
     guard expanded_qname(entry, raw) is Some((uri, name_part)) else {
@@ -258,6 +274,7 @@ fn outgoing_agrees(
 ///|
 fn standard_target(doc : Document, target : @model.Entry) -> Bool {
   target.node.uri == @model.bpmn &&
+  allows_non_nil(target) &&
   target.node.get("type", uri=xsi_uri) is None &&
   is_a(doc, target, "FlowNode") &&
   target.kind == doc.registry.type_for(@model.bpmn, target.node.name_part) &&
@@ -291,8 +308,7 @@ fn xor_order(
   gateway : @model.Entry,
 ) -> XorOrder? {
   guard standard_tag(gateway, "ExclusiveGateway", "exclusiveGateway") &&
-    gateway.node.get("nil", uri=xsi_uri).map(xml_token)
-    is (None | Some("false" | "0")) &&
+    allows_non_nil(gateway) &&
     index.unique(gateway) &&
     doc.parent(gateway) is Some(parent) &&
     !index.unknown_sources.contains(parent.index) &&
@@ -327,12 +343,16 @@ fn xor_order(
   // The index visits siblings in physical XML order.
   for flow in flows {
     guard standard_tag(flow, "SequenceFlow", "sequenceFlow") &&
+      allows_non_nil(flow) &&
       flow.parent == gateway.parent &&
       index.unique(flow) &&
       flow.node.attributes.all(a => {
-        a.uri == "" &&
-        a.name_part
-        is ("id" | "name" | "sourceRef" | "targetRef" | "isImmediate")
+        (a.uri == xsi_uri && a.name_part == "nil") ||
+        (
+          a.uri == "" &&
+          a.name_part
+          is ("id" | "name" | "sourceRef" | "targetRef" | "isImmediate")
+        )
       }) &&
       resolve_local(doc, index, flow, flow.node.get("sourceRef").unwrap_or(""))
       is Some(source) &&

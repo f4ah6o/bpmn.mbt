@@ -56,7 +56,7 @@ const outgoingRow = (before, after) => ({ id: row.id, property: 'outgoing', befo
 
 const withQNames = (xml, prefix) => xml
   .replaceAll(/\b(sourceRef|targetRef|default)="([^"]+)"/g, `$1=" &#x9;${prefix}:$2&#xD; "`)
-  .replace('<bpmn:process ', `<bpmn:process xmlns:${prefix}="urn:approval" `)
+  .replace('<bpmn:process ', '<bpmn:process xmlns:請求="urn:approval" xmlns:alias="urn:approval" ')
   .replace('id="Payment"', 'id="Payment_請求"');
 const withGeometry = xml => xml.replace('</bpmn:definitions>', `
   <bpmndi:BPMNDiagram xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI">
@@ -77,6 +77,12 @@ const foreignGateway = xml => xml.replace(gateway,
 const foreignCondition = xml => xml.replace('bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"',
   'ext:conditionExpression xmlns:ext="urn:foreign"').replace('</bpmn:conditionExpression>', '</ext:conditionExpression>');
 const expression = '${invoiceVerified}';
+const withXPath = (xml, declarationSite, uri) => xml
+  .replace(`>${expression}`, ' language="http://www.w3.org/1999/XPath">boolean(/d:invoice)')
+  .replace(declarationSite, `${declarationSite} xmlns:d="${uri}"`);
+const xpathCondition = 'language="http://www.w3.org/1999/XPath"';
+const withNilAt = (xml, site, value) => xml.replace(site, `xsi:nil="${value}" ${site}`);
+const payCondition = `xsi:type="bpmn:tFormalExpression">${expression}`;
 const withoutPay = after.replace(/^    <bpmn:sequenceFlow id="ToPay"[^]*?^    <\/bpmn:sequenceFlow>\n/m, '');
 assert.notEqual(withoutPay, after);
 
@@ -132,6 +138,39 @@ for (const [name, api] of [['Native', null], ['JS', js], ['Wasm GC', wasm]]) {
     assert.deepEqual(await diff(inSubprocess(before), inSubprocess(after)), withOrder);
     assert.deepEqual(await diff(withQNames(before, '請求'), withQNames(after, 'alias')), withOrder);
     assert.deepEqual(await diff(explicitBefore, withOutgoing(after, ['ToEscalate', 'ToPay', 'ToReview'])), withOrder);
+
+    await t.test('XPath condition order requires matching in-scope namespaces', async () => {
+      const a = withXPath(before, xpathCondition, 'urn:paid');
+      const same = withXPath(after, xpathCondition, 'urn:paid');
+      const inherited = withXPath(after, 'id="ToPay"', 'urn:paid');
+      const changed = withXPath(after, xpathCondition, 'urn:open');
+      const changedAncestor = withXPath(after, 'id="ToPay"', 'urn:open');
+      assert.deepEqual(await diff(a, same), withOrder);
+      assert.deepEqual(await diff(a, inherited), withOrder);
+      assert.deepEqual(await diff(a, changed), empty);
+      assert.deepEqual(await diff(changed, a), empty);
+      assert.deepEqual(await diff(a, changedAncestor), empty);
+      assert.deepEqual(await diff(a, same.replace('xmlns:d="urn:paid"', 'xmlns:d="urn:paid" xmlns:unused="urn:unused"')), empty);
+    });
+
+    await t.test('xsi:nil is checked on the branch and its enclosing path', async () => {
+      for (const [label, a, b, site] of [
+        ['definitions', before, after, 'targetNamespace="urn:approval"'],
+        ['process', before, after, 'id="Payment"'],
+        ['nested scope', inSubprocess(before), inSubprocess(after), 'id="Nested"'],
+        ['destination', before, after, 'id="Pay"'],
+        ['sequence flow', before, after, 'id="ToPay"'],
+        ['condition', before, after, payCondition],
+      ]) {
+        for (const value of ['true', '1', 'invalid']) {
+          assert.deepEqual(await diff(withNilAt(a, site, value), withNilAt(b, site, value)), empty, `${label} ${value}`);
+        }
+        for (const value of [' &#x9;false&#xD; ', '0']) {
+          assert.deepEqual(await diff(withNilAt(a, site, value), withNilAt(b, site, value)), withOrder, `${label} ${value}`);
+        }
+      }
+      assert.deepEqual(await diff(withNilAt(before, 'id="Done"', 'true'), withNilAt(after, 'id="Done"', 'true')), withOrder);
+    });
 
     await t.test('explicit outgoing preserves ordinary branch movement', async () => {
       const beforeIds = ['ToPay', 'ToEscalate', 'U', 'ToReview'];
@@ -190,6 +229,17 @@ for (const [name, api] of [['Native', null], ['JS', js], ['Wasm GC', wasm]]) {
       const b = withDefaultCondition(after).replace('Payment routing', 'Approval routing');
       const nameChange = { id: 'Decision', property: '@name', before: 'Payment routing', after: 'Approval routing' };
       assert.deepEqual(await diff(a, b), { ...empty, semantic: [nameChange] });
+
+      const beforeIds = ['ToPay', 'ToEscalate', 'ToReview'];
+      const afterIds = ['ToEscalate', 'ToPay', 'ToReview'];
+      const changedOutgoing = withOutgoing(after, afterIds).replace('Payment routing', 'Approval routing');
+      const ordinaryChanges = { ...empty, semantic: [nameChange, outgoingRow(beforeIds, afterIds)] };
+      const nilTarget = xml => withNilAt(xml, 'id="Pay"', 'true');
+      assert.deepEqual(await diff(nilTarget(explicitBefore), nilTarget(changedOutgoing)), ordinaryChanges);
+      assert.deepEqual(await diff(
+        withXPath(explicitBefore, xpathCondition, 'urn:paid'),
+        withXPath(changedOutgoing, xpathCondition, 'urn:open'),
+      ), ordinaryChanges);
     });
   });
 }
