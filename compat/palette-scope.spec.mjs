@@ -59,9 +59,7 @@ const standaloneActions = [
   ['SubProcess', 'Subprocess'], ['TextAnnotation', 'Annotation'], ['Lane', 'Lane'],
 ];
 for (const [label, xml, name, id, kind, actions] of [
-  ['Collaboration', twoPools, 'Second pool', 'PoolB', 'Participant', [taskAction]],
   ['Collaboration', twoPools, 'Second task', 'B', 'Task', standaloneActions],
-  ['explicit Collaboration type', typedCollaboration, 'Second pool', 'PoolB', 'Participant', [taskAction]],
   ['explicit Collaboration type', typedCollaboration, 'Second task', 'B', 'Task', [taskAction]],
 ]) {
   for (const [type, action] of actions) {

@@ -161,6 +161,29 @@ function visibleParticipantPool(document: Document, details: DetailedDrawing, pl
   if (pools.length === 1 && pools[0].kind === 'pool' && pools[0].pool_with_process) return pools[0];
 }
 
+function isPoolSelection(details: DetailedDrawing, pool: Shape, item: SelectionItem) {
+  const first = details.shape_keys.indexOf(item.key);
+  return item.id === pool.id && !!item.key && first >= 0 &&
+    first === details.shape_keys.lastIndexOf(item.key) && !details.edge_keys.includes(item.key) &&
+    details.drawing.shapes[first] === pool;
+}
+
+function explicitPoolHasLanes(elements: Element[], drawing: Drawing, process: number, pool: Shape) {
+  const authored = elements.some(element => {
+    if (element.uri !== MODEL || element.type_name !== 'bpmn:Lane') return false;
+    for (let parent = element.parent; parent !== undefined; parent = elements[parent].parent) {
+      if (parent === process) return true;
+    }
+    return false;
+  });
+  const outer = pool.bounds;
+  return authored || drawing.shapes.some(shape => {
+    const box = shape.bounds;
+    return shape.kind === 'lane' && box.x < outer.x + outer.width && box.x + box.width > outer.x &&
+      box.y < outer.y + outer.height && box.y + box.height > outer.y;
+  });
+}
+
 function activeProcess(state: Document, preview: Document, details: DetailedDrawing, requestedKey: string) {
   if (requestedKey && requestedKey !== details.diagram_key) return;
   if (preview !== state) {
@@ -1444,7 +1467,7 @@ function App() {
     const planeRoot = planeElements[target];
     const useParent = entry?.type_name === 'bpmn:SubProcess' && type !== 'BoundaryEvent';
     let parent: string | undefined;
-    let implicitParticipant: number | undefined;
+    let placementPool: Shape | undefined;
     const poolSize = poolPaletteSize(type);
     if (type === 'Participant') {
       if (planeRoot.type_name === 'bpmn:Collaboration') parent = planeRoot.id;
@@ -1457,25 +1480,43 @@ function App() {
     } else if (planeRoot.type_name === 'bpmn:Collaboration' && planeRoot.uri === MODEL && planeRoot.parent === 0) {
       const participants = planeElements.flatMap((element, index) =>
         element.parent === target && element.uri === MODEL && element.type_name === 'bpmn:Participant' ? [index] : []);
-      if (participants.length > 1) {
-        setError(`Cannot add a standalone ${label} on a collaboration diagram with multiple pools.`);
-        return;
-      }
-      // Only the displayed collaboration can supply the implicit process. Use the
-      // participant's resolved QName rather than looking for a process by raw text.
-      if (participants.length === 1) {
-        const processTarget = uniqueAttributeTarget(preview, participants[0], 'processRef');
+      const multiPool = participants.length > 1;
+      const ambiguous = `Cannot add a standalone ${label} on a collaboration diagram with multiple pools.`;
+      const needPool = ambiguous + ' Select one visible pool with its own process and no lanes.';
+      const item = multiPool && poolSize && selection.length === 1 ? selection[0] : undefined;
+      const participant = multiPool
+        ? (item?.key ? participants.find(index => planeElements[index].id === item.id) : undefined)
+        : participants[0];
+      if (multiPool && participant === undefined) { setError(poolSize ? needPool : ambiguous); return; }
+      // Resolve the displayed collaboration's processRef in the participant's
+      // own namespace scope, rather than deriving an owner from a selected task.
+      if (participant !== undefined) {
+        const processTarget = uniqueAttributeTarget(preview, participant, 'processRef');
         const process = processTarget === undefined ? undefined : planeElements[processTarget];
-        if (process?.type_name === 'bpmn:Process' && process.uri === MODEL && process.parent === 0) {
+        if (processTarget !== undefined && process?.type_name === 'bpmn:Process' && process.uri === MODEL && process.parent === 0) {
           parent = process.id;
-          if (poolSize) {
+          if (multiPool && item) {
+            const pool = visibleParticipantPool(preview, details, active.planeIndex, participant);
+            const sharedOwner = preview.model.references.some(ref => ref.property === 'processRef' &&
+              ref.target === processTarget && ref.owner !== participant && planeElements[ref.owner].uri === MODEL &&
+              planeElements[ref.owner].type_name === 'bpmn:Participant');
+            if (!pool || !isPoolSelection(details, pool, item) || sharedOwner ||
+                explicitPoolHasLanes(planeElements, drawing, processTarget, pool)) { setError(needPool); return; }
+            placementPool = pool;
+          } else if (poolSize) {
             const laneSets = new Set(planeElements.flatMap((element, index) =>
               element.parent === processTarget && element.uri === MODEL && element.type_name === 'bpmn:LaneSet' ? [index] : []));
             const hasLanes = planeElements.some(element => element.parent !== undefined && laneSets.has(element.parent) &&
               element.uri === MODEL && element.type_name === 'bpmn:Lane') || drawing.shapes.some(shape => shape.kind === 'lane');
-            if (!hasLanes) implicitParticipant = participants[0];
+            if (!hasLanes) {
+              placementPool = visibleParticipantPool(preview, details, active.planeIndex, participant);
+              if (!placementPool) {
+                setError(`Cannot place ${label} without one visible pool shape on this diagram.`);
+                return;
+              }
+            }
           }
-        }
+        } else if (multiPool) { setError(needPool); return; }
       }
     }
     if (!parent) { setError(incompatibleOwner); return; }
@@ -1485,14 +1526,9 @@ function App() {
       x: host ? host.bounds.x + host.bounds.width - 44 : parentShape ? parentShape.bounds.x + 30 : drawing.viewport.x + 70,
       y: host ? host.bounds.y + host.bounds.height - 18 : parentShape ? parentShape.bounds.y + 45 : drawing.viewport.y + drawing.viewport.height - 36,
     };
-    if (implicitParticipant !== undefined && poolSize) {
-      const pool = visibleParticipantPool(preview, details, active.planeIndex, implicitParticipant);
-      if (!pool) {
-        setError(`Cannot place ${label} without one visible pool shape on this diagram.`);
-        return;
-      }
+    if (placementPool && poolSize) {
       const rendered = canvas.current?.querySelector<SVGSVGElement>('.stage-drawing > svg');
-      const free = poolPalettePosition(pool, drawing.shapes, poolSize, label, rendered);
+      const free = poolPalettePosition(placementPool, drawing.shapes, poolSize, label, rendered);
       if (!free) {
         setError(`No free space in this pool for ${label}. Move existing elements or enlarge the pool, then try again.`);
         return;
