@@ -150,6 +150,9 @@ pub fn validate_graph(
         incoming.any(fn(f) { f.parent != e.parent }) {
         reject("Connected sequence flow belongs to another scope")
       }
+      if task_default(doc, e, outgoing) is Err(_) {
+        reject(invalid_task_default)
+      }
       for reference in doc.references_from(e) {
         if reference.property == "incoming" || reference.property == "outgoing" {
           let endpoint = if reference.property == "incoming" {
@@ -285,6 +288,74 @@ fn standard_bpmn(
       doc.registry.xsi_type(@model.bpmn, schema_type) == Some(entry.kind)
     None => name == tag && doc.registry.type_for(@model.bpmn, tag) == entry.kind
   }
+}
+
+///|
+let invalid_task_default : String = "Task default must reference an unambiguous outgoing sequence flow in the same scope"
+
+///|
+fn standard_task_head(doc : Document) -> Bool {
+  let name = "bpmn:Task"
+  doc.registry.type_for(@model.bpmn, "task") == name &&
+  doc.registry.type_by_name(name) is Some(head) &&
+  head.uri == @model.bpmn &&
+  head.tag == "task" &&
+  head.xsi_name == "tTask"
+}
+
+///|
+fn standard_task(doc : Document, task : @model.Entry) -> Bool {
+  guard is_a(doc, task, "Task") && task.kind.split_once(":") is Some((_, name)) else {
+    return false
+  }
+  let name = name.to_owned()
+  guard [
+    "Task", "BusinessRuleTask", "ManualTask", "ReceiveTask", "ScriptTask", "SendTask",
+    "ServiceTask", "UserTask",
+  ].contains(name) else {
+    return false
+  }
+  let generic = match task.node.name_part {
+    "flowElement" if standard_flow_element_head(doc) => Some("flowElement")
+    "task" if name != "Task" && standard_task_head(doc) => Some("task")
+    _ => None
+  }
+  standard_bpmn(doc, task, name, generic?)
+}
+
+///|
+fn task_default(
+  doc : Document,
+  task : @model.Entry,
+  outgoing : Array[@model.Entry],
+) -> Result[@model.Entry?, Unit] {
+  guard task.node.get("default") is Some(value) && standard_task(doc, task) else {
+    return Ok(None)
+  }
+  let normalized = value.trim(chars=" \t\r\n").to_owned()
+  if normalized.split_once(":") is Some((prefix, _)) &&
+    !@model.valid_id(prefix.to_owned()) {
+    return Err(())
+  }
+  guard doc.resolve(task, normalized) is Some(flow) &&
+    flow.parent == task.parent &&
+    outgoing.any(edge => edge.index == flow.index) &&
+    @model.valid_id(id(flow)) &&
+    !doc.diagnostics.any(issue => {
+      issue.code == "duplicate-id" && issue.element_id == flow.id()
+    }) else {
+    return Err(())
+  }
+  let generic = if flow.node.name_part == "flowElement" &&
+    standard_flow_element_head(doc) {
+    Some("flowElement")
+  } else {
+    None
+  }
+  guard standard_bpmn(doc, flow, "SequenceFlow", generic?) else {
+    return Err(())
+  }
+  Ok(Some(flow))
 }
 
 ///|
@@ -443,7 +514,12 @@ pub fn choose_flows(
     }
     [flow]
   } else {
-    outgoing
+    match task_default(doc, node, outgoing) {
+      Ok(Some(default_flow)) if outgoing.length() > 1 =>
+        outgoing.filter(flow => flow.index != default_flow.index)
+      Ok(_) => outgoing
+      Err(_) => return Waiting("simulation-unsupported", invalid_task_default)
+    }
   }
   if flows.any(fn(f) { node_ref(doc, f, "targetRef") == "" }) {
     return Waiting(
