@@ -442,7 +442,7 @@ pub fn draw_detailed(
             label,
             bounds,
             label_bounds,
-            expanded: is_true(active, element, "isExpanded"),
+            expanded: @di.shape_is_expanded(element),
             horizontal: element.node.get("isHorizontal") is None ||
             is_true(active, element, "isHorizontal"),
             marked: is_true(active, element, "isMarkerVisible"),

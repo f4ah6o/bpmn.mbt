@@ -73,6 +73,19 @@ pub fn diagrams(doc : Document) -> Array[@model.Entry] {
 }
 
 ///|
+/// Read the unqualified BPMNShape attribute using XML Schema boolean whitespace.
+pub fn shape_is_expanded(shape : @model.Entry) -> Bool {
+  guard shape.kind == "bpmndi:BPMNShape" &&
+    shape.node.uri == @model.bpmndi &&
+    shape.node.name_part == "BPMNShape" &&
+    shape.node.get("isExpanded") is Some(text) else {
+    return false
+  }
+  let value = text.trim(chars=" \t\n\r")
+  value == "true" || value == "1"
+}
+
+///|
 pub fn fresh_id(
   doc : Document,
   used : Map[String, Bool],
