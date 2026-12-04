@@ -531,6 +531,161 @@ pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
 }
 
 ///|
+pub fn literal_boundary_duration(
+  doc : Document,
+  boundary : @model.Entry,
+) -> Bool {
+  guard standard_bpmn(doc, boundary, "BoundaryEvent", generic="flowElement") &&
+    event_defs(doc, boundary) is [timer] &&
+    timer.parent == Some(boundary.index) &&
+    standard_bpmn(doc, timer, "TimerEventDefinition", generic="eventDefinition") &&
+    !doc
+    .children(boundary)
+    .any(child => child.node.name_part == "eventDefinitionRef") &&
+    !boundary.node.attributes.any(attr => attr.name_part == "eventDefinitionRef") else {
+    return false
+  }
+  // BPMN metadata can accompany the timer. Any other child must be the
+  // single time spec, including when foreign lookalikes are present.
+  let specs = doc
+    .children(timer)
+    .filter(child => {
+      !standard_bpmn(doc, child, "Documentation") &&
+      !standard_bpmn(doc, child, "ExtensionElements")
+    })
+  guard specs is [duration] &&
+    duration.node.uri == @model.bpmn &&
+    duration.node.name_part == "timeDuration" &&
+    duration.node.children().is_empty() &&
+    doc.registry
+    .properties(timer.kind)
+    .any(property => {
+      property.uri == @model.bpmn &&
+      property.name == "timeDuration" &&
+      property.kind == "bpmn:Expression" &&
+      !property.attribute &&
+      !property.body &&
+      !property.reference
+    }) &&
+    timer.node.text().trim(chars=" \t\r\n").is_empty() else {
+    return false
+  }
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  // A canonical BPMN expression type may carry literal text. Language,
+  // resource, and other attributes may change how that text is interpreted.
+  guard duration.node.attributes.all(attr => {
+    (attr.uri == "" && attr.name_part == "id") ||
+    (attr.uri == xsi && attr.name_part == "type")
+  }) else {
+    return false
+  }
+  let canonical_types = ["BoundaryEvent", "TimerEventDefinition", "Expression"]
+  if boundary.node.name_part == "flowElement" {
+    canonical_types.push("FlowElement")
+  }
+  if timer.node.name_part == "eventDefinition" {
+    canonical_types.push("EventDefinition")
+  }
+  let expression = "bpmn:Expression"
+  if duration.node.get("type", uri=xsi) is Some(value) {
+    guard scoped_type_name(duration, value, @model.bpmn) is Some(schema_type) else {
+      return false
+    }
+    let kind = match schema_type {
+      "tExpression" => expression
+      "tFormalExpression" => "bpmn:FormalExpression"
+      _ => return false
+    }
+    // A padded canonical QName can leave the entry indexed as the slot's
+    // declared Expression. Recognize it here without changing that index.
+    guard doc.registry.xsi_type(@model.bpmn, schema_type) == Some(kind) &&
+      (
+        duration.kind == kind ||
+        (
+          duration.kind == expression &&
+          value.trim(chars=" \t\r\n").length() < value.length()
+        )
+      ) else {
+      return false
+    }
+    if schema_type == "tFormalExpression" {
+      canonical_types.push("FormalExpression")
+    }
+  } else {
+    guard duration.kind == expression else { return false }
+  }
+  !duration_descriptors_replaced(doc, canonical_types) &&
+  literal_duration(duration.node.text().trim(chars=" \t\r\n"))
+}
+
+///|
+fn duration_descriptors_replaced(doc : Document, names : Array[String]) -> Bool {
+  // A replacement can keep the same tag, xsi:type, or property declaration.
+  doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(entry_fields) &&
+        entry_fields.get("name") is Some(String(key)) else {
+        return false
+      }
+      names.any(name => key == "bpmn:" + name || (bpmn_prefix && key == name))
+    })
+  })
+}
+
+///|
+// Recognize unit-designator duration text without interpreting any values.
+// Calendar and clock units are ordered, with an optional final decimal unit.
+// A week duration is standalone.
+fn literal_duration(value : StringView) -> Bool {
+  let body = match value {
+    ['P', .. body] | ['-', 'P', .. body] => body
+    _ => return false
+  }
+  let mut time = false
+  let mut last_unit = 0
+  let mut digits = false
+  let mut fraction = false
+  for index, char in body.iter2() {
+    if char >= '0' && char <= '9' {
+      digits = true
+      continue
+    }
+    if (char == '.' || char == ',') && digits && !fraction {
+      fraction = true
+      digits = false
+      continue
+    }
+    if char == 'T' && !time && !digits && !fraction {
+      time = true
+      continue
+    }
+    guard digits else { return false }
+    let unit = match (time, char) {
+      (false, 'Y') => 1
+      (false, 'M') => 2
+      (false, 'D') => 3
+      (true, 'H') => 4
+      (true, 'M') => 5
+      (true, 'S') => 6
+      (false, 'W') => return last_unit == 0 && index + 1 == body.length()
+      _ => return false
+    }
+    guard unit > last_unit else { return false }
+    if fraction {
+      return index + 1 == body.length()
+    }
+    last_unit = unit
+    digits = false
+  }
+  !digits && !fraction && last_unit > (if time { 3 } else { 0 })
+}
+
+///|
 pub(all) enum Routing {
   Waiting(String, String)
   Advance(Array[@model.Entry])

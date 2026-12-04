@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  id="BoundaryTimerDefinitions" targetNamespace="urn:bpmn-mbt:boundary-timer">
+  <bpmn:process id="BoundaryTimerProcess" isExecutable="true" camunda:historyTimeToLive="1">
+    <bpmn:startEvent id="Start"/>
+    <bpmn:subProcess id="Review" name="Review">
+      <bpmn:startEvent id="SubStart"/><bpmn:userTask id="SubReview"/><bpmn:endEvent id="SubEnd"/>
+      <bpmn:sequenceFlow id="InnerFlow1" sourceRef="SubStart" targetRef="SubReview"/>
+      <bpmn:sequenceFlow id="InnerFlow2" sourceRef="SubReview" targetRef="SubEnd"/>
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="Reminder" name="Reminder" attachedToRef="Review" cancelActivity="false">
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT15M</bpmn:timeDuration></bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="NormalEnd"/>
+    <bpmn:userTask id="Escalate" name="Escalate"/>
+    <bpmn:endEvent id="TimeoutEnd"/>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="Start" targetRef="Review"/>
+    <bpmn:sequenceFlow id="ToNormalEnd" sourceRef="Review" targetRef="NormalEnd"/>
+    <bpmn:sequenceFlow id="FromReminder" sourceRef="Reminder" targetRef="Escalate"/>
+    <bpmn:sequenceFlow id="ToTimeoutEnd" sourceRef="Escalate" targetRef="TimeoutEnd"/>
+  </bpmn:process>
+</bpmn:definitions>
