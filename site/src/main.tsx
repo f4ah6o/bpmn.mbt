@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { bpmn } from '../../dist/bindings/js.mjs';
 import type {
   ArrangeMode, Bounds, Command, DetailedDiff, DetailedDrawing, DiAddress, Diagnostic, Document,
-  DefaultFlowChoice, Drawing, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
+  DefaultFlowChoice, Drawing, Editor, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -906,6 +906,8 @@ function App() {
   const [templates, setTemplates] = useState(() => new Map<string, Template>());
   // File reads can finish between renders. Commit against this Map, then publish it for rendering.
   const templateCatalog = useRef(templates);
+  const templateApplyTokens = useRef(new Map<string, symbol>());
+  const pendingTemplateApplies = useRef(new Set<{ editor: Editor; id: string }>());
   const nameInput = useRef<HTMLInputElement>(null);
   const annotationInput = useRef<HTMLTextAreaElement>(null);
   const selectionTitle = useRef<HTMLHeadingElement>(null);
@@ -947,6 +949,15 @@ function App() {
   const representationCounts = new Map<string, number>();
   for (const { id } of visible) representationCounts.set(id, (representationCounts.get(id) ?? 0) + 1);
   const entry = byId.get(selected);
+  let templateApplyToken: symbol | undefined;
+  if (entry && editable && !settingsProcess && tab === 'properties') {
+    const tokens = templateApplyTokens.current;
+    templateApplyToken = tokens.get(selected);
+    if (templateApplyToken === undefined) {
+      templateApplyToken = Symbol();
+      tokens.set(selected, templateApplyToken);
+    }
+  }
   const savedAnnotationBody = entry?.type_name === 'bpmn:TextAnnotation' ? annotationBody(elements, entry) : undefined;
   const { canAddBoundaryTimer, boundaryTimerMinutes } = useMemo(
     () => {
@@ -1092,6 +1103,18 @@ function App() {
   }
 
   function updateDocumentState(next: EditorState, defaultDetails?: DetailedDrawing) {
+    const tokens = templateApplyTokens.current;
+    const pending = pendingTemplateApplies.current;
+    // Invalidate removed targets synchronously, even if Undo restores them before rendering.
+    if (tokens.size || pending.size) {
+      const present = new Set(next.model.elements.map(entry => entry.id));
+      for (const id of tokens.keys()) {
+        if (!present.has(id)) tokens.delete(id);
+      }
+      for (const request of pending) {
+        if (!present.has(request.id)) pending.delete(request);
+      }
+    }
     const owner = reconnectRef.current;
     if (owner) {
       if (!next.model.elements.some(entry => entry.id === owner.id)) {
@@ -1342,6 +1365,8 @@ function App() {
       next.dispose();
       return false;
     }
+    templateApplyTokens.current.clear();
+    pendingTemplateApplies.current.clear();
     editorRef.current.dispose();
     stopSimulation();
     editorRef.current = next;
@@ -1466,16 +1491,30 @@ function App() {
     setTemplates(next);
   }
 
-  async function templateFile(file: File, id: string) {
-    const input: Json = JSON.parse(await readFile(file));
-    const next = mergeCatalog(input);
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose one template definition to apply');
-    const appliedKey = templateKey(appliedTemplateId, appliedTemplateVersion);
-    const previous = templateCatalog.current.get(appliedKey);
-    if (appliedTemplateId && !previous && definitionKey(input) !== appliedKey) {
-      throw new Error('Load the exact applied template definition before changing it.');
+  async function templateFile(file: File, id: string, token: symbol) {
+    if (editor !== editorRef.current || templateApplyTokens.current.get(id) !== token ||
+      !editor.state().model.elements.some(entry => entry.id === id)) return;
+    const request = { editor, id };
+    const pending = pendingTemplateApplies.current;
+    const isCurrent = () => request.editor === editorRef.current && pending.has(request);
+    pending.add(request);
+    try {
+      const text = await readFile(file);
+      if (!isCurrent()) return;
+      const input: Json = JSON.parse(text);
+      const next = mergeCatalog(input);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Choose one template definition to apply');
+      const appliedKey = templateKey(appliedTemplateId, appliedTemplateVersion);
+      const previous = templateCatalog.current.get(appliedKey);
+      if (appliedTemplateId && !previous && definitionKey(input) !== appliedKey) {
+        throw new Error('Load the exact applied template definition before changing it.');
+      }
+      if (apply({ type: 'applyTemplate', id, template: input, previous }, 'Template applied')) publishCatalog(next);
+    } catch (error) {
+      if (isCurrent()) setError(errorText(error));
+    } finally {
+      pending.delete(request);
     }
-    if (apply({ type: 'applyTemplate', id, template: input, previous }, 'Template applied')) publishCatalog(next);
   }
 
   function beginSimulation() {
@@ -1972,11 +2011,11 @@ function App() {
                     apply({ type: 'removeTemplate', id: selected, template: currentTemplate }, 'Template removed')}>Remove template values</button>
                 </div>}
               </details>}
-              {editable && !settingsProcess && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
-                onChange={async (event) => {
+              {templateApplyToken && <label class="file-button template">Apply template<input type="file" accept=".json" aria-label="Apply template"
+                onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = '';
-                  if (file) try { await templateFile(file, selected); } catch (error) { setError(errorText(error)); }
+                  if (file && templateApplyToken) void templateFile(file, selected, templateApplyToken);
                 }} /></label>}
             </> : selection.length > 1 && editable
               ? <button class="danger" onClick={deleteSelection}>Delete selected elements</button>
