@@ -331,6 +331,26 @@ fn standard_padded_task_type(doc : Document, task : @model.Entry) -> Bool {
     return false
   }
   let target = "bpmn:" + name
+  // Registry keys can be replaced even when the replacement keeps the BPMN
+  // tag, xsi:type, and Task ancestry used by the checks below.
+  guard !doc.extensions.any(descriptor => {
+    guard descriptor is Object(fields) &&
+      fields.get("types") is Some(Array(types)) else {
+      return false
+    }
+    let bpmn_prefix = fields.get("prefix") is Some(String("bpmn"))
+    types.any(entry => {
+      guard entry is Object(entry_fields) &&
+        entry_fields.get("name") is Some(String(key)) else {
+        return false
+      }
+      key == "bpmn:Task" ||
+      key == target ||
+      (bpmn_prefix && (key == "Task" || key == name))
+    })
+  }) else {
+    return false
+  }
   let tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
   guard doc.registry.type_by_name(target) is Some(declaration) else {
     return false
