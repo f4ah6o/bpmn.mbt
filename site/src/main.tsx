@@ -6,6 +6,7 @@ import type {
   DefaultFlowChoice, Drawing, Editor, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
+import { readBpmnFile } from './bpmn-file';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 
@@ -788,7 +789,7 @@ function Compare() {
             if (!file) return;
             const request = ++fileRequests.current[index];
             try {
-              const source = await readFile(file);
+              const source = await readBpmnFile(file);
               if (request !== fileRequests.current[index]) return;
               const parsed = bpmn.parse(source);
               setSources((old) => old.map((item,i) => index === i ? source : item));
@@ -1628,7 +1629,7 @@ function App() {
           event.currentTarget.value = '';
           if (!file) return;
           try {
-            const xml = await readFile(file);
+            const xml = await readBpmnFile(file);
             if (request !== importRequest.current) return;
             if (replaceDocument(xml, fileName(file.name), 'Open')) {
               setMode(current => current === 'Compare' ? 'Viewer' : current);

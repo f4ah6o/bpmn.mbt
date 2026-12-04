@@ -23,13 +23,13 @@ const unreadable = 'Could not read selected file';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const text = File.prototype.text;
+    const arrayBuffer = File.prototype.arrayBuffer;
     const heldReads = new Map();
     window.heldCompareReads = heldReads;
-    File.prototype.text = function () {
-      if (!this.name.startsWith('held-')) return text.call(this);
+    File.prototype.arrayBuffer = function () {
+      if (!this.name.startsWith('held-')) return arrayBuffer.call(this);
       return new Promise((resolve, reject) => heldReads.set(this.name, {
-        release: () => text.call(this).then(resolve, reject),
+        release: () => arrayBuffer.call(this).then(resolve, reject),
         reject,
       }));
     };
