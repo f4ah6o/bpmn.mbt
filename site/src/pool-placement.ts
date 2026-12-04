@@ -19,8 +19,12 @@ export function poolTaskPosition(pool: Shape, shapes: Shape[]): Point | undefine
   const left = x + (pool.horizontal ? poolTitleSize : 0);
   const top = y + (pool.horizontal ? 0 : poolTitleSize);
   const right = x + width, bottom = y + height;
-  const obstacles = shapes.filter(shape => shape !== pool).flatMap(shape =>
-    shape.label_bounds ? [shape.bounds, shape.label_bounds] : [shape.bounds])
+  const obstacles = shapes.filter(shape => shape !== pool).flatMap(shape => {
+    // A Group is a transparent overlay; only its authored label takes space.
+    const boxes = shape.kind === 'group' ? [] : [shape.bounds];
+    if (shape.label_bounds) boxes.push(shape.label_bounds);
+    return boxes;
+  })
     .filter(bounds => finiteBounds(bounds) && bounds.x < right && bounds.x + bounds.width > left &&
       bounds.y < bottom && bounds.y + bounds.height > top)
     .sort((a, b) => a.x - b.x);

@@ -136,3 +136,34 @@ test('palette can use an exact fit after the title band when no padded fit exist
   await expect(canvasShape(page, 'UserTask_1')).toBeVisible();
   expect(await rect(page, 'UserTask_1')).toEqual({ x: 128, y: 100, width: 120, height: 76 });
 });
+
+for (const hasLabel of [false, true]) {
+  test(`transparent groups do not fill the pool${hasLabel ? ' but an authored label is avoided' : ''}`, async ({ page }) => {
+    const bounds = [138, 104, 728, 172];
+    const label = { x: 130, y: 100, width: 128, height: 76 };
+    const group = shape('Area', bounds).replace('</bpmndi:BPMNShape>', (hasLabel
+      ? '<bpmndi:BPMNLabel><dc:Bounds x="130" y="100" width="128" height="76"/></bpmndi:BPMNLabel>' : '') +
+      '</bpmndi:BPMNShape>');
+    const xml = fixture({ extra: group }).replace('name="Existing B"/></bpmn:process>',
+      'name="Existing B"/><bpmn:group id="Area" categoryValueRef="AreaValue"/></bpmn:process>')
+      .replace(diagramA, '<bpmn:category id="AreaCategory"><bpmn:categoryValue id="AreaValue" value="Scope area"/></bpmn:category>' + diagramA);
+    await page.goto('/');
+    await open(page, 'pool-with-group', xml);
+    await diagramPicker(page).selectOption('DB');
+    const before = await save(page);
+    const oldTask = await rect(page, 'B');
+    const area = await rect(page, 'Area');
+    const outline = canvasShape(page, 'Area').locator('rect');
+    expect(await outline.evaluate(element => element.getAttribute('fill') ?? getComputedStyle(element).fill)).toBe('none');
+    await button(page, 'Task').click();
+    await expect(canvasShape(page, 'Task_1')).toBeVisible();
+    const position = await rect(page, 'Task_1');
+    expectInside(position, await rect(page, 'PoolB'), true);
+    expect(overlaps(position, area)).toBe(true);
+    expect(overlaps(position, oldTask)).toBe(false);
+    expect(overlaps(position, label)).toBe(!hasLabel);
+    expect(await save(page)).toContain(group);
+    await button(page, 'Undo').click();
+    expect(await save(page)).toBe(before);
+  });
+}
