@@ -258,7 +258,10 @@ fn geometry_records(doc : Document) -> Map[String, Map[String, GeometryRecord]] 
         record["bounds"] = to_json(
           own_child(e.node, @model.dc, "Bounds").bind(read_bounds),
         )
-        for property in ["isExpanded", "isHorizontal", "isMarkerVisible"] {
+        if e.node.get("isExpanded") is Some(_) {
+          record["isExpanded"] = Json::boolean(@di.shape_is_expanded(e))
+        }
+        for property in ["isHorizontal", "isMarkerVisible"] {
           if e.node.get(property) is Some(value) {
             record[property] = Json::boolean(value == "true" || value == "1")
           }
