@@ -148,7 +148,7 @@ pub fn properties(
     let condition_edit = if @modeling.is_exclusive_gateway_default(doc, entry) {
       Some(
         match expressions {
-          [node] if can_clear_condition(node) => "clear-only"
+          [node] if can_clear_condition(entry, node) => "clear-only"
           _ => "locked"
         },
       )
@@ -245,10 +245,24 @@ fn condition_expressions(entry : @model.Entry) -> Array[@tree.Element] {
 }
 
 ///|
-fn can_clear_condition(node : @tree.Element) -> Bool {
-  node.attributes.is_empty() &&
-  !node.declarations.values().any(uri => uri != @model.bpmn) &&
-  node.content.all(item => item is @tree.Text(_))
+fn can_clear_condition(entry : @model.Entry, node : @tree.Element) -> Bool {
+  guard node.content.all(item => item is @tree.Text(_)) else { return false }
+  if node.attributes.is_empty() {
+    return !node.declarations.values().any(uri => uri != @model.bpmn)
+  }
+  guard entry.node.uri == @model.bpmn &&
+    entry.node.name_part == "sequenceFlow" &&
+    node.declarations.is_empty() &&
+    node.attributes is [attr] &&
+    attr.uri == "http://www.w3.org/2001/XMLSchema-instance" &&
+    attr.name_part == "type" &&
+    attr.value.trim(chars=" \t\r\n").split_once(":")
+    is Some((prefix, "tFormalExpression")) else {
+    return false
+  }
+  // There are no declarations on the expression, so its QName uses the flow's scope.
+  let prefix = prefix.to_owned()
+  @model.valid_id(prefix) && entry.scope.get(prefix) == Some(@model.bpmn)
 }
 
 ///|
@@ -277,7 +291,7 @@ fn set_condition(
   }
   if existing is Some(node) {
     if value == "" {
-      if !can_clear_condition(node) {
+      if !can_clear_condition(entry, node) {
         raise fail(
           "decorated-condition",
           "Clearing would remove authored expression content",
