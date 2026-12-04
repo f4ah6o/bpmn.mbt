@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { subprocessRouteHeads } from './fixtures/subprocess-route-heads.mjs';
 
 const fixture = await readFile(new URL('./fixtures/subprocess-growth.bpmn', import.meta.url), 'utf8');
 const authorLabel = '<bpmndi:BPMNLabel><dc:Bounds x="198" y="181" width="064" height="18.0"/></bpmndi:BPMNLabel>';
@@ -23,6 +24,7 @@ const translate = points => points.map(([x, y]) => [x + 40, y + 20]);
 const pointList = points => points.map(point => point.join(',')).join(' ');
 const waypointXml = points => points.map(([x, y]) => `<di:waypoint x="${x}" y="${y}"/>`).join('');
 const crossing = [[360, 195], [455, 195], [455, 172.5], [550, 172.5]];
+const legacyUC = [[320, 152.5], [344, 152.5], [344, 111], [229, 111], [229, 221], [253, 221]];
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 async function downloadXml(page) {
@@ -36,6 +38,36 @@ async function openXml(page, name, source) {
     name: name + '.bpmn', mimeType: 'application/xml', buffer: Buffer.from(source),
   });
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
+const routeHeads = subprocessRouteHeads(fixture);
+// The standard typed flow is a Workbench case. The pinned bpmn-js does not import it.
+for (const name of ['typed-flow', 'typed-edge', 'typed-shape', 'typed-frame', 'foreign-edge', 'foreign-shape']) {
+  test(`Inspector Move handles ${name} in Workbench`, async ({ page }) => {
+    await page.goto('/');
+    await openXml(page, name, routeHeads[name]);
+    const stage = page.getByTestId('diagram');
+    const frame = stage.locator('[data-element="S"] rect').first();
+    const route = stage.locator('[data-element="UC"] polyline').first();
+    await expect(route).toHaveAttribute('points', pointList(routes.UC));
+
+    await page.getByRole('complementary', { name: 'Diagram elements' })
+      .getByRole('button', { name: /^Expanded subprocess/ }).click();
+    await page.getByText('Size and position', { exact: true }).click();
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('120');
+    await page.getByRole('spinbutton', { name: 'Y', exact: true }).fill('100');
+    await button(page, 'Move').click();
+
+    const expected = name.startsWith('typed-') ? translate(routes.UC) : legacyUC;
+    await expect(frame).toHaveAttribute('x', '120');
+    await expect(frame).toHaveAttribute('y', '100');
+    await expect(route).toHaveAttribute('points', pointList(expected));
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await button(page, 'Undo').click();
+    await expect(route).toHaveAttribute('points', pointList(routes.UC));
+    await button(page, 'Redo').click();
+    await expect(route).toHaveAttribute('points', pointList(expected));
+  });
 }
 
 test('Inspector Move translates both authored subprocess routes in the active diagram', async ({ page }) => {

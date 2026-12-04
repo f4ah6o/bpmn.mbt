@@ -1,4 +1,52 @@
 ///|
+fn has_canonical_route_type(
+  entry : @model.Entry,
+  uri : String,
+  local_name : String,
+  direct : Bool,
+) -> Bool {
+  guard entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(value) else {
+    return direct
+  }
+  // The model may fall back to the physical tag for an unknown xsi:type.
+  let qname = value.trim(chars=" \t\r\n")
+  match qname.split_once(":") {
+    Some((prefix, name)) =>
+      name == local_name &&
+      @model.valid_id(prefix.to_owned()) &&
+      entry.scope.get(prefix.to_owned()) == Some(uri)
+    None => qname == local_name && entry.scope.get("") == Some(uri)
+  }
+}
+
+///|
+fn standard_sequence_flow(flow : @model.Entry) -> Bool {
+  let name = flow.node.name_part
+  kind(flow, "SequenceFlow") &&
+  flow.property == "flowElements" &&
+  flow.node.uri == @model.bpmn &&
+  (name == "sequenceFlow" || name == "flowElement") &&
+  has_canonical_route_type(
+    flow,
+    @model.bpmn,
+    "tSequenceFlow",
+    name == "sequenceFlow",
+  )
+}
+
+///|
+fn standard_route_di(entry : @model.Entry, name : String) -> Bool {
+  let direct = entry.node.uri == @model.bpmndi && entry.node.name_part == name
+  entry.kind == "bpmndi:" + name &&
+  (
+    direct ||
+    (entry.node.uri == @model.di && entry.node.name_part == "DiagramElement")
+  ) &&
+  has_canonical_route_type(entry, @model.bpmndi, name, direct)
+}
+
+///|
 fn unique_geometry_child(
   parent : @tree.Element,
   uri : String,
@@ -31,7 +79,7 @@ fn unique_shape_for(
 ///|
 fn translated_endpoint(
   doc : Document,
-  plane_shapes : Array[@model.Entry],
+  plane_members : Array[@model.Entry],
   geometry : @model.Entry,
   endpoint : @model.Entry,
   shape : @model.Entry,
@@ -42,6 +90,7 @@ fn translated_endpoint(
   duplicates : Set[String],
 ) -> Bool {
   guard identified_entry(endpoint, duplicates) &&
+    standard_route_di(shape, "BPMNShape") &&
     !duplicates.contains(id(shape)) &&
     endpoint.node.uri == @model.bpmn &&
     endpoint.property == "flowElements" &&
@@ -60,7 +109,16 @@ fn translated_endpoint(
   match geometry.node.get(property) {
     Some(value) =>
       doc.resolve(geometry, value).map(e => e.index) == Some(shape.index)
-    None => unique_shape_for(doc, plane_shapes, endpoint)
+    None =>
+      // Match the implicit route resolver's pool, including derived shapes.
+      plane_members
+      .filter(candidate => {
+        doc.is_a(candidate, "bpmndi:BPMNShape") &&
+        node_ref(doc, candidate, "bpmnElement") == id(endpoint) &&
+        bounds_node(candidate).bind(read_bounds) is Some(_)
+      })
+      .length() ==
+      1
   }
 }
 
@@ -112,7 +170,7 @@ fn write_translated_coordinates(
 ///|
 fn translate_subprocess_route(
   doc : Document,
-  plane_shapes : Array[@model.Entry],
+  plane_members : Array[@model.Entry],
   subprocess : @model.Entry,
   geometry : @model.Entry,
   flow : @model.Entry,
@@ -122,10 +180,8 @@ fn translate_subprocess_route(
   delta : Point,
   duplicates : Set[String],
 ) -> Bool {
-  guard kind(flow, "SequenceFlow") &&
-    flow.node.uri == @model.bpmn &&
-    flow.node.name_part == "sequenceFlow" &&
-    flow.property == "flowElements" &&
+  guard standard_sequence_flow(flow) &&
+    standard_route_di(geometry, "BPMNEdge") &&
     identified_entry(flow, duplicates) &&
     !duplicates.contains(id(geometry)) &&
     subprocess_owns_flow(doc, subprocess, flow) &&
@@ -135,11 +191,11 @@ fn translate_subprocess_route(
     target.parent == flow.parent &&
     endpoints is (Some(a), Some(b)) &&
     translated_endpoint(
-      doc, plane_shapes, geometry, source, a, "sourceElement", originals, frame,
+      doc, plane_members, geometry, source, a, "sourceElement", originals, frame,
       delta, duplicates,
     ) &&
     translated_endpoint(
-      doc, plane_shapes, geometry, target, b, "targetElement", originals, frame,
+      doc, plane_members, geometry, target, b, "targetElement", originals, frame,
       delta, duplicates,
     ) else {
     return false

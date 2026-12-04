@@ -1652,6 +1652,7 @@ fn move_shape(
     (dx != 0.0 || dy != 0.0) &&
     entry.node.uri == @model.bpmn &&
     is_a(doc, entry, "SubProcess") &&
+    standard_route_di(shape, "BPMNShape") &&
     @di.shape_is_expanded(shape) &&
     (addressed || unique_shape_for(doc, plane_shapes, entry)) &&
     unique_geometry_child(shape.node, @model.dc, "Bounds") is Some(_) &&
@@ -1704,7 +1705,7 @@ fn move_shape(
           !duplicates.contains(self_id(shape)) &&
           translate_subprocess_route(
             doc,
-            plane_shapes,
+            plane_members,
             entry,
             geometry,
             edge,
