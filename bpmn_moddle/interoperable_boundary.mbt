@@ -147,15 +147,55 @@ fn export_boundary_flow_scope(
 }
 
 ///|
+fn render_boundary_cancel_activity_ambiguous(
+  doc : Document,
+  kind : String,
+) -> Bool {
+  let extensions = []
+  for descriptor in doc.extensions {
+    let prefix = @moddle.string(@moddle.get(descriptor, "prefix"))
+    for entry in @moddle.array(@moddle.get(descriptor, "types")) {
+      let name = @moddle.string(@moddle.get(entry, "name"))
+      if name == "" {
+        continue
+      }
+      // Use the same key as Registry::new and resolve the active declaration.
+      let key = if name.contains(":") ||
+        ["String", "Boolean", "Integer", "Real", "Element"].contains(name) {
+        name
+      } else {
+        prefix + ":" + name
+      }
+      if doc.registry.type_by_name(key) is Some(active) {
+        extensions.push(active)
+      }
+    }
+  }
+  extensions.any(declaration => {
+    // Collection visits the boundary's own ancestry before applied traits.
+    declaration.uri == bpmn &&
+    declaration.properties.any(property => property.name == "cancelActivity") &&
+    !doc.registry.is_a(kind, declaration.key) &&
+    extensions.any(trait_entry => {
+      trait_entry.traits.any(target => doc.registry.is_a(kind, target)) &&
+      doc.registry.is_a(trait_entry.key, declaration.key)
+    })
+  })
+}
+
+///|
 /// Check whether the effective cancelActivity is the standard BPMN attribute.
 pub fn has_standard_boundary_cancel_activity(
   doc : Document,
   event : Entry,
 ) -> Bool {
   // Match the first unqualified property selected by Document::attribute.
-  let selected = doc.registry.properties(event.kind).iter().find_first(property => {
-    property.name == "cancelActivity" && (property.attribute || property.body)
-  })
+  let selected = doc.registry
+    .properties(event.kind)
+    .iter()
+    .find_first(property => {
+      property.name == "cancelActivity" && (property.attribute || property.body)
+    })
   guard selected is Some(property) &&
     property.uri == bpmn &&
     property.kind == "Boolean" &&
@@ -170,15 +210,11 @@ pub fn has_standard_boundary_cancel_activity(
     doc.attribute_uri(event, property) == "" else {
     return false
   }
-  // Registry::properties retains the original Property references when
-  // collecting parents and traits. Compare against the proven declaration in
-  // this registry so even a trait with identical metadata keeps legacy styling.
   export_standard_element(doc, event, "BoundaryEvent", heads=[
     ("FlowElement", "flowElement"),
     ("Event", "event"),
   ]) &&
-  doc.registry.type_by_name("bpmn:BoundaryEvent") is Some(declaration) &&
-  declaration.properties.any(candidate => physical_equal(candidate, property)) &&
+  !render_boundary_cancel_activity_ambiguous(doc, event.kind) &&
   export_boundary_flow_scope(doc, event, for_rendering=true)
 }
 

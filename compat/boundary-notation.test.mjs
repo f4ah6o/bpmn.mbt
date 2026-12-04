@@ -82,6 +82,11 @@ const inheritedCancelTrait = {
     name: 'InheritedCancel', extends: ['bpmn:BoundaryEvent'], superClass: ['trait:CancelProperty'],
   }],
 };
+const foreignTraitPropertyParent = { ...traitPropertyParent, uri: 'urn:foreign' };
+const unappliedInheritedCancelTrait = {
+  ...inheritedCancelTrait,
+  types: [{ ...inheritedCancelTrait.types[0], extends: ['bpmn:UserTask'] }],
+};
 const foreignOverride = paddedTrue.replace('cancelActivity=', 'xmlns:f="urn:foreign" f:cancelActivity=" true " cancelActivity=');
 
 for (const [name, source, extensions, dashed] of [
@@ -115,10 +120,10 @@ test('Both rendering backends require the winning built-in cancelActivity declar
     for (const [extensions, dashed] of [
       [[plainTrait], true], [[override], true], [[unrelatedTrait], false], [[taskCancelTrait], false],
       [[traitPropertyParent, inheritedCancelTrait], true],
-      [[traitPropertyParent, {
-        ...inheritedCancelTrait,
-        types: [{ ...inheritedCancelTrait.types[0], extends: ['bpmn:UserTask'] }],
-      }], false],
+      [[traitPropertyParent, unappliedInheritedCancelTrait], false],
+      [[traitPropertyParent, inheritedCancelTrait, foreignTraitPropertyParent], false],
+      [[foreignTraitPropertyParent, unappliedInheritedCancelTrait, traitPropertyParent, inheritedCancelTrait], true],
+      [[traitPropertyParent, inheritedCancelTrait, unappliedInheritedCancelTrait], false],
     ]) {
       const doc = api.parse(source, extensions);
       assert.deepEqual(rings(api, doc).map(tag => tag.includes(' stroke-dasharray="5 3"')), [dashed, dashed]);
