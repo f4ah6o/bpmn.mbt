@@ -42,3 +42,22 @@ test "BPMNShape expansion uses XML boolean whitespace without changing typed att
   assert_eq(foreign_shape.kind, "bpmndi:BPMNShape")
   assert_false(@di.shape_is_expanded(foreign_shape))
 }
+
+///|
+test "typed DiagramElement expansion recognizes XML QName whitespace locally" {
+  let xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:expansion">
+    #|<d:BPMNDiagram id="D"><d:BPMNPlane>
+    #|<di:DiagramElement id="Shape" xsi:type=" &#9;d:BPMNShape&#10;&#13; " isExpanded="1"/>
+    #|<di:DiagramElement id="Nbsp" xsi:type="&#160;d:BPMNShape" isExpanded="1"/>
+    #|<di:DiagramElement id="InternalSpace" xsi:type="d: BPMNShape" isExpanded="1"/>
+    #|<di:DiagramElement id="Plain" isExpanded="1"/>
+    #|</d:BPMNPlane></d:BPMNDiagram></definitions>
+  let (doc, _) = parse(xml)
+  let shapes = doc.entries.filter(e => e.node.uri == @model.di)
+  assert_eq(shapes.map(e => e.kind), ["", "", "", ""])
+  assert_eq(shapes.map(@di.shape_is_expanded), [true, false, false, false])
+  assert_true(
+    stringify(doc).contains("xsi:type=\" &#9;d:BPMNShape&#10;&#13; \""),
+  )
+}

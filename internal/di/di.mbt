@@ -73,16 +73,34 @@ pub fn diagrams(doc : Document) -> Array[@model.Entry] {
 }
 
 ///|
-/// Read the unqualified BPMNShape attribute using XML Schema boolean whitespace.
-pub fn shape_is_expanded(shape : @model.Entry) -> Bool {
-  guard shape.kind == "bpmndi:BPMNShape" &&
-    shape.node.uri == @model.bpmndi &&
-    shape.node.name_part == "BPMNShape" &&
-    shape.node.get("isExpanded") is Some(text) else {
+fn is_bpmn_shape(shape : @model.Entry) -> Bool {
+  let node = shape.node
+  if node.uri == @model.bpmndi && node.name_part == "BPMNShape" {
+    return shape.kind == "bpmndi:BPMNShape"
+  }
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  guard node.uri == @model.di &&
+    node.name_part == "DiagramElement" &&
+    node.get("type", uri=xsi) is Some(text) else {
     return false
   }
+  // Resolve the canonical QName against the element's in-scope declarations.
+  let name = text.trim(chars=" \t\n\r")
+  match name.split_once(":") {
+    Some((prefix, local_name)) =>
+      local_name == "BPMNShape" &&
+      @model.valid_id(prefix.to_owned()) &&
+      shape.scope.get(prefix.to_owned()) == Some(@model.bpmndi)
+    None => name == "BPMNShape" && shape.scope.get("") == Some(@model.bpmndi)
+  }
+}
+
+///|
+/// Read the unqualified BPMNShape attribute using XML Schema boolean whitespace.
+pub fn shape_is_expanded(shape : @model.Entry) -> Bool {
+  guard shape.node.get("isExpanded") is Some(text) else { return false }
   let value = text.trim(chars=" \t\n\r")
-  value == "true" || value == "1"
+  (value == "true" || value == "1") && is_bpmn_shape(shape)
 }
 
 ///|

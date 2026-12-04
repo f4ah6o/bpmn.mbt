@@ -9,21 +9,27 @@ async function downloadXml(page) {
   return readFile(await (await downloaded).path(), 'utf8');
 }
 
-for (const [label, value] of [
+for (const [label, value, typed] of [
   ['literal true', 'true'],
   ['XML whitespace around true', ' &#9;true&#10;&#13; '],
   ['XML whitespace around one', '&#13;&#10;1&#9; '],
+  ['DI DiagramElement with BPMNShape xsi:type', 'true', true],
 ]) {
   test('explicit subprocess growth keeps plain Move, routes, lane, and undo behavior · ' + label, async ({ page }) => {
     await page.goto('/');
-    const xml = growthFixture.replace('id="S_di" bpmnElement="S" isExpanded="true"',
+    let xml = growthFixture.replace('id="S_di" bpmnElement="S" isExpanded="true"',
       `id="S_di" bpmnElement="S" isExpanded="${value}"`);
+    if (typed) {
+      xml = xml.replace(/<bpmndi:BPMNShape id="S_di"([^\n]*?)<\/bpmndi:BPMNShape>/,
+        '<di:DiagramElement xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="bpmndi:BPMNShape" id="S_di"$1</di:DiagramElement>');
+    }
     await page.getByLabel('Open BPMN').setInputFiles({
       name: 'subprocess-growth.bpmn', mimeType: 'application/xml', buffer: Buffer.from(xml),
     });
     await expect(page.getByRole('heading', { name: 'subprocess-growth', exact: true })).toBeVisible();
     const before = await downloadXml(page);
     expect(before).toContain(`isExpanded="${value}"`);
+    if (typed) expect(before).toContain('xsi:type="bpmndi:BPMNShape" id="S_di"');
     const stage = page.getByTestId('diagram');
     const subprocess = stage.locator('[data-element="S"]');
     const marker = subprocess.locator('[data-marker="collapsed"]');
