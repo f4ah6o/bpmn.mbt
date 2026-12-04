@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const validator = fileURLToPath(new URL('./ValidateBpmn.java', import.meta.url));
 const options = { timeout: 10_000, killSignal: 'SIGKILL' };
+const legacyVersion = /^(?:java|openjdk) version "(?:1\.[1-8]|9|10)(?:\.\d+)*(?:_\d+)?(?:-[\w.-]+)?(?:\+\d+(?:-[\w.-]+)?)?"(?:\s|$)/m;
 
 async function sourceLaunchUnavailable() {
   let stdout;
@@ -16,13 +17,10 @@ async function sourceLaunchUnavailable() {
       if (/^(?:Exception in thread "main" )?java\.lang\.InternalError: Module jdk\.compiler not in boot Layer\r?$/m.test(error.stderr)) {
         return 'The Java runtime cannot launch source files because jdk.compiler is absent from the boot layer.';
       }
-      // Legacy launchers treat the source filename as a main class name.
-      const lines = error.stderr.split(/\r?\n/);
-      if ([validator, validator.replaceAll('/', '.')].some(name => lines.includes(`Error: Could not find or load main class ${name}`))) {
-        const version = await exec('java', ['-version'], options);
-        if (/^(?:java|openjdk) version "(?:1\.[1-8]|9|10)(?=[._+\-" ])/m.test(version.stderr)) {
-          return 'Java source-file launch requires Java 11 or later.';
-        }
+      // Legacy launchers can report the source filename as a missing class in any locale.
+      const version = await exec('java', ['-version'], options).catch(() => null);
+      if (version && legacyVersion.test(`${version.stdout}\n${version.stderr}`)) {
+        return 'Java source-file launch requires Java 11 or later.';
       }
     }
     throw error;
