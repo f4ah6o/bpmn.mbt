@@ -924,13 +924,15 @@ function App() {
   const importRequest = useRef(0);
   const [simulationProcess, setSimulationProcess] = useState('');
   const [simulationStart, setSimulationStart] = useState('');
+  const [startedSimulationProcess, setStartedSimulationProcess] = useState('');
 
   const editable = mode === 'Modeler';
   const preview = useMemo(() => state.model.elements.some((e) => e.type_name === 'bpmndi:BPMNDiagram') ? state : bpmn.layout(state), [state]);
   const details = useMemo(() => editor.drawDetailed(diagramKey || undefined), [editor, state, diagramKey]);
   const drawing = details.drawing;
-  const processSettingsId = useMemo(() => editable ? activeProcess(state, preview, details, diagramKey) : undefined,
-    [editable, state, preview, details, diagramKey]);
+  const activeProcessId = useMemo(() => mode !== 'Compare' ? activeProcess(state, preview, details, diagramKey) : undefined,
+    [mode, state, preview, details, diagramKey]);
+  const processSettingsId = editable ? activeProcessId : undefined;
   const savePreviewLayout = useMemo(() => canSavePreviewLayout(state, preview, details, processSettingsId),
     [state, preview, details, processSettingsId]);
   const settingsProcess = processSettingsSelection === processSettingsId ? processSettingsId : undefined;
@@ -946,7 +948,8 @@ function App() {
   const tokenIds = new Set(simulation?.tokens.map((token) => token.at));
   const elements = state.model.elements;
   const processes = elements.filter((e) => e.type_name === 'bpmn:Process' && e.id);
-  const simProcess = simulationProcess || processes[0]?.id || '';
+  const implicitSimProcess = simulation ? startedSimulationProcess : activeProcessId;
+  const simProcess = simulationProcess || implicitSimProcess || processes[0]?.id || '';
   const simStarts = elements.filter((e) => e.type_name === 'bpmn:StartEvent' && e.id && e.parent !== undefined && elements[e.parent]?.id === simProcess);
   const startId = simulationStart || simStarts[0]?.id;
   const preflight = useMemo(() => tab === 'simulation' && simProcess ? bpmn.validateSimulation(state, simProcess, startId) : [], [tab, state, simProcess, startId]);
@@ -1089,6 +1092,7 @@ function App() {
     simulator.current?.dispose();
     simulator.current = null;
     setSimulation(null);
+    setStartedSimulationProcess('');
     setSerial('');
     setChoice('');
     setInclusiveChoices([]);
@@ -1544,6 +1548,7 @@ function App() {
       stopSimulation();
       const next = bpmn.createSimulator(state, simProcess, startId);
       simulator.current = next;
+      setStartedSimulationProcess(simProcess);
       setSimulation(next.state());
       setError('');
     } catch (error) { setError(errorText(error)); }
@@ -2112,7 +2117,11 @@ function App() {
                 {processes.map((process) => <option key={process.id} value={process.id}>{displayName(process)}</option>)}
               </select></label>
               {simStarts.length > 1 && <label>Start event<select value={simulationStart}
-                onChange={(e) => { setSimulationStart(e.currentTarget.value); stopSimulation(); }}>
+                onChange={(e) => {
+                  setSimulationProcess(simProcess);
+                  setSimulationStart(e.currentTarget.value);
+                  stopSimulation();
+                }}>
                 {simStarts.map((start) => <option key={start.id} value={start.id}>{displayName(start)}</option>)}
               </select></label>}
               {!simulation && preflight.length > 0 && diagnosticList(preflight)}
