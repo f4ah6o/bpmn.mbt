@@ -1,0 +1,178 @@
+///|
+fn unique_geometry_child(
+  parent : @tree.Element,
+  uri : String,
+  name : String,
+) -> @tree.Element? {
+  match
+    parent
+    .children()
+    .filter(child => child.uri == uri && child.name_part == name) {
+    [child] => Some(child)
+    _ => None
+  }
+}
+
+///|
+fn unique_shape_for(
+  doc : Document,
+  shapes : Array[@model.Entry],
+  semantic : @model.Entry,
+) -> Bool {
+  shapes
+  .filter(shape => {
+    doc.resolve_ref_attribute(shape, "bpmnElement").map(e => e.index) ==
+    Some(semantic.index)
+  })
+  .length() ==
+  1
+}
+
+///|
+fn translated_endpoint(
+  doc : Document,
+  plane_shapes : Array[@model.Entry],
+  geometry : @model.Entry,
+  endpoint : @model.Entry,
+  shape : @model.Entry,
+  property : String,
+  originals : Map[Int32, Bounds],
+  frame : Bounds,
+  delta : Point,
+  duplicates : Set[String],
+) -> Bool {
+  guard identified_entry(endpoint, duplicates) &&
+    !duplicates.contains(id(shape)) &&
+    endpoint.node.uri == @model.bpmn &&
+    endpoint.property == "flowElements" &&
+    is_a(doc, endpoint, "FlowNode") &&
+    doc.resolve_ref_attribute(shape, "bpmnElement").map(e => e.index) ==
+    Some(endpoint.index) &&
+    originals.get(shape.index) is Some(before) &&
+    encloses(frame, before) &&
+    unique_geometry_child(shape.node, @model.dc, "Bounds").bind(read_bounds)
+    is Some(after) &&
+    after == { ..before, x: before.x + delta.x, y: before.y + delta.y, } else {
+    return false
+  }
+  // An explicit DI endpoint must agree with the semantic endpoint. Without
+  // one, proximity alone cannot identify the endpoint representation.
+  match geometry.node.get(property) {
+    Some(value) =>
+      doc.resolve(geometry, value).map(e => e.index) == Some(shape.index)
+    None => unique_shape_for(doc, plane_shapes, endpoint)
+  }
+}
+
+///|
+fn subprocess_owns_flow(
+  doc : Document,
+  subprocess : @model.Entry,
+  flow : @model.Entry,
+) -> Bool {
+  for owner = doc.parent(flow) {
+    guard owner is Some(owner) &&
+      owner.node.uri == @model.bpmn &&
+      is_a(doc, owner, "SubProcess") else {
+      return false
+    }
+    if owner.index == subprocess.index {
+      return true
+    }
+    guard owner.property == "flowElements" else { return false }
+    continue doc.parent(owner)
+  }
+}
+
+///|
+fn translated_coordinates(x : Double, y : Double, delta : Point) -> Point? {
+  let x = x + delta.x
+  let y = y + delta.y
+  if x.is_inf() || x.is_nan() || y.is_inf() || y.is_nan() {
+    None
+  } else {
+    Some({ x, y, })
+  }
+}
+
+///|
+fn write_translated_coordinates(
+  node : @tree.Element,
+  point : Point,
+  delta : Point,
+) -> Unit {
+  if delta.x != 0.0 {
+    node.set("x", point.x.to_string())
+  }
+  if delta.y != 0.0 {
+    node.set("y", point.y.to_string())
+  }
+}
+
+///|
+fn translate_subprocess_route(
+  doc : Document,
+  plane_shapes : Array[@model.Entry],
+  subprocess : @model.Entry,
+  geometry : @model.Entry,
+  flow : @model.Entry,
+  endpoints : (@model.Entry?, @model.Entry?),
+  originals : Map[Int32, Bounds],
+  frame : Bounds,
+  delta : Point,
+  duplicates : Set[String],
+) -> Bool {
+  guard kind(flow, "SequenceFlow") &&
+    flow.node.uri == @model.bpmn &&
+    flow.node.name_part == "sequenceFlow" &&
+    flow.property == "flowElements" &&
+    identified_entry(flow, duplicates) &&
+    !duplicates.contains(id(geometry)) &&
+    subprocess_owns_flow(doc, subprocess, flow) &&
+    doc.resolve_ref_attribute(flow, "sourceRef") is Some(source) &&
+    doc.resolve_ref_attribute(flow, "targetRef") is Some(target) &&
+    source.parent == flow.parent &&
+    target.parent == flow.parent &&
+    endpoints is (Some(a), Some(b)) &&
+    translated_endpoint(
+      doc, plane_shapes, geometry, source, a, "sourceElement", originals, frame,
+      delta, duplicates,
+    ) &&
+    translated_endpoint(
+      doc, plane_shapes, geometry, target, b, "targetElement", originals, frame,
+      delta, duplicates,
+    ) else {
+    return false
+  }
+
+  // Validate the whole route before mutating any existing XML nodes.
+  let updates : Array[(@tree.Element, Point)] = []
+  for node in geometry.node.children() {
+    if node.uri == @model.di && node.name_part == "waypoint" {
+      guard waypoint(node) is Some(point) &&
+        point.x >= frame.x &&
+        point.x <= frame.x + frame.width &&
+        point.y >= frame.y &&
+        point.y <= frame.y + frame.height &&
+        translated_coordinates(point.x, point.y, delta) is Some(next) else {
+        return false
+      }
+      updates.push((node, next))
+    }
+  }
+  guard updates.length() >= 2 else { return false }
+  for update in updates {
+    let (node, point) = update
+    write_translated_coordinates(node, point, delta)
+  }
+  if unique_geometry_child(geometry.node, @model.bpmndi, "BPMNLabel").bind(label => {
+      unique_geometry_child(label, @model.dc, "Bounds")
+    })
+    is Some(label) &&
+    @di.number(label, "x") is Some(x) &&
+    @di.number(label, "y") is Some(y) &&
+    translated_coordinates(x, y, delta) is Some(point) {
+    write_translated_coordinates(label, point, delta)
+  }
+  true
+}

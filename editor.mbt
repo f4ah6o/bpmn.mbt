@@ -234,7 +234,11 @@ fn Editor::apply_commands(
   let mut changed = false
   for command in commands {
     let (edited, warnings, command_changed) = edit_candidate(
-      candidate, command, diagram_id, diagram_key,
+      candidate,
+      command,
+      diagram_id,
+      diagram_key,
+      single=commands.length() == 1,
     )
     candidate = edited
     diagnostics.append(warnings)
@@ -387,6 +391,7 @@ fn edit_candidate(
   command : Command,
   diagram_id : String?,
   diagram_key : String?,
+  single~ : Bool,
 ) -> (Document, Array[Diagnostic], Bool) raise Failure {
   let mut candidate = document
   let mut diagnostics = []
@@ -479,7 +484,16 @@ fn edit_candidate(
       )
     Delete(id) => delete(candidate, id)
     Move(id~, x~, y~) =>
-      move_shapes(candidate, plane(candidate), id, Some(x), Some(y), None, None)
+      move_shapes(
+        candidate,
+        plane(candidate),
+        id,
+        Some(x),
+        Some(y),
+        None,
+        None,
+        translate_internal_routes=single,
+      )
     Resize(id~, width~, height~) =>
       move_shapes(
         candidate,
@@ -491,7 +505,15 @@ fn edit_candidate(
         Some(height),
       )
     MoveDi(address~, x~, y~) =>
-      @modeling.move_di(candidate, address, Some(x), Some(y), None, None)
+      @modeling.move_di(
+        candidate,
+        address,
+        Some(x),
+        Some(y),
+        None,
+        None,
+        translate_internal_routes=single,
+      )
     ResizeDi(address~, width~, height~) =>
       @modeling.move_di(
         candidate,

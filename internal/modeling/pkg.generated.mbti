@@ -40,9 +40,9 @@ pub fn message_binding_options(@bpmn_moddle.Document, String) -> Array[MessageCh
 
 pub fn message_rebinding_options(@bpmn_moddle.Document, String) -> MessageRebindingOptions?
 
-pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
+pub fn move_di(@bpmn_moddle.Document, @di.DiAddress, Double?, Double?, Double?, Double?, translate_internal_routes? : Bool) -> Unit raise @bpmn_moddle.Failure
 
-pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, Double?, Double?, Double?) -> Unit raise @bpmn_moddle.Failure
+pub fn move_shapes(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Double?, Double?, Double?, Double?, translate_internal_routes? : Bool) -> Unit raise @bpmn_moddle.Failure
 
 pub fn move_task_growing_subprocess(@bpmn_moddle.Document, @di.DiAddress, Double, Double) -> Bool raise @bpmn_moddle.Failure
 
