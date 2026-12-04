@@ -186,6 +186,7 @@ pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failur
 pub fn Editor::gateway_default_options(Self, String) -> @modeling.GatewayDefaultOptions?
 pub fn Editor::message_binding_options(Self, String) -> Array[@modeling.MessageChoice]?
 pub fn Editor::message_rebinding_options(Self, String) -> @modeling.MessageRebindingOptions?
+pub fn Editor::move_selection(Self, Array[(String, Point)], String) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::move_task_growing_subprocess(Self, @di.DiAddress, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::move_task_to_lane(Self, @di.DiAddress, String, Double, Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise @bpmn_moddle.Failure

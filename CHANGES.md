@@ -51,6 +51,8 @@
 
 ### Fixed
 
+- Moving selected tasks together with the keyboard or pointer preserves the waypoints and explicit label positions of unambiguous sequence flows between them. [Issue](issues/open/20261202-modeler-bulk-edit.md)
+
 - Manually triggering a standard inline boundary timer in the Simulator keeps the host active when an unqualified `cancelActivity` value of `false` or `0` has surrounding XML whitespace (space, tab, line feed, or carriage return). Use **Interoperable BPMN ↓** to export canonical Boolean spellings for interchange.
 
 - Prevent adding or changing a condition on an Exclusive Gateway’s current default flow. The Modeler explains how to change or clear the default first.

@@ -193,16 +193,27 @@ fn translate_subprocess_route(
     ) else {
     return false
   }
+  translate_authored_route(geometry.node, delta, frame~)
+}
 
+///|
+fn translate_authored_route(
+  edge : @tree.Element,
+  delta : Point,
+  frame? : Bounds,
+) -> Bool {
   // Validate the whole route before mutating any existing XML nodes.
   let updates : Array[(@tree.Element, Point)] = []
-  for node in geometry.node.children() {
+  for node in edge.children() {
     if node.uri == @model.di && node.name_part == "waypoint" {
       guard waypoint(node) is Some(point) &&
-        point.x >= frame.x &&
-        point.x <= frame.x + frame.width &&
-        point.y >= frame.y &&
-        point.y <= frame.y + frame.height &&
+        !(frame is Some(b) &&
+        (
+          point.x < b.x ||
+          point.x > b.x + b.width ||
+          point.y < b.y ||
+          point.y > b.y + b.height
+        )) &&
         translated_coordinates(point.x, point.y, delta) is Some(next) else {
         return false
       }
@@ -214,7 +225,7 @@ fn translate_subprocess_route(
     let (node, point) = update
     write_translated_coordinates(node, point, delta)
   }
-  if unique_geometry_child(geometry.node, @model.bpmndi, "BPMNLabel").bind(label => {
+  if unique_geometry_child(edge, @model.bpmndi, "BPMNLabel").bind(label => {
       unique_geometry_child(label, @model.dc, "Bounds")
     })
     is Some(label) &&

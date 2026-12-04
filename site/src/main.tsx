@@ -1203,9 +1203,9 @@ function App() {
     return diKey && details.diagram_key ? { diagramKey: details.diagram_key, diKey } : undefined;
   }
 
-  function applySelection(commands: Command[]) {
+  function applySelection(edit: () => EditorState) {
     try {
-      const next = details.diagram_key ? editor.applyBatchOnDiagram(commands, details.diagram_key) : editor.applyBatch(commands);
+      const next = edit();
       stopSimulation();
       updateDocumentState(next);
       setEditLabel('');
@@ -1284,9 +1284,9 @@ function App() {
     // Moving a host already carries its boundary events along. Apply each
     // boundary's absolute target after the hosts so it cannot be moved twice.
     shapes.sort((a, b) => Number(a.shape.kind === 'boundary') - Number(b.shape.kind === 'boundary'));
-    applySelection(shapes.map(({ shape, key }) => ({
-      type: 'moveDi', diagramKey: keyForDiagram, diKey: key, x: shape.bounds.x + dx, y: shape.bounds.y + dy,
-    })));
+    applySelection(() => editor.moveSelection(shapes.map(({ shape, key }) => ({
+      diKey: key, x: shape.bounds.x + dx, y: shape.bounds.y + dy,
+    })), keyForDiagram));
   }
 
   function deleteSelection() {
@@ -1296,7 +1296,9 @@ function App() {
     // Remove explicitly selected edges before their endpoints and descendants before parents.
     ids.sort((a, b) => Number(edgeIds.has(b)) - Number(edgeIds.has(a)) ||
       (order.get(b) ?? 0) - (order.get(a) ?? 0));
-    if (applySelection(ids.map(id => ({ type: 'delete', id })))) select('');
+    const commands: Command[] = ids.map(id => ({ type: 'delete', id }));
+    if (applySelection(() => details.diagram_key
+      ? editor.applyBatchOnDiagram(commands, details.diagram_key) : editor.applyBatch(commands))) select('');
   }
 
   function moveGrowingSubprocess(point: Point) {
