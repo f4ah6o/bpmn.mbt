@@ -882,7 +882,10 @@ function App() {
   const [clipboard, setClipboard] = useState({ xml: '', pastes: 0 });
   const selectedDi = selection.length === 1 ? selection[0].key : '';
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [error, setAppError] = useState<{ text: string; source: 'document' | 'open' } | null>(null);
+  function setError(text: string, source: 'document' | 'open' = 'document') {
+    setAppError(text ? { text, source } : null);
+  }
   const [editLabel, setEditLabel] = useState('');
   const [labelDraft, setLabelDraft] = useState('');
   const [source, setSource] = useState('');
@@ -1528,6 +1531,10 @@ function App() {
     return () => window.removeEventListener('keydown', keyboard);
   });
 
+  const errorNotice = error && <div class="notice error" role="alert">
+    {error.text}<button aria-label="Dismiss error" onClick={() => setError('')}>×</button>
+  </div>;
+
   return <div class="app">
     <header class="topbar">
       <div class="brand"><span aria-hidden="true">◇</span>BPMN Workbench</div>
@@ -1560,12 +1567,15 @@ function App() {
               setMode(current => current === 'Compare' ? 'Viewer' : current);
             }
           } catch (error) {
-            if (request === importRequest.current) setError(errorText(error));
+            if (request === importRequest.current) setError(errorText(error), 'open');
           }
         }} /></label>
       </div>
     </header>
-    {mode === 'Compare' ? <Compare /> : <>
+    {mode === 'Compare' ? <>
+      {error?.source === 'open' && errorNotice}
+      <Compare />
+    </> : <>
       <div class="document-bar">
         <div class="document-title"><h1>{filename}</h1><span>{drawing.shapes.length} shapes · {drawing.edges.length} connections</span></div>
         <div class="document-actions">
@@ -1600,7 +1610,7 @@ function App() {
           <button onClick={() => download(filename + '.svg', svg, 'image/svg+xml')}>SVG ↓</button>
         </div>
       </div>
-      {error && <div class="notice error" role="alert">{error}<button aria-label="Dismiss error" onClick={() => setError('')}>×</button></div>}
+      {errorNotice}
       <main class="workspace">
         <aside class="sidebar panel" aria-label="Diagram elements">
           {editable && <section>
