@@ -102,6 +102,7 @@ for (const [label, suffix, padded, host, active, timeout, normalSteps] of [
 
     await tokens(page).selectOption(timeout);
     await button(page, 'Step').click();
+    await tokens(page).selectOption({ label: `${Number(timeout) + 1} · TimeoutEnd` });
     await button(page, 'Step').click();
     await expect(trace(page).last()).toHaveText('end TimeoutEnd');
     await expect(tokens(page).locator('option')).toHaveText([active]);

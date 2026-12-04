@@ -144,9 +144,36 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   });
   const flag = 'cancelActivity="false"';
   const paddedFlag = 'cancelActivity="&#9;0&#10;&#13;"';
+  const paddedFalse = xml.replace(flag, 'cancelActivity=" false "');
+  const boundaryPolicy = properties => ({
+    name: 'Custom', uri: bpmnUri, prefix: 'custom',
+    types: [{ name: 'BoundaryPolicy', extends: ['bpmn:BoundaryEvent'], properties }],
+  });
+  const redefinedFlag = boundaryPolicy([{
+    name: 'cancelActivity', isAttr: true, redefines: 'bpmn:BoundaryEvent#cancelActivity',
+    type: 'Boolean', default: true,
+  }]);
+  const typedEvent = xml
+    .replace('<bpmn:boundaryEvent ', `<bpmn:event xmlns:t="${bpmnUri}" xsi:type="t:tBoundaryEvent" `)
+    .replace('</bpmn:boundaryEvent>', '</bpmn:event>');
+  const paddedEvent = typedEvent.replace(flag, paddedFlag);
   const paddingCases = [
     ['canonical substitution heads', generic.replace(flag, paddedFlag), undefined, true],
+    ['an Event head with identical replacement metadata', paddedEvent, replacement('Event'), false],
+    ['an Event head with a qualified replacement key', paddedEvent, {
+      ...descriptor, prefix: 'vendor', types: [{
+        name: 'bpmn:Event', superClass: ['bpmn:FlowNode'],
+      }],
+    }, false],
+    ['a typed event without Event ancestry', paddedEvent,
+      replacement('CatchEvent', { superClass: ['FlowNode'] }), false],
+    ['a same-URI custom event tag coerced by xsi:type', paddedEvent.replaceAll('bpmn:event', 'bpmn:customEvent'),
+      undefined, false],
     ['an unrelated vendor extension', xml.replace(flag, paddedFlag), vendor, true],
+    ['padded false on an explicitly redefined Boolean flag', paddedFalse, redefinedFlag, false],
+    ['exact false on an explicitly redefined Boolean flag', xml, redefinedFlag, true],
+    ['padded false with an unrelated same-URI trait', paddedFalse,
+      boundaryPolicy([{ name: 'otherFlag', isAttr: true, type: 'Boolean', default: true }]), true],
     ['a referenced timer', referenced.replace(flag, paddedFlag), undefined, false],
     ['the exact false on a referenced timer', referenced, undefined, true],
     ['a replacement boundary with identical metadata', xml.replace(flag, paddedFlag), replacement('BoundaryEvent'), false],
@@ -219,6 +246,10 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       ],
     }] }, 'bpmn:Expression', true],
     ['generic boundary and timer', generic, undefined, 'bpmn:Expression', false],
+    ['canonical typed Event with exact false', typedEvent, undefined, 'bpmn:Expression', true],
+    ['canonical typed Event with padded false', typedEvent.replace(flag, 'cancelActivity=" false "'),
+      undefined, 'bpmn:Expression', true],
+    ['canonical typed Event with padded zero', paddedEvent, undefined, 'bpmn:Expression', true],
     ['generic boundary head replacement', generic, {
       ...descriptor, types: [{ name: 'FlowElement', superClass: ['BaseElement'] }],
     }, 'bpmn:Expression', true],

@@ -534,9 +534,15 @@ pub fn boundary_host(doc : Document, boundary : @model.Entry) -> @model.Entry? {
 fn inline_boundary_timer(
   doc : Document,
   boundary : @model.Entry,
+  allow_event_head~ : Bool = false,
 ) -> @model.Entry? {
+  let generic = if allow_event_head && boundary.node.name_part == "event" {
+    "event"
+  } else {
+    "flowElement"
+  }
   // An explicit xsi:type can resolve even when the physical tag is shadowed.
-  guard standard_bpmn(doc, boundary, "BoundaryEvent", generic="flowElement") &&
+  guard standard_bpmn(doc, boundary, "BoundaryEvent", generic~) &&
     (if boundary.node.name_part == "flowElement" {
       standard_flow_element_head(doc)
     } else {
@@ -597,7 +603,7 @@ pub fn boundary_non_interrupting(
     boundary.node.attributes.any(attr => {
       attr.qualified == "cancelActivity" && attr.uri == ""
     }) &&
-    inline_boundary_timer(doc, boundary) is Some(timer) &&
+    inline_boundary_timer(doc, boundary, allow_event_head=true) is Some(timer) &&
     timer.property == "eventDefinitions" else {
     return false
   }
@@ -611,6 +617,11 @@ pub fn boundary_non_interrupting(
       return false
     }
     names.push("FlowElement")
+  } else if boundary.node.name_part == "event" {
+    guard standard_boundary_timer_head(doc, boundary, "Event", "event") else {
+      return false
+    }
+    names.push("Event")
   }
   if timer.node.name_part == "eventDefinition" {
     guard standard_boundary_timer_head(
@@ -637,6 +648,8 @@ pub fn boundary_non_interrupting(
     !property.identifier &&
     !property.many &&
     !property.body &&
+    property.override_name == "" &&
+    property.override_type == "" &&
     property.default_value is Some(True) &&
     doc.attribute_uri(boundary, property) == ""
   })
