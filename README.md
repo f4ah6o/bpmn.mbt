@@ -89,6 +89,8 @@ The Compare view accepts two source files and offers semantic, geometry, and XML
 
 Compare reports changes in conditional branch order at an Exclusive Gateway only when the conditions have matching in-scope namespace bindings. A change to an unused binding can also suppress the order row.
 
+For a plain Exclusive Gateway in an explicitly executable top-level process with one conditional and one unconditional branch, no declared default, and no explicit outgoing list, Compare separately reports branch selection order. An unconditional branch placed first can shadow the conditional branch, as verified in Camunda 7.24 and Flowable 7.2.
+
 Use MoonBit `diff_detailed`, JS or Wasm GC `diffDetailed`, or CLI
 `diff --di-identity` for geometry rows with `di_kind`, `di_key` and optional
 `di_id`. The workbench displays this identity in its Geometry view.

@@ -5,6 +5,9 @@ using @model_ops {is_a, kind}
 let xor_order_property = "$conditionalBranchOrder"
 
 ///|
+let xor_mixed_order_property = "$branchSelectionOrder"
+
+///|
 let xsi_uri = "http://www.w3.org/2001/XMLSchema-instance"
 
 ///|
@@ -298,6 +301,7 @@ priv struct XorOrder {
   default_id : String?
   branches : Map[String, Json]
   order : Array[String]
+  property : String
   explicit_order_mask : Array[String?]?
 }
 
@@ -400,6 +404,65 @@ fn xor_order(
       mask.push(if prioritized { None } else { Some(key) })
     }
   }
-  guard order.length() >= 2 else { return None }
-  Some({ scope, default_id, branches, order, explicit_order_mask, })
+  if order.length() >= 2 {
+    return Some({
+      scope,
+      default_id,
+      branches,
+      order,
+      property: xor_order_property,
+      explicit_order_mask,
+    })
+  }
+  // Camunda and Flowable also choose the first matching flow when the
+  // only other candidate is unconditional. Restrict this separate row to
+  // a plain gateway in an explicitly executable top-level process.
+  guard order.length() == 1 &&
+    flows.length() == 2 &&
+    default_id is None &&
+    explicit.is_empty() &&
+    standard_tag(parent, "Process", "process") &&
+    parent.node.attributes.filter(a => a.name_part == "isExecutable").length() ==
+    1 &&
+    parent.node.get("isExecutable").map(xml_token) is Some("true" | "1") &&
+    gateway.node.attributes.all(a => {
+      a.uri == "" && a.name_part is ("id" | "name" | "gatewayDirection")
+    }) &&
+    gateway.node.get("gatewayDirection").map(xml_token)
+    is (None | Some("Unspecified" | "Diverging" | "Mixed")) &&
+    xml_token(gateway.node.text()) == "" &&
+    children.all(child => {
+      guard child.node.uri == @model.bpmn else { return false }
+      if child.node.name_part == "documentation" {
+        return true
+      }
+      child.node.name_part == "incoming" &&
+      child.node.attributes.is_empty() &&
+      text_only(child) &&
+      resolve_local(doc, index, child, child.node.text(), qname=true)
+      is Some(incoming) &&
+      standard_tag(incoming, "SequenceFlow", "sequenceFlow") &&
+      has_no_xsi_nil(incoming) &&
+      incoming.parent == gateway.parent &&
+      incoming.node.attributes.filter(a => a.name_part == "targetRef").length() ==
+      1 &&
+      resolve_local(
+        doc,
+        index,
+        incoming,
+        incoming.node.get("targetRef").unwrap_or(""),
+      )
+      is Some(target) &&
+      target.index == gateway.index
+    }) else {
+    return None
+  }
+  Some({
+    scope,
+    default_id,
+    branches,
+    order: flows.map(flow => id(flow)),
+    property: xor_mixed_order_property,
+    explicit_order_mask: None,
+  })
 }
