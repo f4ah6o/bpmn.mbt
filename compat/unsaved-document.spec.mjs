@@ -46,6 +46,16 @@ async function download(page, label) {
   return { name: file.suggestedFilename(), xml: await readFile(await file.path(), 'utf8') };
 }
 
+function observeReloadDialogs(page, discard) {
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.type());
+    if (discard) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  return dialogs;
+}
+
 async function expectHistory(page, canUndo, canRedo) {
   await expect(button(page, 'Undo')).toHaveJSProperty('disabled', !canUndo);
   await expect(button(page, 'Redo')).toHaveJSProperty('disabled', !canRedo);
@@ -172,6 +182,67 @@ test('ordinary BPMN download sets an XML checkpoint across Undo and Redo', async
   await expect(title(page, 'Untitled process')).toBeVisible();
 });
 
+test('cancelling a browser reload keeps the edited XML and working Undo', async ({ page }) => {
+  await page.goto('/');
+  const original = await download(page, 'BPMN ↓');
+  await rename(page, 'Review request', 'Draft');
+  await expectHistory(page, true, false);
+
+  const dialogs = observeReloadDialogs(page, false);
+  const pending = page.waitForEvent('dialog', { timeout: 5000 });
+  // A cancelled reload never reaches a navigation commit.
+  await page.evaluate(() => { setTimeout(() => location.reload(), 0); });
+  await pending;
+  await expect(review(page, 'Draft')).toBeVisible();
+  expect(await download(page, 'BPMN ↓')).toEqual({
+    name: original.name,
+    xml: original.xml.replace('name="Review request"', 'name="Draft"'),
+  });
+  await button(page, 'Undo').click();
+  await expect(review(page, 'Review request')).toBeVisible();
+  await expectHistory(page, false, true);
+  expect(dialogs).toEqual(['beforeunload']);
+});
+
+test('accepting a browser reload from Compare discards the Modeler edit', async ({ page }) => {
+  await page.goto('/');
+  await rename(page, 'Review request', 'Draft');
+  await button(page, 'Compare').click();
+  await expect(button(page, 'Compare')).toHaveAttribute('aria-pressed', 'true');
+
+  const dialogs = observeReloadDialogs(page, true);
+  await page.reload();
+  await expect(review(page, 'Review request')).toBeVisible();
+  await expect(review(page, 'Draft')).toHaveCount(0);
+  await expectHistory(page, false, false);
+  expect(dialogs).toEqual(['beforeunload']);
+});
+
+for (const checkpoint of ['selection in an imported document', 'ordinary BPMN download', 'Undo to the saved XML']) {
+  test('browser reload shows no warning after ' + checkpoint, async ({ page }) => {
+    await page.goto('/');
+    await open(page, intake);
+    await expect(title(page, 'intake')).toBeVisible();
+    if (checkpoint === 'selection in an imported document') {
+      await review(page, 'Review request').click();
+    } else {
+      await rename(page, 'Review request', 'Saved revision');
+      await download(page, 'BPMN ↓');
+      if (checkpoint === 'Undo to the saved XML') {
+        await rename(page, 'Saved revision', 'Later edit');
+        await button(page, 'Undo').click();
+        await expect(review(page, 'Saved revision')).toBeVisible();
+        await expectHistory(page, true, true);
+      }
+    }
+
+    const dialogs = observeReloadDialogs(page, true);
+    await page.reload();
+    await expect(title(page, 'Request intake')).toBeVisible();
+    expect(dialogs).toEqual([]);
+  });
+}
+
 for (const [label, extension] of [
   ['SVG ↓', '.svg'],
   ['Interoperable BPMN ↓', '.interoperable.bpmn'],
@@ -189,6 +260,11 @@ for (const [label, extension] of [
     await confirm(page, 'New', false, () => create(page));
     await expect(title(page, 'intake')).toBeVisible();
     await expectDraft(page);
+
+    const dialogs = observeReloadDialogs(page, true);
+    await page.reload();
+    await expect(title(page, 'Request intake')).toBeVisible();
+    expect(dialogs).toEqual(['beforeunload']);
   });
 }
 

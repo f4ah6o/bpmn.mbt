@@ -24,7 +24,9 @@ Select an existing timer to see its duration and choose **Update boundary timer*
 
 Use **Interoperable BPMN ↓**, CLI `normalize --interoperable`, MoonBit `stringify_interoperable`, or JS and Wasm GC `stringifyInteroperable` to export resolved, unambiguous BPMN and DI references as bare IDs, trimming surrounding XML whitespace. The regular BPMN download and `stringify` preserve the authored reference spelling.
 
-In the Modeler, **Save BPMN with preview layout** is available when a single process without authored diagram information has an unambiguous, drawable preview. It downloads a separate `.preview-layout.bpmn` file with the displayed geometry. The open document and its edit history are preserved. **BPMN ↓** and **Interoperable BPMN ↓** continue to save the current document.
+In the Modeler, **Save BPMN with preview layout** is available when a single process without authored diagram information has an unambiguous, drawable preview. It downloads a separate `.preview-layout.bpmn` file with the displayed geometry. The open document and its edit history are preserved.
+
+Use **BPMN ↓** to save your edits. SVG, Interoperable BPMN, and preview-layout downloads leave pending edits unsaved. If you reload with unsaved edits, the browser can show its own confirmation after you have interacted with the page. Cancelling keeps your edits and Undo history. Confirming reload opens the included example again. The prompt depends on the browser and may be skipped, especially when a mobile browser is closed from the app switcher.
 
 ## Native CLI
 
