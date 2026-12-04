@@ -1654,7 +1654,7 @@ fn move_shape(
     is_a(doc, entry, "SubProcess") &&
     standard_route_di(shape, "BPMNShape") &&
     @di.shape_is_expanded(shape) &&
-    (addressed || unique_shape_for(doc, plane_shapes, entry)) &&
+    (addressed || unique_implicit_route_shape(doc, plane_members, id)) &&
     unique_geometry_child(shape.node, @model.dc, "Bounds") is Some(_) &&
     doc.resolve_ref_attribute(shape, "bpmnElement").map(e => e.index) ==
     Some(entry.index) {

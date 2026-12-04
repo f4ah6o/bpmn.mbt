@@ -62,15 +62,17 @@ fn unique_geometry_child(
 }
 
 ///|
-fn unique_shape_for(
+fn unique_implicit_route_shape(
   doc : Document,
-  shapes : Array[@model.Entry],
-  semantic : @model.Entry,
+  plane_members : Array[@model.Entry],
+  semantic_id : String,
 ) -> Bool {
-  shapes
-  .filter(shape => {
-    doc.resolve_ref_attribute(shape, "bpmnElement").map(e => e.index) ==
-    Some(semantic.index)
+  // Match the implicit route resolver's pool, including derived shapes.
+  plane_members
+  .filter(candidate => {
+    doc.is_a(candidate, "bpmndi:BPMNShape") &&
+    node_ref(doc, candidate, "bpmnElement") == semantic_id &&
+    bounds_node(candidate).bind(read_bounds) is Some(_)
   })
   .length() ==
   1
@@ -109,16 +111,7 @@ fn translated_endpoint(
   match geometry.node.get(property) {
     Some(value) =>
       doc.resolve(geometry, value).map(e => e.index) == Some(shape.index)
-    None =>
-      // Match the implicit route resolver's pool, including derived shapes.
-      plane_members
-      .filter(candidate => {
-        doc.is_a(candidate, "bpmndi:BPMNShape") &&
-        node_ref(doc, candidate, "bpmnElement") == id(endpoint) &&
-        bounds_node(candidate).bind(read_bounds) is Some(_)
-      })
-      .length() ==
-      1
+    None => unique_implicit_route_shape(doc, plane_members, id(endpoint))
   }
 }
 

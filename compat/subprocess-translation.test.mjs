@@ -119,6 +119,38 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     }
   });
 
+  test('requires a unique usable representation for an implicit frame move · ' + backend, () => {
+    const source = xml.replace('<bpmn:definitions ',
+      '<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:v="urn:vendor" ');
+    const shape = source.match(/<bpmndi:BPMNShape id="S_di".*?<\/bpmndi:BPMNShape>/)[0];
+    const copy = shape.replace('id="S_di"', 'id="S_copy" xsi:type="v:VendorShape"');
+    const implicitMove = { type: 'move', id: 'S', x: 120, y: 100 };
+    const cases = [
+      ['standard first', shape + copy, implicitMove, legacyMove],
+      ['derived first', copy + shape, implicitMove, legacyMove],
+      ['addressed, standard first', shape + copy, move, translated],
+      ['addressed, derived first', copy + shape, move, translated],
+      ['derived with unusable bounds', shape + copy.replace('width="240"', 'width="0"'), implicitMove, translated],
+      ['single standard frame', shape, implicitMove, translated],
+    ];
+    for (const [name, frames, command, expected] of cases) {
+      const editor = api.createEditor({ xml: source.replace(shape, frames), extensions: vendorShapes });
+      try {
+        const before = editor.state();
+        if (frames !== shape) {
+          assert.equal(before.model.elements.find(element => element.id === 'S_copy').type_name, 'v:VendorShape', name);
+        }
+        assert.deepEqual(coordinates(editor), authored, name);
+        const after = editor.apply(command);
+        assert.deepEqual(coordinates(editor), expected, name);
+        assert.equal(editor.undo().xml, before.xml, name);
+        assert.deepEqual(coordinates(editor), authored, name);
+        assert.equal(editor.redo().xml, after.xml, name);
+        assert.deepEqual(coordinates(editor), expected, name);
+      } finally { editor.dispose(); }
+    }
+  });
+
   test('translates the existing route, styled label and decorated waypoint · ' + backend, () => {
     const source = xml.replace('id="AC" sourceRef', 'id="AC" name="Review" sourceRef')
       .replace('</bpmndi:BPMNPlane>', '</bpmndi:BPMNPlane>' + labelStyle)
