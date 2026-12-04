@@ -425,6 +425,64 @@ const advancedGraph = (nodes, flows) => `<definitions xmlns="http://www.omg.org/
   </process></definitions>`;
 const traversed = (state) => state.transitions.flatMap(transition => transition.via ? [transition.via] : []);
 
+test('invoice data artifacts preserve the Workbench token path, XML and DI', async ({ page }, info) => {
+  const name = 'simulator-passive-data';
+  const bytes = await readFile(new URL('./fixtures/' + name + '.bpmn', import.meta.url));
+  const xml = bytes.toString('utf8');
+  const path = ['Received', 'Review', 'Approve', 'Done'];
+  const flows = ['ToReview', 'ToApprove', 'ToDone'];
+  const button = label => page.getByRole('button', { name: label, exact: true });
+
+  await page.goto('/');
+  await openXml(page, name, bytes);
+  const canvas = page.getByTestId('diagram');
+  const dataGeometry = canvas.locator('[data-element="InvoiceRef"], [data-element="ReadInvoice"]');
+  await expect(dataGeometry).toHaveCount(2);
+  const geometry = await dataGeometry.evaluateAll(groups => groups.map(group => group.innerHTML));
+  const before = await downloadBpmn(page, 'BPMN ↓');
+  expect(before).toEqual({ name: name + '.bpmn', bytes: Buffer.from(bpmn.parse(xml).xml) });
+
+  await button('Simulate').click();
+  await expect(button('Start simulation')).toBeEnabled();
+  await button('Start simulation').click();
+  const step = button('Step');
+  for (const host of path) {
+    await expect(canvas.locator('.has-token')).toHaveAttribute('data-element', host);
+    await step.click();
+  }
+  await expect(step).toBeDisabled();
+  await expect(canvas.locator('.has-token')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Token transitions' }).getByRole('listitem')).toHaveText([
+    'start Received', 'flow Review', 'flow Approve', 'flow Done', 'end Done',
+  ]);
+  expect(await dataGeometry.evaluateAll(groups => groups.map(group => group.innerHTML))).toEqual(geometry);
+  const after = await downloadBpmn(page, 'BPMN ↓');
+  expect(after).toEqual(before);
+  expectValidBpmn([bytes, after.bytes], info);
+
+  const drawing = bpmn.draw(bpmn.parse(after.bytes.toString('utf8')), 'Diagram');
+  expect(drawing.shapes.find(shape => shape.id === 'InvoiceRef').bounds).toEqual({ x: 182, y: 30, width: 36, height: 50 });
+  const association = drawing.edges.find(edge => edge.id === 'ReadInvoice');
+  expect(association.points).toEqual([{ x: 200, y: 80 }, { x: 200, y: 138 }]);
+  expect(drawing.edges.filter(edge => flows.includes(edge.id)).map(edge => [edge.id, edge.source_id, edge.target_id])).toEqual(
+    flows.map((flow, index) => [flow, path[index], path[index + 1]]),
+  );
+
+  await page.goto('/compat.html');
+  await page.waitForFunction(() => typeof window.runUpstream === 'function');
+  const upstream = await page.evaluate(async xml => ({
+    model: await window.inspectUpstream(xml, 'Diagram', true),
+    trace: await window.runUpstream(xml, { process: 'Payment', start: 'Received' }),
+  }), xml);
+  expect(upstream.trace).toEqual(flows);
+  expect(upstream.model.warnings).toEqual([]);
+  expect(upstream.model.elements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'InvoiceRef', type: 'bpmn:DataObjectReference', bounds: [182, 30, 36, 50] }),
+    expect.objectContaining({ id: 'ReadInvoice', type: 'bpmn:DataInputAssociation', source_id: 'InvoiceRef', target_id: 'Review', points: [[200, 80], [200, 138]] }),
+  ]));
+  await expect(page.locator('.bjs-powered-by')).toBeVisible();
+});
+
 test('inclusive subset and join take the same paths as the pinned token simulator', async ({ page }) => {
   const xml = advancedGraph('<startEvent id="Start"/><inclusiveGateway id="Split"/><task id="A"/><task id="B"/><task id="C"/><inclusiveGateway id="Join"/><endEvent id="End"/>', [
     ['Begin', 'Start', 'Split'], ['ToA', 'Split', 'A'], ['ToB', 'Split', 'B'], ['ToC', 'Split', 'C'],

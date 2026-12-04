@@ -73,7 +73,11 @@ pub fn validate_graph(
       ),
     )
   }
-  fn inspect_scope(scope : @model.Entry, selected : String?) -> Unit {
+  fn inspect_scope(
+    scope : @model.Entry,
+    selected : String?,
+    standard_scope : Bool,
+  ) -> Unit {
     let starts = children_of(doc, scope, "StartEvent").filter(fn(e) {
       selected is None || selected == e.id()
     })
@@ -87,6 +91,9 @@ pub fn validate_graph(
       )
     }
     for e in children_of(doc, scope, "FlowElement") {
+      if standard_scope && passive_data(doc, e) {
+        continue
+      }
       let reject = fn(message) {
         issues.push(
           e.located("simulation-unsupported", message, severity="error"),
@@ -113,7 +120,14 @@ pub fn validate_graph(
         continue
       }
       if is_a(doc, e, "SubProcess") {
-        inspect_scope(e, None)
+        inspect_scope(
+          e,
+          None,
+          standard_scope &&
+          ["SubProcess", "AdHocSubProcess", "Transaction"].any(type_name => {
+            standard_bpmn(doc, e, type_name, generic="flowElement")
+          }),
+        )
       }
       if unsupported(doc, e) ||
         !(is_a(doc, e, "Task") ||
@@ -180,8 +194,52 @@ pub fn validate_graph(
       }
     }
   }
-  inspect_scope(process, start_id)
+  inspect_scope(
+    process,
+    start_id,
+    process.parent == Some(0) &&
+    standard_bpmn(doc, doc.entries[0], "Definitions") &&
+    standard_bpmn(doc, process, "Process", generic="rootElement"),
+  )
   (graph, issues)
+}
+
+///|
+fn passive_data(doc : Document, entry : @model.Entry) -> Bool {
+  ["DataObject", "DataObjectReference"].any(type_name => {
+    standard_bpmn(doc, entry, type_name, generic="flowElement")
+  }) &&
+  !is_a(doc, entry, "FlowNode")
+}
+
+///|
+fn standard_bpmn(
+  doc : Document,
+  entry : @model.Entry,
+  type_name : String,
+  generic? : String,
+) -> Bool {
+  let xsi = "http://www.w3.org/2001/XMLSchema-instance"
+  let tag = type_name[:1].to_owned().to_lower() + type_name[1:].to_owned()
+  let schema_type = "t" + type_name
+  guard entry.node.uri == @model.bpmn &&
+    kind(entry, type_name) &&
+    entry.node.get("nil", uri=xsi) is None &&
+    doc.registry.type_by_name(entry.kind) is Some(declaration) &&
+    declaration.uri == @model.bpmn &&
+    declaration.tag == tag &&
+    declaration.xsi_name == schema_type else {
+    return false
+  }
+  let name = entry.node.name_part
+  // An abstract substitution head needs an explicit concrete XSD type.
+  match entry.node.get("type", uri=xsi) {
+    Some(value) =>
+      (name == tag || generic == Some(name)) &&
+      scoped_type_name(entry, value, @model.bpmn) == Some(schema_type) &&
+      doc.registry.xsi_type(@model.bpmn, schema_type) == Some(entry.kind)
+    None => name == tag && doc.registry.type_for(@model.bpmn, tag) == entry.kind
+  }
 }
 
 ///|
@@ -202,17 +260,32 @@ fn standard_element(
   }
   guard entry.node.get("type", uri=xsi) is Some(value) else { return true }
   // The index falls back to the tag type when xsi:type cannot be resolved.
+  scoped_type_name(entry, value, uri).bind(local_name => {
+    doc.registry.xsi_type(uri, local_name)
+  }) ==
+  Some(canonical_kind)
+}
+
+///|
+fn scoped_type_name(
+  entry : @model.Entry,
+  value : String,
+  uri : String,
+) -> String? {
   let value = value.trim(chars=" \t\r\n")
   let (prefix, local_name) = match value.split_once(":") {
     Some((prefix, local_name)) => {
       let prefix = prefix.to_owned()
-      guard @model.valid_id(prefix) else { return false }
+      guard @model.valid_id(prefix) else { return None }
       (prefix, local_name.to_owned())
     }
     None => ("", value.to_owned())
   }
-  entry.scope.get(prefix) == Some(uri) &&
-  doc.registry.xsi_type(uri, local_name) == Some(canonical_kind)
+  if entry.scope.get(prefix) == Some(uri) {
+    Some(local_name)
+  } else {
+    None
+  }
 }
 
 ///|
