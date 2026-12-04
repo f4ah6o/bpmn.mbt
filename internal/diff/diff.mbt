@@ -334,6 +334,7 @@ pub fn diff_detailed(before : Document, after : Document) -> DetailedDiff {
         xor_order(after, after_xor, next) is Some(b) &&
         before.tree.root.get("targetNamespace").map(xml_token) ==
         after.tree.root.get("targetNamespace").map(xml_token) &&
+        a.property == b.property &&
         a.scope == b.scope &&
         a.default_id == b.default_id &&
         a.branches == b.branches &&
@@ -344,8 +345,8 @@ pub fn diff_detailed(before : Document, after : Document) -> DetailedDiff {
           old.remove("outgoing")
           new.remove("outgoing")
         }
-        old[xor_order_property] = to_json(a.order)
-        new[xor_order_property] = to_json(b.order)
+        old[a.property] = to_json(a.order)
+        new[b.property] = to_json(b.order)
       }
       compare_properties(old, new, fn(property, before, after) {
         semantic.push({ id: key, diagram_id: None, property, before, after, })

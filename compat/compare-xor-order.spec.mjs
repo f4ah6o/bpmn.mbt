@@ -51,3 +51,26 @@ test('Compare shows conditional branch order and preserves the original XML diff
   await expect(counters).toHaveText(['0', '0', '0', '0']);
   await expect(page.getByRole('heading', { name: 'Semantic changes' })).toHaveCount(0);
 });
+
+test('Compare shows mixed XOR branch selection order without changing source', async ({ page }) => {
+  const mixed = name => new URL(`./fixtures/compare-xor-mixed-order/${name}.bpmn`, import.meta.url);
+  const left = await readFile(mixed('before'), 'utf8');
+  const right = await readFile(mixed('after'), 'utf8');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await choose(page, 'Before', 'conditional-first.bpmn', left);
+  await choose(page, 'After', 'unconditional-first.bpmn', right);
+  await expect(page.locator('.summary-item strong')).toHaveText(['0', '0', '1', '0']);
+  const rows = page.getByRole('table').getByRole('row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).getByRole('cell')).toHaveText([
+    'Decision', 'Branch selection order', 'ToPay → ToReview', 'ToReview → ToPay',
+  ]);
+
+  await page.getByLabel('Difference view').selectOption('xml');
+  const lines = (await page.locator('pre.xml-diff').textContent()).split('\n');
+  const reconstruct = excluded => lines
+    .filter(line => line[0] !== excluded).map(line => line.slice(1)).join('\n');
+  expect(reconstruct('+')).toBe(left);
+  expect(reconstruct('-')).toBe(right);
+});

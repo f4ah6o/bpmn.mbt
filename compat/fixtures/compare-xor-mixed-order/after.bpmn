@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:approval">
+ <bpmn:process id="Payment" isExecutable="true">
+    <bpmn:startEvent id="Submitted"/>
+    <bpmn:exclusiveGateway id="Decision" name="Payment routing"/>
+    <bpmn:userTask id="Pay" name="Release payment"/>
+    <bpmn:userTask id="Review" name="Manual review"/>
+    <bpmn:endEvent id="Done"/>
+    <bpmn:sequenceFlow id="ToDecision" sourceRef="Submitted" targetRef="Decision"/>
+    <bpmn:sequenceFlow id="ToReview" sourceRef="Decision" targetRef="Review"/>
+    <bpmn:sequenceFlow id="ToPay" sourceRef="Decision" targetRef="Pay">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${invoiceVerified}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="PayDone" sourceRef="Pay" targetRef="Done"/>
+    <bpmn:sequenceFlow id="ReviewDone" sourceRef="Review" targetRef="Done"/>
+ </bpmn:process>
+</bpmn:definitions>

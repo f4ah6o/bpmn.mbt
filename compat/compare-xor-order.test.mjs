@@ -142,6 +142,63 @@ for (const [name, api] of [['Native', null], ['JS', js], ['Wasm GC', wasm]]) {
     assert.deepEqual(await diff(withQNames(before, '請求'), withQNames(after, 'alias')), withOrder);
     assert.deepEqual(await diff(explicitBefore, withOutgoing(after, ['ToEscalate', 'ToPay', 'ToReview'])), withOrder);
 
+    await t.test('mixed XOR candidates use physical order only when eligible', async () => {
+      // Executed unchanged in Camunda 7.24 and Flowable 7.2: verified
+      // invoices go to Pay before the reorder and to Review after it.
+      const mixedFixture = name => new URL(`./fixtures/compare-xor-mixed-order/${name}.bpmn`, import.meta.url);
+      const a = readFileSync(mixedFixture('before'), 'utf8');
+      const b = readFileSync(mixedFixture('after'), 'utf8');
+      const mixed = {
+        id: 'Decision', property: '$branchSelectionOrder',
+        before: ['ToPay', 'ToReview'], after: ['ToReview', 'ToPay'],
+      };
+      assert.deepEqual(await diff(a, b), { ...empty, semantic: [mixed] });
+      assert.deepEqual(await diff(b, a), { ...empty, semantic: [{ ...mixed, before: mixed.after, after: mixed.before }] });
+      assert.deepEqual(await diff(a, a), empty);
+      assert.deepEqual(await diff(a, swapLines(a, 'id="Pay" name=', 'id="Review" name=')), empty);
+      const standardGateway = '<bpmn:exclusiveGateway id="Decision" name="Payment routing"/>';
+      const asExplicit = (xml, ids) => xml.replace(standardGateway, standardGateway.slice(0, -2) + '>' +
+        ids.map(id => `<bpmn:outgoing>${id}</bpmn:outgoing>`).join('') + '</bpmn:exclusiveGateway>');
+      const withIncoming = (xml, incoming) => xml.replace(standardGateway, standardGateway.slice(0, -2) +
+        `><bpmn:incoming>${incoming}</bpmn:incoming></bpmn:exclusiveGateway>`);
+      assert.deepEqual(await diff(withIncoming(a, 'ToDecision'), withIncoming(b, 'ToDecision')), { ...empty, semantic: [mixed] });
+      const executableOne = xml => xml.replace('isExecutable="true"', 'isExecutable="1"');
+      assert.deepEqual(await diff(executableOne(a), executableOne(b)), { ...empty, semantic: [mixed] });
+      const absent = [
+        ['default', xml => xml.replace('name="Payment routing"', 'name="Payment routing" default="ToReview"')],
+        ['non-executable', xml => xml.replace('isExecutable="true"', 'isExecutable="false"')],
+        ['missing executable', xml => xml.replace(' isExecutable="true"', '')],
+        ['foreign executable marker', xml => xml.replace('isExecutable="true"', 'bpmn:isExecutable="true"')],
+        ['outgoing edge declared as incoming', xml => withIncoming(xml, 'ToReview')],
+        ['nested', inSubprocess],
+        ['non-exclusive', xml => xml.replace('exclusiveGateway', 'inclusiveGateway')],
+        ['foreign gateway attribute', xml => xml.replace('name="Payment routing"', 'name="Payment routing" xmlns:ext="urn:vendor" ext:order="custom"')],
+        ['nil gateway', xml => withNilAt(xml, 'id="Decision"', 'false')],
+        ['duplicate destination id', xml => xml.replace('id="Done"', 'id="Pay"')],
+        ['unresolved target', xml => xml.replace('targetRef="Review"', 'targetRef="Unknown"')],
+        ['invalid condition', xml => xml.replace(expression, ' ')],
+        ['unsupported condition extension', foreignCondition],
+        ['all unconditional', xml => xml.replace(/ *<bpmn:conditionExpression[^\n]+\n/, '')],
+        ['third outgoing', xml => withOrdinaryBranch(xml, 'PayDone')],
+      ];
+      for (const [label, transform] of absent) {
+        assert.notEqual(transform(a), a, label);
+        assert.notEqual(transform(b), b, label);
+        assert.deepEqual((await diff(transform(a), transform(b))).semantic.filter(change => change.property === mixed.property), [], label);
+      }
+      assert.deepEqual(await diff(asExplicit(a, mixed.before), asExplicit(b, mixed.after)), {
+        ...empty, semantic: [outgoingRow(mixed.before, mixed.after)],
+      });
+      assert.deepEqual(await diff(asExplicit(a, mixed.before), asExplicit(b, mixed.before)), empty);
+      assert.deepEqual((await diff(a, b.replace(expression, '${differentCondition}'))).semantic
+        .filter(change => change.property === mixed.property), []);
+      assert.deepEqual(await diff(a, b.replace('Payment routing', 'Invoice routing')), {
+        ...empty, semantic: [
+          { id: mixed.id, property: '@name', before: 'Payment routing', after: 'Invoice routing' }, mixed,
+        ],
+      });
+    });
+
     await t.test('a branch-local foreign QName binding prevents comparison', async () => {
       const a = withLocalQNames(before);
       const b = withLocalQNames(after);
