@@ -70,6 +70,20 @@ function readFile(file: File): Promise<string> {
 }
 
 type SelectionItem = { id: string; key: string };
+type ReconnectOwner = SelectionItem & { diagramKey?: string; requestedDiagram: string };
+
+function selectedEdgeIndex(details: DetailedDrawing, item: SelectionItem) {
+  const { edges } = details.drawing;
+  const index = item.key ? details.edge_keys.indexOf(item.key) : edges.findIndex(edge => edge.id === item.id);
+  return edges[index]?.id === item.id ? index : -1;
+}
+
+function ownsReconnect(owner: ReconnectOwner, selection: SelectionItem[], details: DetailedDrawing) {
+  return selection.length === 1 && selection[0].id === owner.id &&
+    details.diagram_key === owner.diagramKey &&
+    details.edge_keys[selectedEdgeIndex(details, selection[0])] === owner.key;
+}
+
 type DiagramPointer = {
   id: string; diKey?: string; pointerId: number; point: Point; original: Bounds;
   targets: SVGGElement[]; guides?: GuideIndex; grid: boolean; moved: boolean;
@@ -834,6 +848,7 @@ function App() {
   const [diagramKey, setDiagramKey] = useState('');
   const [generation, setGeneration] = useState(0);
   const [selection, setSelection] = useState<SelectionItem[]>([]);
+  const selectionRef = useRef(selection);
   const [processSettingsSelection, setProcessSettingsSelection] = useState('');
   const [clipboard, setClipboard] = useState({ xml: '', pastes: 0 });
   const selectedDi = selection.length === 1 ? selection[0].key : '';
@@ -844,8 +859,11 @@ function App() {
   const [source, setSource] = useState('');
   const [target, setTarget] = useState('');
   const [connectionType, setConnectionType] = useState<'SequenceFlow' | 'MessageFlow' | 'Association'>('SequenceFlow');
-  const [reconnect, setReconnect] = useState('');
+  const [reconnect, setReconnect] = useState<ReconnectOwner | null>(null);
+  const reconnectRef = useRef(reconnect);
   const [reconnectOccurrence, setReconnectOccurrence] = useState('');
+  const connectionDetails = useRef<HTMLDetailsElement>(null);
+  const connectionSummary = useRef<HTMLElement>(null);
   const [showLint, setShowLint] = useState(false);
   const [simulation, setSimulation] = useState<SimulationState | null>(null);
   const [serial, setSerial] = useState('');
@@ -946,7 +964,8 @@ function App() {
     });
   })();
 
-  const selectionEdge = selectedDi ? drawing.edges[details.edge_keys.indexOf(selectedDi)] : drawing.edges.find((edge) => edge.id === selected);
+  const edgeIndex = selectedEdgeIndex(details, { id: selected, key: selectedDi });
+  const selectionEdge = drawing.edges[edgeIndex];
   function associationSources(association?: Element) {
     if (!association || !['bpmn:DataInputAssociation', 'bpmn:DataOutputAssociation'].includes(association.type_name)) return [];
     const owner = elements.indexOf(association);
@@ -960,7 +979,7 @@ function App() {
       });
   }
   const selectedSources = associationSources(entry);
-  const reconnectEntry = byId.get(reconnect);
+  const reconnectEntry = reconnect ? byId.get(reconnect.id) : undefined;
   const reconnectSources = reconnectEntry?.type_name === 'bpmn:DataInputAssociation' ? associationSources(reconnectEntry) : [];
   const requireSourceOccurrence = reconnectSources.length > 1;
   const outputOwner = entry?.type_name === 'bpmn:DataOutputAssociation' && entry.parent !== undefined
@@ -1012,6 +1031,9 @@ function App() {
 
   useLayoutEffect(() => { if (editLabel) nameInput.current?.focus(); }, [editLabel]);
   useLayoutEffect(() => {
+    if (reconnect && connectionDetails.current) connectionDetails.current.open = true;
+  }, [reconnect, tab, editable]);
+  useLayoutEffect(() => {
     if (tab === 'properties' && selected && propertyFocus.current === selected) {
       propertyFocus.current = '';
       selectionTitle.current?.focus();
@@ -1028,15 +1050,56 @@ function App() {
     setBoundaryChoice('');
   }
 
+  function resetConnection() {
+    reconnectRef.current = null;
+    setReconnect(null);
+    setReconnectOccurrence('');
+    setSource('');
+    setTarget('');
+  }
+
+  function updateSelection(items: SelectionItem[]) {
+    selectionRef.current = items;
+    const owner = reconnectRef.current;
+    if (owner && !ownsReconnect(owner, items, details)) resetConnection();
+    setSelection(items);
+  }
+
+  function updateDocumentState(next: EditorState, defaultDetails?: DetailedDrawing) {
+    const owner = reconnectRef.current;
+    if (owner) {
+      if (!next.model.elements.some(entry => entry.id === owner.id)) {
+        resetConnection();
+      } else {
+        const fallback = defaultDetails ?? editor.drawDetailed();
+        const requested = owner.requestedDiagram;
+        // Undo and redo can replace a generated diagram while keeping its semantic edge.
+        const ownerDetails = !requested ? fallback
+          : fallback.diagram_keys.includes(requested) ? editor.drawDetailed(requested) : undefined;
+        if (!ownerDetails || !ownsReconnect(owner, selectionRef.current, ownerDetails)) resetConnection();
+      }
+    }
+    setState(next);
+  }
+
   function select(id: string, key = '', additive = false) {
     setProcessSettingsSelection('');
-    setSelection(current => {
-      if (!id) return [];
-      if (!additive) return [{ id, key }];
-      const previous = current.find(item => key && item.key ? item.key === key : item.id === id);
-      return previous ? current.filter(item => item !== previous) : [...current, { id, key }];
-    });
+    const current = selectionRef.current;
+    const previous = additive && current.find(item => key && item.key ? item.key === key : item.id === id);
+    updateSelection(!id ? [] : !additive ? [{ id, key }]
+      : previous ? current.filter(item => item !== previous) : [...current, { id, key }]);
     if (additive || editLabel !== id) setEditLabel('');
+  }
+
+  function armReconnect() {
+    if (!selectionEdge || editor !== editorRef.current) return;
+    const owner = { id: selected, key: details.edge_keys[edgeIndex], diagramKey: details.diagram_key, requestedDiagram: diagramKey };
+    if (!ownsReconnect(owner, selectionRef.current, editor.drawDetailed(diagramKey || undefined))) return;
+    reconnectRef.current = owner;
+    setReconnect(owner);
+    setReconnectOccurrence('');
+    setSource(entry?.type_name === 'bpmn:DataInputAssociation' && selectedSources.length > 1 ? '' : selectionEdge.source_id ?? '');
+    setTarget(selectionEdge.target_id ?? '');
   }
 
   function openProcessSettings(id: string) {
@@ -1065,8 +1128,8 @@ function App() {
     try {
       const next = activeDiagram ? editor.applyOnDiagram(command, activeDiagram) : editor.apply(command);
       stopSimulation();
-      setState(next);
-      if (selection.length > 1) setSelection([]);
+      updateDocumentState(next);
+      if (selectionRef.current.length > 1) updateSelection([]);
       setEditLabel('');
       setError('');
       setMessage(notice || 'Diagram updated');
@@ -1088,7 +1151,7 @@ function App() {
     try {
       const next = details.diagram_key ? editor.applyBatchOnDiagram(commands, details.diagram_key) : editor.applyBatch(commands);
       stopSimulation();
-      setState(next);
+      updateDocumentState(next);
       setEditLabel('');
       setError('');
       setMessage('Selection updated');
@@ -1108,7 +1171,7 @@ function App() {
       setClipboard({ xml, pastes: 0 });
       if (cut) {
         stopSimulation();
-        setState(editor.state());
+        updateDocumentState(editor.state());
         select('');
       }
       setError('');
@@ -1123,7 +1186,7 @@ function App() {
       const offset = 32 * (clipboard.pastes + 1);
       const next = editor.pasteSelection(clipboard.xml, key, offset, offset);
       stopSimulation();
-      setState(next);
+      updateDocumentState(next);
       select('');
       setClipboard({ ...clipboard, pastes: clipboard.pastes + 1 });
       setError('');
@@ -1137,7 +1200,7 @@ function App() {
     try {
       const next = editor.arrangeSelection(arrangeShapeKeys, diagram, mode);
       if (next.xml !== state.xml) stopSimulation();
-      setState(next);
+      updateDocumentState(next);
       setEditLabel('');
       setError('');
       setMessage(next.xml === state.xml ? 'Selection already arranged' : 'Selection arranged');
@@ -1186,7 +1249,7 @@ function App() {
     try {
       const next = editor.moveTaskGrowingSubprocess(di, point);
       if (next.xml !== state.xml) stopSimulation();
-      setState(next);
+      updateDocumentState(next);
       setEditLabel('');
       setError('');
       setMessage(next.xml === state.xml ? 'Position unchanged' : 'Task position updated');
@@ -1202,7 +1265,7 @@ function App() {
     try {
       const next = editor.moveTaskToLane(di, laneId, point);
       stopSimulation();
-      setState(next);
+      updateDocumentState(next);
       setEditLabel('');
       setError('');
       setMessage('Task moved to lane');
@@ -1223,10 +1286,11 @@ function App() {
     try {
       const next = editor[direction]();
       stopSimulation();
-      setState(next);
+      const defaultDetails = editor.drawDetailed();
+      updateDocumentState(next, defaultDetails);
       if (selection.length > 1 || !next.model.elements.some((e) => e.id === selected)) select('');
       else if (selectedDi.startsWith('#')) select(selected);
-      if (!editor.drawDetailed().diagram_keys.includes(diagramKey)) setDiagramKey('');
+      if (!defaultDetails.diagram_keys.includes(diagramKey)) setDiagramKey('');
       setEditLabel('');
       setError('');
       setMessage(direction === 'undo' ? 'Edit undone' : 'Edit restored');
@@ -1266,13 +1330,10 @@ function App() {
     setSimulationProcess('');
     setSimulationStart('');
     setGeneration((value) => value + 1);
-    setSelection([]);
+    resetConnection();
+    updateSelection([]);
     setProcessSettingsSelection('');
     setEditLabel('');
-    setSource('');
-    setTarget('');
-    setReconnect('');
-    setReconnectOccurrence('');
     setError('');
     setMessage('Diagram opened');
     return true;
@@ -1521,7 +1582,7 @@ function App() {
         </aside>
         <section class="canvas panel" aria-label="BPMN drawing">
           <Diagram drawing={drawing} shapeKeys={details.shape_keys} edgeKeys={details.edge_keys} svg={svg} selection={selection} lintIds={lintIds} tokenIds={tokenIds}
-            editable={editable} onSelect={select} onSelectArea={items => { setProcessSettingsSelection(''); setSelection(items); }} onEdit={edit}
+            editable={editable} onSelect={select} onSelectArea={items => { setProcessSettingsSelection(''); updateSelection(items); }} onEdit={edit}
             onMove={move} append={append} onAppend={({ source, diagramKey }) => apply({
               type: 'appendAuto', source, id: freshId('UserTask'), flowId: freshId('SequenceFlow'), elementType: 'UserTask',
             }, 'User task appended', diagramKey)}
@@ -1775,12 +1836,7 @@ function App() {
                     <button>Update source reference</button>
                   </form>}
                 </details>}
-                {selectionEdge && <button onClick={() => {
-                  setReconnect(selected);
-                  setReconnectOccurrence('');
-                  setSource(entry.type_name === 'bpmn:DataInputAssociation' && selectedSources.length > 1 ? '' : selectionEdge.source_id ?? '');
-                  setTarget(selectionEdge.target_id ?? '');
-                }}>Reconnect flow</button>}
+                {selectionEdge && <button onClick={armReconnect}>Reconnect flow</button>}
               </>}
               {settingsProcess && <ProcessExecutableSelect key={JSON.stringify([settingsProcess, rawExecutable])}
                 rawValue={rawExecutable} onSave={(value) => {
@@ -1868,18 +1924,27 @@ function App() {
                   setMessage('Template catalog loaded');
                 } catch (error) { setError(errorText(error)); }
               }} /></label>}
-            {editable && drawing.shapes.length >= 2 && <details open={reconnect ? true : undefined}>
-              <summary>{reconnect ? 'Reconnect ' + reconnect : 'Connect elements'}</summary>
+            {editable && drawing.shapes.length >= 2 && <details ref={connectionDetails}>
+              <summary ref={connectionSummary}>{reconnect ? 'Reconnect ' + reconnect.id : 'Connect elements'}</summary>
               <form class="stack" onSubmit={(event) => {
                 event.preventDefault();
-                if (requireSourceOccurrence && !reconnectOccurrence) return;
-                const success = apply(requireSourceOccurrence
-                  ? { type: 'reconnectDataSource', id: reconnect, occurrence: Number(reconnectOccurrence), source, target }
-                  : reconnect ? { type: 'reconnect', id: reconnect, source, target }
-                    : { type: 'connect', id: freshId(connectionType), source, target, elementType: connectionType });
-                if (success) { setReconnect(''); setReconnectOccurrence(''); setSource(''); setTarget(''); }
+                // Selection and document changes can invalidate this rendered form before Preact commits.
+                if (reconnect !== reconnectRef.current || editor !== editorRef.current) return;
+                const data = new FormData(event.currentTarget);
+                const source = String(data.get('source') ?? '');
+                const target = String(data.get('target') ?? '');
+                const occurrence = String(data.get('occurrence') ?? '');
+                if (!source || !target) return;
+                // The DOM occurrence can change before Preact renders its matching source.
+                if (requireSourceOccurrence && (!occurrence || occurrence !== reconnectOccurrence)) return;
+                const success = apply(reconnect
+                  ? requireSourceOccurrence
+                    ? { type: 'reconnectDataSource', id: reconnect.id, occurrence: Number(occurrence), source, target }
+                    : { type: 'reconnect', id: reconnect.id, source, target }
+                  : { type: 'connect', id: freshId(connectionType), source, target, elementType: connectionType });
+                if (success) resetConnection();
               }}>
-                {requireSourceOccurrence && <label>Source reference<select required value={reconnectOccurrence} onChange={(event) => {
+                {requireSourceOccurrence && <label>Source reference<select name="occurrence" required value={reconnectOccurrence} onChange={(event) => {
                   const occurrence = event.currentTarget.value;
                   setReconnectOccurrence(occurrence);
                   setSource(occurrence ? reconnectSources[Number(occurrence)]?.id ?? '' : '');
@@ -1887,17 +1952,23 @@ function App() {
                   <option value="">Choose a reference</option>
                   {reconnectSources.map((item, index) => <option key={index} value={index}>{index + 1}. {item.text}</option>)}
                 </select></label>}
-                <label>From<select required disabled={requireSourceOccurrence && !reconnectOccurrence} value={source} onChange={(event) => setSource(event.currentTarget.value)}>
+                <label>From<select name="source" required disabled={requireSourceOccurrence && !reconnectOccurrence} value={source} onChange={(event) => setSource(event.currentTarget.value)}>
                   <option value="">Choose an element</option>{drawing.shapes.map((shape) => <option key={shape.id} value={shape.id}>{displayName(byId.get(shape.id))}</option>)}
                 </select></label>
-                <label>To<select required value={target} onChange={(event) => setTarget(event.currentTarget.value)}>
+                <label>To<select name="target" required value={target} onChange={(event) => setTarget(event.currentTarget.value)}>
                   <option value="">Choose an element</option>{drawing.shapes.map((shape) => <option key={shape.id} value={shape.id}>{displayName(byId.get(shape.id))}</option>)}
                 </select></label>
                 {!reconnect && <label>Flow type<select value={connectionType}
                   onChange={(event) => setConnectionType(event.currentTarget.value as typeof connectionType)}>
                   <option value="SequenceFlow">Sequence flow</option><option value="MessageFlow">Message flow</option><option value="Association">Association</option>
                 </select></label>}
-                <button>{reconnect ? 'Reconnect' : 'Connect'}</button>
+                {reconnect ? <div class="button-group">
+                  <button type="submit">Reconnect</button>
+                  <button type="button" onClick={() => {
+                    resetConnection();
+                    connectionSummary.current?.focus();
+                  }}>Cancel reconnect</button>
+                </div> : <button type="submit">Connect</button>}
               </form>
             </details>}
           </section>}
