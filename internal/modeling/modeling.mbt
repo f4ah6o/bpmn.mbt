@@ -821,9 +821,11 @@ fn modify_flow_ref(
       .search_by(fn(item) {
         match item {
           @tree.Child(child) if child.uri == @model.bpmn =>
-            !["documentation", "extensionElements", "incoming"].contains(
-              child.name_part,
-            ) &&
+            // BaseElement and FlowElement children precede FlowNode references.
+            ![
+              "documentation", "extensionElements", "auditing", "monitoring", "categoryValueRef",
+              "incoming",
+            ].contains(child.name_part) &&
             (property == "incoming" || child.name_part != "outgoing")
           _ => false
         }
