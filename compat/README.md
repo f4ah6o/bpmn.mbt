@@ -56,6 +56,26 @@ Recorded on 2026-12-02 with Node v26.14.0 on Linux x64. Each cell is median / p9
 
 The local acceptance run passed 17 MoonBit tests on each of Native, JS and Wasm GC, 38 Node tests, and 12 Playwright tests. The packaged MoonBit consumer exercised the public API, and the installed npm tarball ran the same XML diff on JS and Wasm GC. The vlmkit commands exited successfully. The interaction probe reported seven warnings on the selected Modeler tab, empty history and download controls. The focus scan had no findings and the width sweep passed at 39 widths.
 
+### User Task work instructions
+
+With the lockfile dependencies, pinned Chromium and current bindings in
+`dist/bindings/`, run the two focused regressions.
+
+```sh
+node --test --test-reporter=spec compat/user-task-documentation.test.mjs
+npm run test:browser -- compat/user-task-documentation.spec.mjs --workers=1
+```
+
+The API regression exercises the same XML edits on JS and Wasm GC, checks
+unchanged drawing geometry and markup, and checks the exact undo and redo
+states. The Chromium test saves its exact `intake-input.bpmn`,
+`intake-added.bpmn` and `intake-updated.bpmn` downloads under the test output
+directory. It validates those files with the BPMN 2.0 XSD from the pinned
+`bpmn-moddle` package via Java 11+ or `xmllint`, and checks the documentation text
+and warnings via `bpmn-moddle` itself. The [fixture and input strings](fixtures/user-task-documentation.mjs)
+include Japanese text, multiline input and literal XML metacharacters. The only
+serialized change between downloads is the documentation element or its text.
+
 ### Upstream fixtures
 
 Run `npm run build` then `npm run test:inventory`. It downloads the nine pinned source archives into a temporary directory, evaluates their XML and BPMN fixtures, and compares every record to the checked-in [inventory](results/upstream-inventory.jsonl). Each row carries the upstream path, commit URL and repository license. The two projections compare identified model elements, owners, names and resolved references. Unknown vendor content and mixed XML receive separate focused tests.

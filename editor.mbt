@@ -598,7 +598,9 @@ fn edit_candidate(
     SetGatewayDefault(id~, flow_id~) =>
       @modeling.set_gateway_default(candidate, id, flow_id)
     SetProperty(id~, property~, value~) =>
-      set_property(candidate, required(candidate, id), property, value)
+      if !set_property(candidate, required(candidate, id), property, value) {
+        return (candidate, diagnostics, false)
+      }
     ApplyTemplate(id~, template~, previous~) =>
       apply_template(candidate, required(candidate, id), template, previous)
     ApplyTemplateValues(id~, template~, previous~, generated~) =>

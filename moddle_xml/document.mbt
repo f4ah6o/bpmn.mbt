@@ -40,6 +40,9 @@ pub(all) suberror Failure {
 }
 
 ///|
+pub let max_element_depth : Int32 = 512
+
+///|
 fn convert(
   element : @xml.NamespaceElement,
   line : Int32,
@@ -88,8 +91,12 @@ pub fn parse(source : String) -> Tree raise Failure {
     }
     match event.kind {
       Start(e) | Empty(e) => {
-        if stack.length() >= 512 {
-          raise Invalid("XML nesting exceeds 512 elements", line, column)
+        if stack.length() >= max_element_depth {
+          raise Invalid(
+            "XML nesting exceeds \{max_element_depth} elements",
+            line,
+            column,
+          )
         }
         let node = convert(e, line, column)
         if stack.is_empty() {

@@ -223,12 +223,13 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       }
       SetGatewayDefault(id~, flow_id~)
     }
-    "setProperty" =>
-      SetProperty(
-        id~,
-        property=string(args, "property"),
-        value=string(args, "value"),
-      )
+    "setProperty" => {
+      let property = string(args, "property")
+      if property == "documentation" && optional(args, "value") is None {
+        raise issue("invalid-property", "Work instructions must be a string")
+      }
+      SetProperty(id~, property~, value=string(args, "value"))
+    }
     "applyTemplate" =>
       ApplyTemplateValues(
         id~,

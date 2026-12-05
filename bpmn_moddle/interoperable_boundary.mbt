@@ -30,16 +30,21 @@ fn export_standard_declaration(
 }
 
 ///|
-fn standard_boundary_schema_type(
-  entry : Entry,
-  value : String,
-  name : String,
-) -> Bool {
+fn standard_schema_type(entry : Entry, value : String, name : String) -> Bool {
   let value = xml_reference_token(value)
   if value.split_once(":") is Some((prefix, _)) && !valid_id(prefix.to_owned()) {
     return false
   }
   resolve_name(value, entry.scope) == (bpmn, "t" + name)
+}
+
+///|
+pub fn Entry::accepts_bpmn_schema_type(self : Entry, name : String) -> Bool {
+  self.node.get("nil", uri=xsi) is None &&
+  self.node
+  .get("type", uri=xsi)
+  .map(value => standard_schema_type(self, value, name))
+  .unwrap_or(true)
 }
 
 ///|
@@ -69,39 +74,46 @@ fn export_standard_element(
   }
   match entry.node.get("type", uri=xsi) {
     None => physical
-    Some(value) => standard_boundary_schema_type(entry, value, name)
+    Some(value) => standard_schema_type(entry, value, name)
   }
 }
 
 ///|
-fn render_padded_subprocess_type(doc : Document, owner : Entry) -> Bool {
+fn padded_standard_subtype(
+  doc : Document,
+  entry : Entry,
+  head : String,
+  head_tag : String,
+  types : Array[(String, String)],
+) -> Bool {
   // The index looks up the raw QName and falls back to the physical head.
-  guard owner.kind == "bpmn:SubProcess" &&
-    owner.node.uri == bpmn &&
-    owner.node.name_part == "subProcess" &&
-    owner.node.get("nil", uri=xsi) is None &&
-    owner.node.get("type", uri=xsi) is Some(value) &&
+  guard entry.kind == "bpmn:" + head &&
+    entry.node.uri == bpmn &&
+    entry.node.name_part == head_tag &&
+    entry.node.get("nil", uri=xsi) is None &&
+    entry.node.get("type", uri=xsi) is Some(value) &&
     value != xml_reference_token(value) &&
-    export_standard_declaration(doc, "SubProcess", "subProcess") else {
+    export_standard_declaration(doc, head, head_tag) else {
     return false
   }
-  [("Transaction", "transaction"), ("AdHocSubProcess", "adHocSubProcess")].any(subtype => {
+  types.any(subtype => {
     let (name, tag) = subtype
-    standard_boundary_schema_type(owner, value, name) &&
+    standard_schema_type(entry, value, name) &&
     export_standard_declaration(doc, name, tag) &&
-    doc.registry.is_a("bpmn:" + name, owner.kind)
+    doc.registry.is_a("bpmn:" + name, entry.kind)
   })
 }
 
 ///|
-fn export_boundary_flow_scope(
+fn standard_flow_scope(
   doc : Document,
-  event : Entry,
+  entry : Entry,
   for_rendering~ : Bool = false,
+  padded_subprocess_types~ : Array[(String, String)] = [],
 ) -> Bool {
   // The index also visits opaque children. Require a chain of standard BPMN
   // flow containers all the way to definitions, including the property binding.
-  for child = event {
+  for child = entry {
     guard child.property == "flowElements" &&
       doc.parent(child) is Some(owner) &&
       doc.registry.is_a(child.kind, "bpmn:FlowElement") else {
@@ -139,11 +151,35 @@ fn export_boundary_flow_scope(
           )
         },
       ) ||
-      (for_rendering && render_padded_subprocess_type(doc, owner)) else {
+      padded_standard_subtype(
+        doc, owner, "SubProcess", "subProcess", padded_subprocess_types,
+      ) else {
       return false
     }
     continue owner
   }
+}
+
+///|
+let standard_subprocess_types : Array[(String, String)] = [
+  ("Transaction", "transaction"),
+  ("AdHocSubProcess", "adHocSubProcess"),
+]
+
+///|
+/// Check that a flow element is contained in the standard BPMN model.
+pub fn has_standard_flow_scope(doc : Document, entry : Entry) -> Bool {
+  standard_flow_scope(
+    doc,
+    entry,
+    padded_subprocess_types=standard_subprocess_types,
+  )
+}
+
+///|
+pub fn has_standard_user_task_type(doc : Document, entry : Entry) -> Bool {
+  export_standard_element(doc, entry, "UserTask", heads=[("Task", "task")]) ||
+  padded_standard_subtype(doc, entry, "Task", "task", [("UserTask", "userTask")])
 }
 
 ///|
@@ -215,7 +251,12 @@ pub fn has_standard_boundary_cancel_activity(
     ("Event", "event"),
   ]) &&
   !render_boundary_cancel_activity_ambiguous(doc, event.kind) &&
-  export_boundary_flow_scope(doc, event, for_rendering=true)
+  standard_flow_scope(
+    doc,
+    event,
+    for_rendering=true,
+    padded_subprocess_types=standard_subprocess_types,
+  )
 }
 
 ///|
@@ -225,7 +266,7 @@ fn normalize_boundary_cancel_activity(copy : Document) -> Unit {
         ("FlowElement", "flowElement"),
         ("Event", "event"),
       ]) &&
-      export_boundary_flow_scope(copy, entry) &&
+      standard_flow_scope(copy, entry) &&
       copy.registry
       .properties(entry.kind)
       .any(property => {

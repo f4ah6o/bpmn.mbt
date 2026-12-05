@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub let max_element_depth : Int32
+
 pub fn parse(String) -> Tree raise Failure
 
 pub fn write(Tree) -> String raise @xml.WriterError

@@ -143,6 +143,14 @@ pub fn properties(
       )
     { key, kind, value, condition_edit: None, }
   })
+  if editable_documentation(doc, entry) is Some((existing, _)) {
+    result.push({
+      key: "documentation",
+      kind: "Text",
+      value: existing.map(node => node.text()).unwrap_or(""),
+      condition_edit: None,
+    })
+  }
   if kind(entry, "SequenceFlow") {
     let expressions = condition_expressions(entry)
     let condition_edit = if @modeling.is_exclusive_gateway_default(doc, entry) {
@@ -189,10 +197,20 @@ pub fn set_property(
   entry : @model.Entry,
   key : String,
   value : String,
-) -> Unit raise Failure {
+) -> Bool raise Failure {
+  if key == "documentation" {
+    guard editable_documentation(doc, entry) is Some((existing, format)) else {
+      raise fail(
+        "unsupported-property",
+        "Property cannot be edited: " + key,
+        id=id(entry),
+      )
+    }
+    return set_documentation(doc, entry, existing, format, value)
+  }
   if key == "conditionExpression" && kind(entry, "SequenceFlow") {
     set_condition(doc, entry, value)
-    return
+    return true
   }
   for field in common_properties(doc, entry) {
     let (candidate, name, uri, kind) = field
@@ -216,7 +234,7 @@ pub fn set_property(
         prefix=if uri == "" { "" } else { vendor_prefix(doc, "camunda", uri) },
       )
     }
-    return
+    return true
   }
   if ["zeebe:taskDefinition:type", "zeebe:taskDefinition:retries"].contains(key) &&
     properties(doc, id(entry)).any(fn(field) { field.key == key }) {
@@ -226,13 +244,127 @@ pub fn set_property(
       "taskDefinition",
     )
     group.set(if key.has_suffix(":type") { "type" } else { "retries" }, value)
-    return
+    return true
   }
   raise fail(
     "unsupported-property",
     "Property cannot be edited: " + key,
     id=id(entry),
   )
+}
+
+///|
+fn is_plain_text_documentation(
+  node : @tree.Element,
+  format : (String, Bool),
+) -> Bool {
+  let (uri, default_plain) = format
+  // A same-local-name attribute outside the resolved QName leaves the format unclear.
+  match node.attributes.filter(attr => attr.name_part == "textFormat") {
+    [] => default_plain
+    [attr] => attr.uri == uri && attr.value == "text/plain"
+    _ => false
+  }
+}
+
+///|
+fn editable_documentation(
+  doc : Document,
+  entry : @model.Entry,
+) -> (@tree.Element?, (String, Bool))? {
+  guard @model.has_standard_user_task_type(doc, entry) &&
+    @model.has_standard_flow_scope(doc, entry) &&
+    doc.documentation_format() is Some(format) else {
+    return None
+  }
+  let documents = doc
+    .children(entry)
+    .filter(child => {
+      child.node.uri == @model.bpmn && child.node.name_part == "documentation"
+    })
+  match documents {
+    [] => Some((None, format))
+    [child] if child.kind == "bpmn:Documentation" &&
+      child.property == "documentation" &&
+      child.accepts_bpmn_schema_type("Documentation") &&
+      is_plain_text_documentation(child.node, format) &&
+      child.node.content.all(item => {
+        match item {
+          @tree.Text(_) | @tree.CData(_) | @tree.Comment(_) => true
+          _ => false
+        }
+      }) => Some((Some(child.node), format))
+    _ => None
+  }
+}
+
+///|
+fn set_documentation(
+  doc : Document,
+  entry : @model.Entry,
+  existing : @tree.Element?,
+  format : (String, Bool),
+  value : String,
+) -> Bool raise Failure {
+  if existing.map(node => node.text()).unwrap_or("") == value {
+    return false
+  }
+  if existing is Some(node) {
+    // Replace the text at its first position and retain the authored comments.
+    let mut written = false
+    for index, item in node.content {
+      if item is @tree.Text(_) || item is @tree.CData(_) {
+        node.content[index] = @tree.Text(if written { "" } else { value })
+        written = true
+      }
+    }
+    if !written {
+      node.content.push(@tree.Text(value))
+    }
+  } else {
+    // The task's new child would be one level deeper than the task.
+    for owner = doc.parent(entry), depth = 1 {
+      if depth >= @tree.max_element_depth {
+        raise fail(
+          "invalid-xml",
+          "XML nesting exceeds \{@tree.max_element_depth} elements",
+          id=id(entry),
+        )
+      }
+      guard owner is Some(parent) else { break }
+      continue doc.parent(parent), depth + 1
+    }
+    // Use the task's in-scope namespace spelling for the new direct child.
+    let qualified = match entry.node.qualified.split_once(":") {
+      Some((prefix, _)) => prefix.to_owned() + ":documentation"
+      None => "documentation"
+    }
+    let node = { ..model_node("documentation"), qualified, declarations: {}, }
+    let (uri, default_plain) = format
+    if !default_plain {
+      let prefix = if uri == "" {
+        ""
+      } else {
+        entry.scope
+        .to_array()
+        .iter()
+        .find_first(binding => {
+          let (prefix, bound) = binding
+          prefix != "" && bound == uri
+        })
+        .map(binding => binding.0)
+        .unwrap_or(vendor_prefix(doc, "format", uri))
+      }
+      node.set("textFormat", "text/plain", uri~, prefix~)
+    }
+    node.set_text(value)
+    // BaseElement documentation precedes the other element children.
+    let index = entry.node.content
+      .search_by(item => item is @tree.Child(_))
+      .unwrap_or(entry.node.content.length())
+    entry.node.content.insert(index, @tree.Child(node))
+  }
+  true
 }
 
 ///|
