@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  id="Definitions" targetNamespace="urn:bpmn-mbt:sequence-flow-ref-order">
+  <bpmn:category id="Category"><bpmn:categoryValue id="CV" value="Approvals"/></bpmn:category>
+  <bpmn:process id="P" isExecutable="true" camunda:historyTimeToLive="1">
+    <bpmn:startEvent id="Start"><bpmn:outgoing>In</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="A" name="Review"><bpmn:categoryValueRef>CV</bpmn:categoryValueRef><bpmn:incoming>In</bpmn:incoming></bpmn:userTask>
+    <bpmn:userTask id="B" name="Approve"><bpmn:categoryValueRef>CV</bpmn:categoryValueRef><bpmn:outgoing>Out</bpmn:outgoing></bpmn:userTask>
+    <bpmn:endEvent id="End"><bpmn:incoming>Out</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="In" sourceRef="Start" targetRef="A"/>
+    <bpmn:sequenceFlow id="Out" sourceRef="B" targetRef="End"/>
+    <bpmn:group id="Approvals" categoryValueRef="CV"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="D">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="P">
+      <bpmndi:BPMNShape id="Approvals_di" bpmnElement="Approvals"><dc:Bounds x="120" y="20" width="310" height="120"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start"><dc:Bounds x="40" y="62" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="140" y="40" width="100" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="310" y="40" width="100" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_di" bpmnElement="End"><dc:Bounds x="480" y="62" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="In_di" bpmnElement="In"><di:waypoint x="76" y="80"/><di:waypoint x="140" y="80"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Out_di" bpmnElement="Out"><di:waypoint x="410" y="80"/><di:waypoint x="480" y="80"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
