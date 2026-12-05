@@ -80,7 +80,7 @@ test('change and clear the default flow with the keyboard, undo and reimport', a
   await expect(current).toHaveText('Current default Escalate & review (ToEscalate)');
   await expectSlash('ToEscalate');
   await expect(undo).toBeDisabled();
-  await elements.getByRole('button', { name: /^Approve\b/ }).click();
+  await elements.getByRole('button', { name: /^Submitted\b/ }).click();
   await expect(inspector.getByText('Default sequence flow', { exact: true })).toHaveCount(0);
 });
 

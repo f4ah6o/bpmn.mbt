@@ -1088,11 +1088,13 @@ function App() {
     },
     [editor, state, editable, tab, selected, entry?.type_name],
   );
-  const gatewayDefault = useMemo(
-    () => editable && tab === 'properties' && entry?.type_name === 'bpmn:ExclusiveGateway'
-      ? editor.gatewayDefaultOptions(selected) : null,
-    [editor, state, editable, tab, selected, entry?.type_name],
-  );
+  const defaultFlowCommand = entry?.type_name === 'bpmn:UserTask' ? 'setUserTaskDefault' : 'setGatewayDefault';
+  const defaultFlow = useMemo(() => {
+    if (!editable || tab !== 'properties') return null;
+    if (entry?.type_name === 'bpmn:UserTask') return editor.userTaskDefaultOptions(selected);
+    if (entry?.type_name === 'bpmn:ExclusiveGateway') return editor.gatewayDefaultOptions(selected);
+    return null;
+  }, [editor, state, editable, tab, selected, entry?.type_name]);
   const { currentMessage, messageOptions } = useMemo(() => {
     if (!editable || tab !== 'properties' || entry?.type_name !== 'bpmn:IntermediateCatchEvent') {
       return { currentMessage: null, messageOptions: null };
@@ -1957,28 +1959,28 @@ function App() {
                 <small id="boundary-timer-minutes-help">Enter 1–1440 using digits 0–9, with no leading zeros.</small>
                 <button type="submit">{boundaryTimerMinutes === null ? 'Add boundary timer' : 'Update boundary timer'}</button>
               </form>}
-              {gatewayDefault && <details open key={selected + '-default-flow'}>
+              {defaultFlow && <details open key={selected + '-default-flow'}>
                 <summary>Default sequence flow</summary>
-                <p>Current default {gatewayDefault.current
-                  ? flowChoiceLabel(gatewayDefault.current)
-                  : gatewayDefault.reference === undefined ? 'None' : `Unavailable reference (${gatewayDefault.reference || 'empty'})`}</p>
-                {gatewayDefault.alternatives.length > 0 && <form class="stack" key={state.xml} onSubmit={(event) => {
+                <p>Current default {defaultFlow.current
+                  ? flowChoiceLabel(defaultFlow.current)
+                  : defaultFlow.reference === undefined ? 'None' : `Unavailable reference (${defaultFlow.reference || 'empty'})`}</p>
+                {defaultFlow.alternatives.length > 0 && <form class="stack" key={state.xml} onSubmit={(event) => {
                   event.preventDefault();
                   const flowId = new FormData(event.currentTarget).get('flowId');
                   if (typeof flowId === 'string' && flowId &&
-                    apply({ type: 'setGatewayDefault', id: selected, flowId }, 'Default flow saved')) {
+                    apply({ type: defaultFlowCommand, id: selected, flowId }, 'Default flow saved')) {
                     selectionTitle.current?.focus();
                   }
                 }}>
                   <label>Outgoing sequence flow<select name="flowId" required defaultValue="">
                     <option value="">Choose a flow</option>
-                    {gatewayDefault.alternatives.map(flow =>
+                    {defaultFlow.alternatives.map(flow =>
                       <option key={flow.id} value={flow.id}>{flowChoiceLabel(flow)}</option>)}
                   </select></label>
                   <button type="submit">Save default flow</button>
                 </form>}
-                {gatewayDefault.reference !== undefined && <button type="button" onClick={() => {
-                  if (apply({ type: 'setGatewayDefault', id: selected, flowId: null }, 'Default flow cleared')) {
+                {defaultFlow.reference !== undefined && <button type="button" onClick={() => {
+                  if (apply({ type: defaultFlowCommand, id: selected, flowId: null }, 'Default flow cleared')) {
                     selectionTitle.current?.focus();
                   }
                 }}>Clear default flow</button>}

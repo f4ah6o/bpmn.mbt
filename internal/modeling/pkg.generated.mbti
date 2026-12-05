@@ -60,9 +60,13 @@ pub fn set_gateway_default(@bpmn_moddle.Document, String, String?) -> Unit raise
 
 pub fn set_name(@bpmn_moddle.Entry, String) -> Unit
 
+pub fn set_user_task_default(@bpmn_moddle.Document, String, String?) -> Unit raise @bpmn_moddle.Failure
+
 pub fn update_boundary_timer(@bpmn_moddle.Document, String, String) -> Bool raise @bpmn_moddle.Failure
 
 pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) -> Unit raise @bpmn_moddle.Failure
+
+pub fn user_task_default_options(@bpmn_moddle.Document, String) -> UserTaskDefaultOptions?
 
 // Errors
 
@@ -95,6 +99,13 @@ pub struct MessageChoice {
 pub struct MessageRebindingOptions {
   current : MessageChoice
   alternatives : Array[MessageChoice]
+}
+
+#derive(@json.ToJson)
+pub struct UserTaskDefaultOptions {
+  reference : String?
+  current : DefaultFlowChoice?
+  alternatives : Array[DefaultFlowChoice]
 }
 
 // Type aliases

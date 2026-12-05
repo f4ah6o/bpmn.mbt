@@ -14,6 +14,7 @@ using @extensions {apply_template, set_property}
 pub using @modeling {
   type DefaultFlowChoice,
   type GatewayDefaultOptions,
+  type UserTaskDefaultOptions,
   type MessageBinding,
   type MessageChoice,
   type MessageRebindingOptions,
@@ -68,6 +69,7 @@ pub(all) enum Command {
   )
   SetName(String, String)
   SetGatewayDefault(id~ : String, flow_id~ : String?)
+  SetUserTaskDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
@@ -153,6 +155,15 @@ pub fn Editor::gateway_default_options(
   id : String,
 ) -> GatewayDefaultOptions? {
   @modeling.gateway_default_options(self.current, id)
+}
+
+///|
+/// Return the current default reference and eligible replacements for a standard User Task.
+pub fn Editor::user_task_default_options(
+  self : Editor,
+  id : String,
+) -> UserTaskDefaultOptions? {
+  @modeling.user_task_default_options(self.current, id)
 }
 
 ///|
@@ -597,6 +608,8 @@ fn edit_candidate(
     RenameId(before, after) => candidate.rename_id(before, after)
     SetGatewayDefault(id~, flow_id~) =>
       @modeling.set_gateway_default(candidate, id, flow_id)
+    SetUserTaskDefault(id~, flow_id~) =>
+      @modeling.set_user_task_default(candidate, id, flow_id)
     SetProperty(id~, property~, value~) =>
       if !set_property(candidate, required(candidate, id), property, value) {
         return (candidate, diagnostics, false)

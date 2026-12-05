@@ -1,5 +1,5 @@
 ///|
-fn builtin_group_declaration(
+fn builtin_bpmn_declaration(
   doc : Document,
   name : String,
   tag : String,
@@ -49,27 +49,27 @@ fn standard_group_task(doc : Document, task : @model.Entry) -> Bool {
   let concrete_tag = name[:1].to_owned().to_lower() + name[1:].to_owned()
   let direct = tag == concrete_tag
   guard has_canonical_route_type(task, @model.bpmn, "t" + name, direct) &&
-    builtin_group_declaration(doc, name, concrete_tag) else {
+    builtin_bpmn_declaration(doc, name, concrete_tag) else {
     return false
   }
   if direct {
     return true
   }
   if tag == "flowElement" {
-    return builtin_group_declaration(doc, "FlowElement", tag)
+    return builtin_bpmn_declaration(doc, "FlowElement", tag)
   }
   tag == "task" &&
-  builtin_group_declaration(doc, "Task", tag) &&
+  builtin_bpmn_declaration(doc, "Task", tag) &&
   doc.is_a(task, "bpmn:Task")
 }
 
 ///|
 fn standard_group_sequence_flow(doc : Document, flow : @model.Entry) -> Bool {
   standard_sequence_flow(flow) &&
-  builtin_group_declaration(doc, "SequenceFlow", "sequenceFlow") &&
+  builtin_bpmn_declaration(doc, "SequenceFlow", "sequenceFlow") &&
   (
     flow.node.name_part != "flowElement" ||
-    builtin_group_declaration(doc, "FlowElement", "flowElement")
+    builtin_bpmn_declaration(doc, "FlowElement", "flowElement")
   )
 }
 
