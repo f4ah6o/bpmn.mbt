@@ -74,6 +74,7 @@ export interface GatewayDefaultOptions {
   current?: DefaultFlowChoice;
   alternatives: DefaultFlowChoice[];
 }
+export type UserTaskDefaultOptions = GatewayDefaultOptions;
 export interface MessageChoice { id: string; name: string }
 export interface MessageRebindingOptions { current: MessageChoice; alternatives: MessageChoice[] }
 export type MessageBinding =
@@ -109,6 +110,7 @@ export type Command =
   | { type: 'setName'; id: string; name: string }
   | { type: 'renameId'; id: string; newId: string }
   | { type: 'setGatewayDefault'; id: string; flowId: string | null }
+  | { type: 'setUserTaskDefault'; id: string; flowId: string | null }
   | { type: 'setProperty'; id: string; property: string; value: string }
   | { type: 'applyTemplate'; id: string; template: Json; previous?: Json }
   | { type: 'unlinkTemplate'; id: string }
@@ -121,6 +123,7 @@ export interface Editor {
   canAddBoundaryTimer(id: string): boolean;
   boundaryTimerMinutes(id: string): string | null;
   gatewayDefaultOptions(id: string): GatewayDefaultOptions | null;
+  userTaskDefaultOptions(id: string): UserTaskDefaultOptions | null;
   messageBindingOptions(id: string): MessageChoice[] | null;
   messageRebindingOptions(id: string): MessageRebindingOptions | null;
   apply(command: Command, diagramId?: string): EditorState;

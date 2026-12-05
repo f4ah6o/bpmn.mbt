@@ -121,7 +121,8 @@ fn message_binding(args : Json) -> @bpmn.MessageBinding raise @model.Failure {
 ///|
 fn command(args : Json) -> @bpmn.Command raise @model.Failure {
   let id = string(args, "id")
-  match string(args, "type") {
+  let command_type = string(args, "type")
+  match command_type {
     "create" =>
       Create(
         id~,
@@ -205,7 +206,7 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       )
     "setName" => SetName(id, string(args, "name"))
     "renameId" => RenameId(id, string(args, "newId"))
-    "setGatewayDefault" => {
+    "setGatewayDefault" | "setUserTaskDefault" => {
       let flow_id = match args {
         Object(fields) =>
           match fields.get("flowId") {
@@ -221,7 +222,11 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
             "invalid-default-flow", "Provide a flow ID or null to clear the default",
           )
       }
-      SetGatewayDefault(id~, flow_id~)
+      if command_type == "setGatewayDefault" {
+        SetGatewayDefault(id~, flow_id~)
+      } else {
+        SetUserTaskDefault(id~, flow_id~)
+      }
     }
     "setProperty" => {
       let property = string(args, "property")
@@ -433,6 +438,11 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       }
     "gatewayDefaultOptions" =>
       match require_editor(args).gateway_default_options(string(args, "id")) {
+        Some(options) => json(options)
+        None => Json::null()
+      }
+    "userTaskDefaultOptions" =>
+      match require_editor(args).user_task_default_options(string(args, "id")) {
         Some(options) => json(options)
         None => Json::null()
       }

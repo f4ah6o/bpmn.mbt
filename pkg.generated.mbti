@@ -111,6 +111,7 @@ pub(all) enum Command {
   ReconnectDataSource(id~ : String, occurrence~ : Int32, source~ : String, target~ : String)
   SetName(String, String)
   SetGatewayDefault(id~ : String, flow_id~ : String?)
+  SetUserTaskDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : @json.Json, previous~ : @json.Json?)
@@ -193,6 +194,7 @@ pub fn Editor::new(@bpmn_moddle.Document, history_limit? : Int32) -> Self raise 
 pub fn Editor::paste_selection(Self, String, String, dx~ : Double, dy~ : Double) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::redo(Self) -> Bool
 pub fn Editor::undo(Self) -> Bool
+pub fn Editor::user_task_default_options(Self, String) -> @modeling.UserTaskDefaultOptions?
 
 #derive(@json.ToJson)
 pub struct GeometryChange {
@@ -323,5 +325,7 @@ pub using @modeling {type MessageChoice}
 pub using @modeling {type MessageRebindingOptions}
 
 pub using @extensions {type TemplateField}
+
+pub using @modeling {type UserTaskDefaultOptions}
 
 // Traits

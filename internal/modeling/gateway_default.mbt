@@ -38,7 +38,7 @@ fn exclusive_gateway_scope(
 ///|
 fn outgoing_default_flow(
   doc : Document,
-  gateway : @model.Entry,
+  owner : @model.Entry,
   flow : @model.Entry,
   duplicates : Set[String],
 ) -> Bool {
@@ -46,11 +46,11 @@ fn outgoing_default_flow(
   flow.node.uri == @model.bpmn &&
   flow.node.name_part == "sequenceFlow" &&
   identified_entry(flow, duplicates) &&
-  flow.parent == gateway.parent &&
+  flow.parent == owner.parent &&
   doc.resolve_ref_attribute(flow, "sourceRef") is Some(source) &&
-  source.index == gateway.index &&
+  source.index == owner.index &&
   doc.resolve_ref_attribute(flow, "targetRef") is Some(target) &&
-  target.parent == gateway.parent &&
+  target.parent == owner.parent &&
   identified_entry(target, duplicates) &&
   target.node.uri == @model.bpmn &&
   is_a(doc, target, "FlowNode") &&
