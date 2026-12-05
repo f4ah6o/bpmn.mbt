@@ -17,7 +17,7 @@ pub fn remove_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json) ->
 
 pub fn replace_task(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Unit raise @bpmn_moddle.Failure
 
-pub fn set_property(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String) -> Unit raise @bpmn_moddle.Failure
+pub fn set_property(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String) -> Bool raise @bpmn_moddle.Failure
 
 pub fn set_template_field(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, String, @json.Json, Array[String]) -> Unit raise @bpmn_moddle.Failure
 

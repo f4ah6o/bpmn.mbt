@@ -389,6 +389,32 @@ fn attr_uri(
 }
 
 ///|
+/// Resolve the effective Documentation textFormat attribute namespace and default.
+pub fn Document::documentation_format(self : Document) -> (String, Bool)? {
+  let kind = "bpmn:Documentation"
+  let formats = self.registry
+    .properties(kind)
+    .filter(property => {
+      property.name == "textFormat" && (property.attribute || property.body)
+    })
+  guard formats is [format] &&
+    format.attribute &&
+    !format.body &&
+    !format.reference &&
+    !format.identifier &&
+    !format.many &&
+    format.kind == "String" else {
+    return None
+  }
+  Some(
+    (
+      attr_uri(self.registry, kind, format),
+      format.default_value is Some(String("text/plain")),
+    ),
+  )
+}
+
+///|
 pub fn Document::references(self : Document) -> Array[Reference] {
   let result = []
   for entry in self.entries {

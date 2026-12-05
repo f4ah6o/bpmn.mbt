@@ -2171,7 +2171,19 @@ function App() {
               </>}
               {settingsProcess && <ProcessExecutableSelect key={JSON.stringify([settingsProcess, rawExecutable])}
                 rawValue={rawExecutable} onSave={(value) => saveProcessExecutable(processSettingsSelection, settingsProcess, value)} />}
-              {propertyFields.map((field) => <form key={selected + field.key + field.value + (field.condition_edit ?? '')} class="property-field" onSubmit={(event) => {
+              {propertyFields.map((field) => field.key === 'documentation'
+                ? <form key={JSON.stringify([selected, field.key, field.value, editable])} class="property-field" onSubmit={(event) => {
+                  event.preventDefault();
+                  const value = String(new FormData(event.currentTarget).get('property') ?? '');
+                  // A textarea uses LF even when imported documentation contains CR.
+                  if (editable && value !== field.value.replace(/\r\n?/g, '\n')) {
+                    apply({ type: 'setProperty', id: selected, property: field.key, value }, 'Work instructions saved');
+                  }
+                }}>
+                  <label>Work instructions<textarea name="property" defaultValue={field.value} readOnly={!editable} rows={3} /></label>
+                  {editable && <button type="submit" aria-label="Save work instructions">Save</button>}
+                </form>
+                : <form key={selected + field.key + field.value + (field.condition_edit ?? '')} class="property-field" onSubmit={(event) => {
                 event.preventDefault();
                 if (field.condition_edit) return;
                 const value = new FormData(event.currentTarget).get('property')?.toString() || '';

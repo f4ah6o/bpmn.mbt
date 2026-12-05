@@ -20,6 +20,10 @@ pub fn diagnostic(String, String, element_id? : String, severity? : String) -> D
 
 pub fn has_standard_boundary_cancel_activity(Document, Entry) -> Bool
 
+pub fn has_standard_flow_scope(Document, Entry) -> Bool
+
+pub fn has_standard_user_task_type(Document, Entry) -> Bool
+
 pub fn parse(String, extensions? : Array[@json.Json]) -> (Document, Array[Diagnostic]) raise Failure
 
 pub fn remove_reference(Document, Reference) -> Unit
@@ -227,6 +231,7 @@ pub fn Document::di_node(Self, String) -> Entry?
 pub fn Document::di_plane(Self, String) -> Entry?
 pub fn Document::di_shape(Self, String) -> Entry?
 pub fn Document::di_style(Self, String) -> Entry?
+pub fn Document::documentation_format(Self) -> (String, Bool)?
 pub fn Document::is_a(Self, Entry, String) -> Bool
 pub fn Document::lookup(Self, String) -> Entry?
 pub fn Document::parent(Self, Entry) -> Entry?
@@ -247,6 +252,7 @@ pub struct Entry {
   scope : Map[String, String]
   // private fields
 }
+pub fn Entry::accepts_bpmn_schema_type(Self, String) -> Bool
 pub fn Entry::id(Self) -> String?
 pub fn Entry::located(Self, String, String, severity? : String) -> Diagnostic
 
