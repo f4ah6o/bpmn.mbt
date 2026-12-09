@@ -1,27 +1,38 @@
-// A missing version in a valid packument is the only permission to publish.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 const [version, tarball, mode] = process.argv.slice(2);
 const name = '@f12o/bpmn';
-const response = await fetch('https://registry.npmjs.org/@f12o%2fbpmn', {
-  cache: 'no-store',
-  signal: AbortSignal.timeout(30000),
-});
-assert.equal(response.status, 200, 'Unable to read the npm package');
-const pkg = await response.json();
-assert.equal(pkg.name, name);
-assert.ok(pkg.versions && typeof pkg.versions === 'object' && !Array.isArray(pkg.versions));
-assert.ok(Object.keys(pkg.versions).length > 0);
-if (Object.hasOwn(pkg.versions, version)) {
-  const release = pkg.versions[version];
-  assert.equal(release.version, version);
-  const digest = createHash('sha512').update(await readFile(tarball)).digest('base64');
-  assert.equal(release.dist.integrity, 'sha512-' + digest, 'Published tarball differs');
-  if (mode === 'verify') assert.equal(pkg['dist-tags'].latest, version);
-  console.log('published');
-} else {
-  assert.equal(mode, 'before', 'Release is missing from npm');
+async function lookup(selector) {
+  const response = await fetch(`https://registry.npmjs.org/${name}/${selector}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30000),
+  });
+  const data = await response.json();
+  if (mode === 'before' && selector === version && response.status === 404) {
+    assert.equal(data, 'version not found: ' + version);
+    return null;
+  }
+  assert.equal(response.status, 200, 'Unable to read npm metadata for ' + selector);
+  assert.equal(data.name, name);
+  assert.ok(data.version && data.dist.integrity);
+  return data;
+}
+
+// npm exposes the staged placeholder through /latest before listing package versions.
+const latest = await lookup('latest');
+const release = await lookup(version);
+if (release === null) {
+  assert.notEqual(latest.version, version, 'Inconsistent npm metadata');
   console.log('absent');
+} else {
+  const digest = createHash('sha512').update(await readFile(tarball)).digest('base64');
+  assert.equal(release.version, version);
+  assert.equal(release.dist.integrity, 'sha512-' + digest, 'Published tarball differs');
+  if (mode === 'verify') {
+    assert.equal(latest.version, version);
+    assert.equal(latest.dist.integrity, release.dist.integrity);
+  }
+  console.log('published');
 }
