@@ -26,18 +26,10 @@ notation.bpmn の Diagram_C で participant を移動しても Discussion の端
 
 エディターとレンダラーのアーキテクチャ全体の刷新。
 
-## 提案する方針
-
-BPMN 2.0.2 と記述子に沿って ConversationLink の有効な端点を定義する。レンダラーが扱う他のエッジも調べ、編集対象と診断するケースを記録する。
-
 ## 受け入れ条件
 
 - [x] ConversationLink の対象図形に対する Move・Resize・Reconnect を検証し、対応する経路が正しい端点につながる。
 - [x] 無関係な図面や DI ラベルを維持し、対象外の端点変更は原子的に拒否する。Native・JS・Wasm GC と BPMN の再読込で検証する。
-
-## テスト計画
-
-`npm test` でビルドした後に `node compat/functional-probes.mjs reviewRouting` で現在の動作を再現する。実装後は受け入れ条件を回帰テストに追加する。
 
 ## リスク
 

@@ -26,19 +26,10 @@ Branch: feat/20261202-conditional-template-properties
 
 UUID など生成値の取り扱い。
 
-## 提案する方針
-
-まず固定版の equals 条件を取り上げ、依存するプロパティの参照と編集後の再評価を実装する。
-
 ## 受け入れ条件
 
 - [x] 条件が真と偽の場合で適用と表示が期待どおりになり、無関係なプロパティは維持される。
 - [x] 未定義の依存先と循環を検証し、条件変更を Undo/Redo できる。
-
-## テスト計画
-
-`npm run build` の後に `node compat/functional-probes.mjs templates` を実行する。
-実装後は上記の受け入れ条件を回帰テストに追加し、固定版の検証元と比較する。
 
 ## リスク
 

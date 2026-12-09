@@ -26,19 +26,10 @@ Branch: feat/20261202-reduce-layout-edge-crossings
 
 手動での経由点編集と、全 BPMN 図面に対する交差数の最適化。
 
-## 提案する方針
-
-既存の layoutMetrics で配置とルーティングの候補を比較する。
-
 ## 受け入れ条件
 
 - [x] gateway.multiple.bpmn の交差が 0 になり、図形とエッジの網羅、接続点と包含が維持される。
 - [x] Native・JS・Wasm GC の決定性と既存のレイアウト品質を検証する。
-
-## テスト計画
-
-`npm run test:inventory` を実行し、記録済みの gateway.multiple.bpmn の local/upstream 指標を比較する。
-実装後は上記の受け入れ条件を回帰テストに追加し、固定版の検証元と比較する。
 
 ## リスク
 

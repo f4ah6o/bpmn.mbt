@@ -97,3 +97,14 @@ test('decimal DI uses roundoff-sized orientation without hiding real near misses
     assert.equal(geometry(line, [[0.4, 0], [0.4, 0.4]]).crossings, 1);
   }
 });
+
+test('route length rounds once across edges and bends stay within each edge', () => {
+  const doc = { model: { elements: [], references: [] } };
+  const edges = Array.from({ length: 23 }, (_, x) => ({
+    id: String(x),
+    points: [{ x, y: 0 }, { x, y: 0.0004 }],
+  }));
+  const metrics = layoutMetrics(doc, { shapes: [], edges });
+  assert.equal(metrics.routeLength, 0.009);
+  assert.equal(metrics.bends, 0);
+});

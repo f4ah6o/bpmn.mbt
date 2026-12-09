@@ -26,19 +26,10 @@ collaboration.bpmn の Boundary は simulate 開始前に simulation-unsupported
 
 実時間でのタイマー駆動と、全イベント定義の実行。
 
-## 提案する方針
-
-既存のトークンのフレームを利用し、発火前後のスコープと経路を記録する。
-
 ## 受け入れ条件
 
 - [x] 割込み時はホストの実行を終了し、非割込み時はホストと境界経路が進行する。
 - [x] 固定版シミュレータと経路およびトークンの存続を比較し、Reset を検証する。
-
-## テスト計画
-
-`npm run build` の後に `node compat/functional-probes.mjs simulation` を実行する。
-実装後は上記の受け入れ条件を回帰テストに追加し、固定版の検証元と比較する。
 
 ## リスク
 

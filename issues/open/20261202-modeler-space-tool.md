@@ -1,7 +1,6 @@
 # Space Tool の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: feat/20261202-modeler-space-tool
@@ -17,10 +16,6 @@ Space Tool determines moving and resizing shapes from a cut line, and adjusts th
 ## 問題
 
 There is no cut-line action for moving and resizing a region as a unit.
-
-## 目標
-
-切断線をまたぐレーンと接続を含めて、余白の追加と削減を検証する。操作全体を一履歴で戻せる。
 
 ## 対象外
 

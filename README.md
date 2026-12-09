@@ -54,7 +54,7 @@ Commands read named files and write results to stdout. Diagnostic records go to 
 
 ## APIs
 
-The MoonBit package `f4ah6o/bpmn` exports `parse`, `stringify`, `lint`, `layout`, `draw`, `render_svg`, and `diff`. `parse` returns a document and diagnostics or raises a located parse error. Use `Document::lookup`, generated `Document::bpmn_…` methods, `Document::attribute`, and `Document::references` to inspect it. Pass additional upstream-format descriptors through `extensions`. `Document::rename_id` updates known local references atomically.
+See the [MoonBit interface](pkg.generated.mbti) and [JavaScript and Wasm declarations](bindings/api.d.mts) for the public API. `parse` returns a document and diagnostics or raises a located parse error. Use `Document::lookup`, generated `Document::bpmn_…` methods, `Document::attribute`, and `Document::references` to inspect it. Pass additional upstream-format descriptors through `extensions`. `Document::rename_id` updates known local references atomically.
 
 Create an `Editor` to apply typed commands and use `undo` and `redo`. The editor owns its document, and `Editor::document` returns an independent copy. Both construction and retrieval can raise a document serialization failure. `layout` returns a new document. Authored diagrams are preserved by default. Explicit regeneration takes a process or collaboration ID. `draw` uses temporary DI when a document has no diagram.
 
@@ -101,7 +101,7 @@ Use MoonBit `diff_detailed`, JS or Wasm GC `diffDetailed`, or CLI
 Its shape and edge keys follow the order of the drawing arrays. `render_svg_detailed`
 (`renderSvgDetailed` in JS/Wasm GC) adds a `data-di-key` to each selectable SVG group.
 Use `MoveDi` or `ResizeDi` with both keys to edit one representation.
-Anonymous keys beginning with `#` describe document order in the current drawing.
+Anonymous keys have the form `#<DI kind>/<semantic reference>/<zero-based occurrence>` in document order among anonymous peers of that kind and reference on the diagram.
 Refresh them after structural edits. The workbench uses the representation selected on the canvas or in the element list.
 
 In the Modeler, Shift-click to toggle elements in the selection or use **Select area** to draw a selection rectangle. Drag a selected shape or use the arrow keys to move the group. Delete applies to the full selection in one step.
@@ -129,21 +129,6 @@ Use `Simulator::step_inclusive` or `step({ choices })` to supply an outgoing sub
 
 A non-interrupting boundary timer with a single standard inline literal duration fires once per host activation. The duration starts with `P`. Date components, when present, use `Y`, `M`, `D` in that order. Time components follow `T` and use `H`, `M`, `S` in that order. Each value starts with ASCII integer digits, and seconds can include a period followed by fractional digits. At least one digit must be nonzero. Examples include `P1D`, `PT0H15M`, and `PT0.5S`. Supported timers with cycles, references, or duration text outside this syntax remain manually repeatable.
 
-The key is the authored DI ID when available. Otherwise it has the form
-`#<DI kind>/<semantic reference>/<zero-based occurrence>` within a diagram,
-counting only anonymous peers of the same kind and reference in document
-order. Inserting or reordering anonymous peers can change their keys.
-The default diff API and CLI JSON retain their existing shape.
-
 Load the Wasm GC binding with `loadBpmn(bytes)` from `dist/bindings/wasm.mjs` in a host that supports Wasm GC and JS string builtins. It returns the same API. Both bindings ship TypeScript declarations. Failed binding calls throw `BpmnError` with a structured diagnostic.
 
-## Behavior supported
-
-- The XML model retains ordered content, unknown attributes and subtrees, namespaces, and existing DI through edits. Known references resolve within the document. Unresolved references remain in XML and receive diagnostics.
-- Both pinned lint presets are available. Per-rule severities can be set to `error`, `warning`, or `off`. As in the upstream lint rules, incoming and outgoing checks read the corresponding explicit BPMN reference properties.
-- Automatic layout covers flow nodes, expanded subprocesses, boundary events, pools, lanes, sequence flows, message flows, annotations, and associations. It reports unsupported notation and missing endpoints. Routes use orthogonal segments. Dense diagrams may require manual rerouting.
-- The editor supports the common activities, gateways, events, annotations, pools, and lanes exposed by the palette. Undo and redo restore the exact serialized document. Moving and resizing reroute affected edges on the selected diagram. Reconnecting updates all diagram representations of the edge. Input and output data associations use the visual owner and the data-side reference. Changing the owner requires one compatible authored port on the new owner in the same flow scope.
-- Camunda 7 and Zeebe descriptors load together. The properties panel covers common BPMN fields, Camunda attributes, and Zeebe job settings. Template application supports fixed/default values for common Camunda 8 bindings. Replacing an imported template requires its previous definition to identify the fields it owns. Template fields support typed conditions and host-generated UUIDs for supported bindings. Task-type changes preserve compatible authored fields and reject incompatible retained data.
-- Simulation steps ordinary tasks, start and end events, explicit exclusive choices, parallel splits and joins, expanded subprocesses, and manual catches. A plain none intermediate throw in a top-level process follows its sole unconditional sequence flow on **Step**, without a trigger or side effect. It must have one unconditional incoming sequence flow. Throws with event definitions, data mappings, extension behavior, or ambiguous routes remain unsupported. Simulation records transitions using a snapshot of the model. Unsupported BPMN execution behavior receives diagnostics.
-
-See [verification and coverage](compat/README.md) for phase checks and upstream comparison boundaries. See [upstream provenance](upstream/README.md) for version and license records.
+See the [functional coverage matrix](compat/functional-coverage.md) for supported behavior, limitations and evidence, [verification guide](compat/README.md) for local checks, and [upstream provenance](upstream/README.md) for third-party notices.

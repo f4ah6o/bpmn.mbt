@@ -26,19 +26,10 @@ intake.bpmn の Review に Task を追加する場合、現在の API は Create
 
 既存要素の型変更。
 
-## 提案する方針
-
-既存の要素作成・接続検証を候補文書の同一トランザクションで再利用する。
-
 ## 受け入れ条件
 
 - [x] Review の後ろに Task と SequenceFlow が生成され、同一スコープ内に配置される。
 - [x] 一度の Undo/Redo で両方が戻る。接続が拒否される場合は XML と履歴が一致する。
-
-## テスト計画
-
-`npm run build` の後に `node compat/functional-probes.mjs commands` を実行する。
-実装後は上記の受け入れ条件を回帰テストに追加し、固定版の検証元と比較する。
 
 ## リスク
 

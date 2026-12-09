@@ -1,7 +1,6 @@
 # Auto-placement の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: feat/20261202-modeler-auto-place
@@ -17,10 +16,6 @@ AutoPlace chooses a candidate position and appends the new element through model
 ## 問題
 
 Append accepts explicit coordinates. Layout generates DI for a diagram, but the append operation does not search for nearby free space.
-
-## 目標
-
-既存図形と所属レーンを考慮する候補選択を MoonBit で検証する。配置できない場合の診断と決定性を確認する。
 
 ## 対象外
 

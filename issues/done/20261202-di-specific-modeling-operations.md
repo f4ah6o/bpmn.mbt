@@ -26,18 +26,10 @@ Branch: feat/20261202-di-specific-modeling-operations
 
 エディターとレンダラーのアーキテクチャ全体の刷新。
 
-## 提案する方針
-
-図面と DI 表現を識別する選択方法を追加し、Move・Resize・関連する操作に渡す。既存の意味 ID API を維持し、ID がない場合の指定と曖昧性も定義する。
-
 ## 受け入れ条件
 
 - [x] 同じ意味要素の二つ目を指定して移動またはリサイズすると、その図形と該当経路だけが変わる。
 - [x] 意味 ID の既存呼び出し、複数平面、匿名 DI、Undo/Redo、Native・JS・Wasm GC の出力を検証する。
-
-## テスト計画
-
-`npm test` でビルドした後に `node compat/functional-probes.mjs reviewRouting` で現在の動作を再現する。実装後は受け入れ条件を回帰テストに追加する。
 
 ## リスク
 

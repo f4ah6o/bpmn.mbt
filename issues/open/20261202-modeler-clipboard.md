@@ -1,7 +1,6 @@
 # Copy, cut and paste の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: feat/20261202-modeler-clipboard
@@ -17,10 +16,6 @@ Copy serializes a selection tree, and paste reconstructs it in the destination. 
 ## 問題
 
 The command API and workbench have no BPMN clipboard operation.
-
-## 目標
-
-MoonBit でクリップボード用の断片を扱い、ID と内部参照を置換する。未知 XML と DI を保存し、外部参照の扱いを明示する。カットと貼り付けをそれぞれ一履歴で確定する。
 
 ## 対象外
 

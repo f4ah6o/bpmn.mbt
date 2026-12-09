@@ -1,7 +1,6 @@
 # Reparenting across lanes and containers の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-03
 Branch: feat/20261202-modeler-reparent

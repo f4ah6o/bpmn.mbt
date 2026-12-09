@@ -23,6 +23,14 @@ jobs:
       - run: bash scripts/install-ci-moon.sh
       - run: moon update
       - run: npm ci
+      - name: Verify generated descriptors, registry and license notices
+        run: |
+          npm run generate
+          changes=$(git status --porcelain --untracked-files=all -- upstream/schema upstream/licenses bpmn_moddle/schema_generated.mbt)
+          if [[ -n "$changes" ]]; then
+            echo "$changes"
+            exit 1
+          fi
       - run: npx playwright install --with-deps chromium
       - if: inputs.update-viewer-snapshots
         name: Render candidate Viewer baselines

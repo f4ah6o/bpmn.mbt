@@ -18,25 +18,13 @@ Diagram-js snaps drag coordinates to guides and grid spacing. BPMN behavior adju
 
 Keyboard nudging uses explicit steps. Dragging has no grid toggle or geometry guides.
 
-## 目標
-
-グリッドの有効化と端点・中心線へのガイドを扱う。選択中の複数対象を同じ差分で移動でき、数値入力の精度を保つ。
-
 ## 対象外
 
 外部 JavaScript API との互換性。境界イベントのドッキングやコンテナ移動、リサイズ、配置時のスナップ。
 
-## 提案する方針
-
-編集上の制約と履歴は既存の MoonBit コマンドに任せる。Workbench はドラッグ時だけ現在の図面の DI を参照し、20 図面単位のグリッドか、近傍の端・中心線に入力を補正する。ガイドの距離は表示上のピクセルで判定し、選択中の図形はガイド候補から外す。
-
 ## 受け入れ条件
 
 - [x] グリッドの有効化と端点・中心線へのガイドを扱う。選択中の複数対象を同じ差分で移動でき、数値入力の精度を保つ。
-
-## テスト計画
-
-Drag a task near another task edge and near a grid point with snapping enabled and disabled. Native、JS、Wasm GC の編集結果と、必要なブラウザー操作を検証する。
 
 ## リスク
 

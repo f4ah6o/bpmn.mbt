@@ -1,7 +1,6 @@
 # Atomic bulk move and delete の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: feat/20261202-modeler-bulk-edit
@@ -17,10 +16,6 @@ Bulk move and delete execute compound modeling commands with unified history and
 ## 問題
 
 The editor commits one command per history entry. The workbench invokes single-target move and delete.
-
-## 目標
-
-順序付きの編集を MoonBit の一履歴で確定する。接続を含む移動、連結した要素の削除、後続操作の失敗時の完全復元を検証する。
 
 ## 対象外
 

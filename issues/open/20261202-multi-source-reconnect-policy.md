@@ -1,7 +1,6 @@
 # R10-P2-01 複数入力の再接続で変更する参照を明示する
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: fix/20261202-multi-source-reconnect-policy
@@ -17,10 +16,6 @@ PR #10 のレビュー指摘 R10-P2-01。
 ## 問題
 
 複数の sourceRef があるデータ関連で、接続元を指定する再接続が暗黙に先頭の参照を変更する。
-
-## 目標
-
-複数 sourceRef に対する再接続が、文書化した対象を更新するか、明瞭な診断とともに原子的に失敗する。
 
 ## 対象外
 

@@ -1,7 +1,6 @@
 # Multi-selection and lasso の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: feat/20261202-modeler-multi-selection
@@ -17,10 +16,6 @@ Selection accepts multiple elements and additive selection. Lasso includes shape
 ## 問題
 
 The workbench maintains one semantic ID and one optional DI key. Selecting another shape replaces the selection.
-
-## 目標
-
-同じ図面で加算選択と矩形選択を使い、DI キーの集合を操作できる。選択解除と別図面への切り替えを検証する。
 
 ## 対象外
 

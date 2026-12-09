@@ -1,7 +1,6 @@
 # Context Pad and Replace Menu の Modeler 対応
 
 Status: open
-Model: unknown
 Created: 2026-12-02
 Updated: 2026-12-02
 Branch: feat/20261202-modeler-context-replace
@@ -17,10 +16,6 @@ Context Pad offers contextual actions. Replace Menu provides BPMN-specific group
 ## 問題
 
 The inspector offers append, delete and supported concrete task replacements. There is no canvas Context Pad or general event and gateway replacement menu.
-
-## 目標
-
-選択中の要素に適用可能な操作を表示し、キーボードから利用できる。イベント・ゲートウェイの置換互換性と診断を MoonBit で検証する。
 
 ## 対象外
 

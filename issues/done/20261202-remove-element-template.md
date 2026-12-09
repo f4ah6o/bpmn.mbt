@@ -26,19 +26,10 @@ vendor-template.json を Work に適用した後、removeTemplate は invalid-co
 
 値を維持したままリンクのみを解除する操作。
 
-## 提案する方針
-
-現在のテンプレート ID と版を照合し、既存の所有フィールド判定を再利用する。
-
 ## 受け入れ条件
 
 - [x] queue ヘッダーなど所有値とテンプレートの識別情報が削除され、無関係な拡張は残る。
 - [x] 定義を照合できない場合は変更を止め、成功時は Undo/Redo を検証する。
-
-## テスト計画
-
-`npm run build` の後に `node compat/functional-probes.mjs templates` を実行する。
-実装後は上記の受け入れ条件を回帰テストに追加し、固定版の検証元と比較する。
 
 ## リスク
 

@@ -71,7 +71,7 @@
           "../internal/render/render.mbt"
         ]
       },
-      "evidence": "[Notation inventory](notation.md), “DI glyph variants” and “notation distinguishes” in [differential.test.mjs](differential.test.mjs), and the process [Viewer snapshot](viewer-snapshots.spec.mjs).",
+      "evidence": "“DI glyph variants” and “notation distinguishes” in [differential.test.mjs](differential.test.mjs), and the process [Viewer snapshot](viewer-snapshots.spec.mjs).",
       "issues": []
     },
     {

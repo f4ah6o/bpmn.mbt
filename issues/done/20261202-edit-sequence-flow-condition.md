@@ -26,19 +26,10 @@ intake.bpmn の ToApprove は conditionExpression を読み書きで保持する
 
 式の実行とシミュレータの条件評価。
 
-## 提案する方針
-
-条件式の子要素を扱い、型と式言語の既存指定を保持する。
-
 ## 受け入れ条件
 
 - [x] 明示式の取得、編集、保存と再読込で式本文が一致する。
 - [x] 式の編集後に無関係の XML が残り、Undo/Redo が XML を復元する。
-
-## テスト計画
-
-`npm run build` の後に `node compat/functional-probes.mjs properties` を実行する。
-実装後は上記の受け入れ条件を回帰テストに追加し、固定版の検証元と比較する。
 
 ## リスク
 
