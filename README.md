@@ -2,6 +2,30 @@
 
 A MoonBit toolkit for reading, verifying, laying out, comparing, and editing BPMN 2.0 diagrams. The browser workbench runs the same core through the JavaScript binding and reads local files in the browser.
 
+## Install from npm
+
+```sh
+npm install @f12o/bpmn
+```
+
+In a Node.js ES module, both bindings can read and write the same process:
+
+```js
+import { readFile } from 'node:fs/promises';
+import { bpmn } from '@f12o/bpmn';
+import { loadBpmn } from '@f12o/bpmn/wasm';
+
+const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  targetNamespace="urn:example"><process id="Process_1"/></definitions>`;
+console.log(bpmn.stringify(bpmn.parse(xml)));
+
+const bytes = await readFile(new URL(import.meta.resolve('@f12o/bpmn/core.wasm')));
+const wasm = await loadBpmn(bytes);
+console.log(wasm.stringify(wasm.parse(xml)));
+```
+
+The npm package uses calendar versions such as `2027.1.0`. The MoonBit module has its own version.
+
 ## Run locally
 
 CI uses MoonBit compiler `1.0.0-rc1+3c0520448` and Node.js `26.14.0` on Linux x64. Local builds also require a native C toolchain.
@@ -59,7 +83,7 @@ See the [MoonBit interface](pkg.generated.mbti) and [JavaScript and Wasm declara
 Create an `Editor` to apply typed commands and use `undo` and `redo`. The editor owns its document, and `Editor::document` returns an independent copy. Both construction and retrieval can raise a document serialization failure. `layout` returns a new document. Authored diagrams are preserved by default. Explicit regeneration takes a process or collaboration ID. `draw` uses temporary DI when a document has no diagram.
 
 ```js
-import { bpmn } from './dist/bindings/js.mjs';
+import { bpmn } from '@f12o/bpmn';
 
 const before = bpmn.parse(xml);
 const withDi = bpmn.layout(before);

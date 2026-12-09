@@ -1,0 +1,76 @@
+name: Publish npm package
+on:
+  push:
+    tags: [latest]
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  publish:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify target and find its existing release tag
+        id: target
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/main:refs/remotes/origin/main --tags
+          git merge-base --is-ancestor HEAD origin/main
+          mapfile -t versions < <(git tag --points-at HEAD | grep -Ex '[0-9]{4}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)')
+          (( ${#versions[@]} <= 1 )) || { echo 'Multiple release tags on target'; exit 1; }
+          echo "existing=${versions[0]-}" >> "$GITHUB_OUTPUT"
+
+      - name: Allocate Tokyo calendar version
+        if: steps.target.outputs.existing == ''
+        id: calver
+        uses: f4ah6o/calver-action@d52d460544cb0174c02020dcfae3f73b334fb3a8 # 2026.9.0
+        with:
+          format: YYYY.MM.PATCH
+          timezone: Asia/Tokyo
+          create_tag: 'false'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.14.0'
+          cache: npm
+      - run: bash scripts/install-ci-moon.sh
+      - run: moon update
+      - run: npm ci
+      - run: npm run build:bindings
+
+      - name: Pack and test the release archive
+        env:
+          VERSION: ${{ steps.target.outputs.existing || steps.calver.outputs.version }}
+        run: |
+          npm version --no-git-tag-version "$VERSION"
+          filename=$(npm pack --silent --pack-destination "$RUNNER_TEMP")
+          archive="$RUNNER_TEMP/$filename"
+          bash scripts/check-npm-install.sh "$archive"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Reserve the verified version on the target commit
+        if: steps.target.outputs.existing == ''
+        run: git push origin "HEAD:refs/tags/$VERSION"
+
+      - name: Publish the verified archive and reconcile the registry result
+        run: |
+          state=$(node scripts/npm-release-state.mjs "$VERSION" "$ARCHIVE" before)
+          if [[ "$state" == absent ]]; then
+            npm publish "$ARCHIVE" --tag latest --access public || echo 'Checking npm after uncertain publish'
+          fi
+          node scripts/npm-release-state.mjs "$VERSION" "$ARCHIVE" verify
+          git fetch origin "refs/tags/$VERSION"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(git rev-parse HEAD)"
+          bash scripts/check-npm-install.sh "@f12o/bpmn@$VERSION"

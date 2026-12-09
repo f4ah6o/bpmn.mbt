@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Install either an absolute tarball path or an exact registry version in isolation.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+project=$(mktemp -d)
+trap 'rm -rf "$project"' EXIT
+cd "$project"
+echo '{"private":true,"type":"module"}' > package.json
+npm install --registry=https://registry.npmjs.org --cache "$project/cache" --ignore-scripts --no-audit --no-fund "$1"
+
+cat > smoke.mjs <<'JS'
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { bpmn } from '@f12o/bpmn';
+import { loadBpmn } from '@f12o/bpmn/wasm';
+
+const bytes = await readFile(new URL(import.meta.resolve('@f12o/bpmn/core.wasm')));
+const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><process id="P"/></definitions>';
+for (const api of [bpmn, await loadBpmn(bytes)]) {
+  const saved = api.stringify(api.parse(xml));
+  const reopened = api.parse(saved);
+  assert.ok(reopened.model.elements.some(element => element.id === 'P' && element.tag === 'process'));
+}
+JS
+node smoke.mjs
+cat > types.mts <<'TS'
+import { bpmn, type BpmnApi } from '@f12o/bpmn';
+import { loadBpmn } from '@f12o/bpmn/wasm';
+declare const bytes: ArrayBuffer;
+const wasm: BpmnApi = await loadBpmn(bytes);
+const serialized: string = wasm.stringify(bpmn.parse(''));
+TS
+"$root/node_modules/.bin/tsc" --strict --noEmit --module nodenext --target esnext types.mts

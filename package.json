@@ -1,5 +1,5 @@
 {
-  "name": "bpmn-mbt",
+  "name": "@f12o/bpmn",
   "version": "0.1.0",
   "description": "BPMN 2.0 toolkit and local modeler",
   "scripts": {
@@ -26,7 +26,10 @@
     "url": "git+https://github.com/f4ah6o/bpmn.mbt.git"
   },
   "type": "module",
-  "private": true,
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "devDependencies": {
     "@camunda/zeebe-element-templates-json-schema": "0.47.0",
     "@fontsource/noto-sans-jp": "5.3.1",
