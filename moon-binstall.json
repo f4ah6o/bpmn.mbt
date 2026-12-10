@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/f4ah6o/bpmn.mbt",
+  "packages": [
+    {
+      "package": "cmd",
+      "binary": "bpmn",
+      "pkg-url": "{repo}/releases/download/{version}/{bin}-{target}",
+      "pkg-fmt": "bin"
+    }
+  ]
+}

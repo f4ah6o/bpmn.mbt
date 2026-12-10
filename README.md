@@ -62,6 +62,12 @@ Use **BPMN ↓** to save your edits. SVG, Interoperable BPMN, and preview-layout
 
 ## Native CLI
 
+Install a prebuilt binary with [`moon-binstall`](https://github.com/f4ah6o/moon-binstall):
+
+```sh
+moon binstall f4ah6o/bpmn.mbt
+```
+
 ```sh
 dist/bin/bpmn normalize input.bpmn > normalized.bpmn
 dist/bin/bpmn normalize --interoperable input.bpmn > interoperable.bpmn
