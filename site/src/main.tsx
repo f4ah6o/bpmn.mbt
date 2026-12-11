@@ -393,21 +393,24 @@ function segmentOverlaps(a: Point, b: Point, left: number, top: number, right: n
 }
 
 function Diagram({
-  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey, append, onAppend, onReplaceTask,
+  drawing, shapeKeys, edgeKeys, svg, selection, lintIds, tokenIds, editable, onSelect, onSelectArea, onEdit, onMove, diagramKey, append, onAppend, onReplaceTask, onDeleteTask,
 }: {
   drawing: Drawing; shapeKeys: string[]; edgeKeys: string[]; svg: string; selection: SelectionItem[]; lintIds: Set<string>; tokenIds: Set<string>;
   editable: boolean; onSelect: (id: string, diKey?: string, additive?: boolean) => void; onSelectArea: (items: SelectionItem[]) => void; onEdit: (id: string, diKey?: string) => void;
   onMove: (id: string, point: Point, diKey?: string) => void; diagramKey: string;
   append?: CanvasAppend; onAppend: (source: CanvasAppend) => boolean;
   onReplaceTask: (source: CanvasAppend, type: TaskType) => void;
+  onDeleteTask?: () => boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const appendButton = useRef<HTMLButtonElement>(null);
   const taskKindButton = useRef<HTMLButtonElement>(null);
   const taskKindOptions = useRef<HTMLDivElement>(null);
+  const deleteTaskButton = useRef<HTMLButtonElement>(null);
   const [openTaskKind, setOpenTaskKind] = useState<CanvasAppend>();
   const taskKind = append?.taskType;
   const taskKindOpen = Boolean(taskKind && openTaskKind === append);
+  const canDeleteTask = Boolean(onDeleteTask);
   const drag = useRef<DiagramPointer | null>(null);
   const pan = useRef<PanPointer | null>(null);
   const lasso = useRef<{ start: Point; rect: SVGRectElement } | null>(null);
@@ -453,17 +456,26 @@ function Diagram({
     if (!append || !viewport || !button) return;
     const kindButton = taskKindButton.current;
     const options = taskKindOptions.current;
+    const deleteButton = deleteTaskButton.current;
     function hideTaskKind() {
       if (document.activeElement === kindButton || options?.contains(document.activeElement)) closeTaskKind();
       kindButton?.removeAttribute('data-positioned');
       options?.removeAttribute('data-positioned');
     }
+    function hideDeleteTask() {
+      if (deleteButton && document.activeElement === deleteButton) viewport?.focus({ preventScroll: true });
+      deleteButton?.removeAttribute('data-positioned');
+    }
+    function hideControls() {
+      button?.removeAttribute('data-positioned');
+      hideTaskKind();
+      hideDeleteTask();
+    }
     const root = viewport.querySelector('svg');
     const shapes = Array.from(root?.querySelectorAll<SVGGElement>('[data-element]:not([data-kind="edge"])') ?? []);
     const group = shapes.find(group => group.dataset.diKey === append.shapeKey);
     if (!root || !group) {
-      button.removeAttribute('data-positioned');
-      hideTaskKind();
+      hideControls();
       return;
     }
     const { x, y, width, height } = append.bounds;
@@ -477,8 +489,7 @@ function Diagram({
       const matrix = group.getScreenCTM();
       const rootMatrix = root.getScreenCTM();
       if (!matrix || !rootMatrix) {
-        button.removeAttribute('data-positioned');
-        hideTaskKind();
+        hideControls();
         return;
       }
       const frame = viewport.getBoundingClientRect();
@@ -488,8 +499,7 @@ function Diagram({
       const start = new DOMPoint(x, y).matrixTransform(matrix);
       const end = new DOMPoint(x + width, y + height).matrixTransform(matrix);
       if (start.x >= frame.right || end.x <= frame.left || start.y >= frame.bottom || end.y <= frame.top) {
-        button.removeAttribute('data-positioned');
-        hideTaskKind();
+        hideControls();
         return;
       }
       const right = frame.right - size.width - gap;
@@ -571,20 +581,29 @@ function Diagram({
           menuCandidates.find(area => !overlaps(area, candidate));
         return Boolean(menu);
       });
-      if (!menu || !trigger) {
-        hideTaskKind();
-        return;
-      }
-      for (const [control, point] of [[kindButton, trigger], [options, menu]] as const) {
-        control.style.setProperty('--kind-left', point.x - frame.left + 'px');
-        control.style.setProperty('--kind-top', point.y - frame.top + 'px');
+      const place = (control: HTMLElement, point: DOMRect) => {
+        control.style.setProperty('--control-left', point.x - frame.left + 'px');
+        control.style.setProperty('--control-top', point.y - frame.top + 'px');
         control.setAttribute('data-positioned', '');
+      };
+      if (trigger && menu) {
+        place(kindButton, trigger);
+        place(options, menu);
+        hitAreas.push(trigger, menu);
+      } else {
+        hideTaskKind();
+      }
+      if (deleteButton) {
+        const area = candidatesFor(deleteButton.getBoundingClientRect(), true).find(safe);
+        if (area) place(deleteButton, area);
+        else hideDeleteTask();
       }
     };
     position();
     const observer = new ResizeObserver(position);
     observer.observe(viewport);
     observer.observe(button);
+    if (deleteButton) observer.observe(deleteButton);
     if (kindButton && options) {
       observer.observe(kindButton);
       observer.observe(options);
@@ -595,7 +614,7 @@ function Diagram({
       observer.disconnect();
       document.fonts.removeEventListener('loadingdone', position);
     };
-  }, [append, drawing.edges, svg, view]);
+  }, [append, canDeleteTask, drawing.edges, svg, view]);
 
   function zoom(scale: number) {
     setView((before) => {
@@ -855,6 +874,18 @@ function Diagram({
             }}>{label}</button>)}
         </div>
       </div>}
+      {canDeleteTask && <button type="button" class="canvas-delete-task danger" ref={deleteTaskButton}
+        // A gesture that starts on the diagram can still move across this button.
+        onPointerDown={event => event.stopPropagation()}
+        onKeyDown={event => {
+          if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
+          if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        }}
+        onClick={() => {
+          if (lasso.current || pan.current || drag.current?.moved) return;
+          if (onDeleteTask?.()) stage.current?.focus({ preventScroll: true });
+        }}
+      >Delete task</button>}
     </div>
   </>;
 }
@@ -1350,6 +1381,11 @@ function App() {
       setError(errorText(error));
       return false;
     }
+  }
+
+  function deleteSelectedElement() {
+    if (!editable || !entry || settingsProcess || selection.length !== 1) return false;
+    return apply({ type: 'delete', id: selected });
   }
 
   function address(diKey: string): DiAddress | undefined {
@@ -1911,6 +1947,7 @@ function App() {
             }, 'User task appended', diagramKey)}
             onReplaceTask={({ source, diagramKey }, type) =>
               apply({ type: 'replaceTask', id: source, elementType: type }, 'Task type changed', diagramKey)}
+            onDeleteTask={append?.taskType && selection.length === 1 && !settingsProcess ? deleteSelectedElement : undefined}
             diagramKey={generation + ':' + diagramKey} />
           <div class="canvas-footer"><span>{selection.length > 1 ? selection.length + ' selected' : selected ? displayName(entry) : 'Nothing selected'}</span>
             <span role="status">{message || (editable ? 'Drag to move · F2 to rename' : 'Drag the background to pan')}</span></div>
@@ -2007,7 +2044,7 @@ function App() {
                       defaultValue={savedAnnotationBody} onInput={(event) => setLabelDraft(event.currentTarget.value)} />}
                   </label>
                   <div class="button-group"><button type="submit">Save name</button>
-                    <button type="button" class="danger" onClick={() => apply({ type: 'delete', id: selected })}>Delete</button></div>
+                    <button type="button" class="danger" onClick={deleteSelectedElement}>Delete</button></div>
                 </form>
                 {selectionShape && <details key={'size-' + (selectedDi || selected)}>
                   <summary>Size and position</summary>

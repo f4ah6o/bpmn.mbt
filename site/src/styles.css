@@ -81,7 +81,7 @@ small { font-size: .78rem; color: var(--muted); }
 .stage:not(:has(.selected[data-element][transform])) .canvas-append[data-positioned] {
   top: var(--append-top); left: var(--append-left); visibility: visible;
 }
-.canvas-kind-trigger, .canvas-kind-options {
+.canvas-kind-trigger, .canvas-kind-options, .canvas-delete-task {
   position: absolute; top: 0; left: 0; width: max-content; visibility: hidden;
 }
 .canvas-kind-trigger {
@@ -99,9 +99,10 @@ small { font-size: .78rem; color: var(--muted); }
 }
 .stage:not(:has(.selected[data-element][transform])) :is(
   .canvas-kind-trigger[data-positioned],
-  .canvas-task-kind[data-open] .canvas-kind-options[data-positioned]
+  .canvas-task-kind[data-open] .canvas-kind-options[data-positioned],
+  .canvas-delete-task[data-positioned]
 ) {
-  top: var(--kind-top); left: var(--kind-left); visibility: visible;
+  top: var(--control-top); left: var(--control-left); visibility: visible;
 }
 .stage [data-element] { cursor: pointer; }
 .stage [data-kind="edge"] polyline { pointer-events: bounding-box; }
