@@ -1119,6 +1119,34 @@ fn svg_shape(
 }
 
 ///|
+fn polyline_midpoint(points : Array[Point]) -> Point? {
+  guard points.get(0) is Some(first) else { return None }
+  let lengths = []
+  let mut total = 0.0
+  for i in 1..<points.length() {
+    let start = points[i - 1]
+    let end = points[i]
+    let length = @math.hypot(end.x - start.x, end.y - start.y)
+    lengths.push(length)
+    total += length
+  }
+  let mut remaining = total / 2.0
+  for i, length in lengths {
+    if length > 0.0 && remaining <= length {
+      let start = points[i]
+      let end = points[i + 1]
+      let fraction = remaining / length
+      return Some({
+        x: start.x + (end.x - start.x) * fraction,
+        y: start.y + (end.y - start.y) * fraction,
+      })
+    }
+    remaining -= length
+  }
+  Some(first)
+}
+
+///|
 fn svg_edge(
   out : StringBuilder,
   edge : Edge,
@@ -1180,12 +1208,9 @@ fn svg_edge(
       "\" fill=\"none\" stroke=\"white\" stroke-width=\"2\"/>",
     )
   }
-  if edge.kind == "message" && edge.marker != "" {
-    let i = edge.points.length() / 2
-    let center : Point = {
-      x: (edge.points[i].x + edge.points[i - 1].x) / 2.0,
-      y: (edge.points[i].y + edge.points[i - 1].y) / 2.0,
-    }
+  if edge.kind == "message" &&
+    edge.marker != "" &&
+    polyline_midpoint(edge.points) is Some(center) {
     let filled = edge.marker == "non_initiating"
     out.write_string(
       "<g transform=\"translate(" +
