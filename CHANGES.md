@@ -4,6 +4,8 @@
 
 ### Added
 
+- Delete an eligible single task and its attached sequence flows directly from the Modeler canvas. One Undo restores the task and its connections. [Issue](issues/open/20261202-modeler-context-replace.md)
+
 - Step through a plain none intermediate throw as a milestone in Modeler or Viewer simulation. It records the transition without waiting for an external trigger or changing the BPMN.
 
 - Use **Save BPMN with preview layout** in the Modeler to download a BPMN file with the displayed layout for an eligible single process without diagram information. The open document keeps its original layout state.
