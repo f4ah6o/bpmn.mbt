@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- Center Message Flow envelopes halfway along the drawn line, including when waypoints are unevenly spaced.
+
 - Standard BPMN exclusive gateways display the X marker when the standard BPMN DI `isMarkerVisible` attribute contains `true` or `1` with surrounding XML whitespace.
 
 - Moving selected tasks together with the keyboard or pointer preserves the waypoints and explicit label positions of unambiguous sequence flows between them. [Issue](issues/open/20261202-modeler-bulk-edit.md)
