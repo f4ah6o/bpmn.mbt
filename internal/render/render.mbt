@@ -40,6 +40,87 @@ fn boundary_interrupting(doc : Document, event : @model.Entry) -> Bool {
 }
 
 ///|
+fn gateway_marker_standard_kind(
+  doc : Document,
+  entry : @model.Entry,
+  uri : String,
+  canonical_kind : String,
+) -> Bool {
+  guard entry.kind == canonical_kind else { return false }
+  guard entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(value) else {
+    return true
+  }
+  // The index can fall back to the tag kind when an explicit type is unresolved.
+  let value = value.trim(chars=" \t\r\n")
+  let (prefix, local_name) = match value.split_once(":") {
+    Some((prefix, local_name)) => {
+      let prefix = prefix.to_owned()
+      guard @model.valid_id(prefix) else { return false }
+      (prefix, local_name.to_owned())
+    }
+    None => ("", value.to_owned())
+  }
+  @model.valid_id(local_name) &&
+  entry.scope.get(prefix) == Some(uri) &&
+  doc.registry.xsi_type(uri, local_name) == Some(canonical_kind)
+}
+
+///|
+fn gateway_marker_visible(
+  doc : Document,
+  shape : @model.Entry,
+  target : @model.Entry,
+) -> Bool {
+  let name = "isMarkerVisible"
+  if is_true(doc, shape, name) {
+    return true
+  }
+  guard gateway_marker_standard_kind(
+      doc, target, @model.bpmn, "bpmn:ExclusiveGateway",
+    ) &&
+    gateway_marker_standard_kind(doc, shape, @model.bpmndi, "bpmndi:BPMNShape") else {
+    return false
+  }
+  // Match Document::attribute's first property, including body properties.
+  let selected = doc.registry
+    .properties(shape.kind)
+    .iter()
+    .find_first(p => p.name == name && (p.attribute || p.body))
+  guard selected is Some(property) &&
+    property.uri == @model.bpmndi &&
+    property.kind == "Boolean" &&
+    property.attribute &&
+    !property.body &&
+    property.override_type == "" &&
+    property.override_name == "" &&
+    doc.attribute_uri(shape, property) == "" &&
+    doc.registry.type_by_name(shape.kind) is Some(declaration) &&
+    declaration.properties.any(own => physical_equal(own, property)) else {
+    return false
+  }
+  guard shape.node.attributes
+    .iter()
+    .find_first(attr => attr.name_part == name && attr.uri == "")
+    is Some(attribute) &&
+    attribute.qualified == name &&
+    attribute.value.trim(chars=" \t\r\n") is ("true" | "1") else {
+    return false
+  }
+  // Descriptor entries can replace either built-in declaration by key.
+  !doc.extensions.any(descriptor => {
+    let prefix = @schema.string(@schema.get(descriptor, "prefix"))
+    @schema.array(@schema.get(descriptor, "types")).any(entry => {
+      let type_name = @schema.string(@schema.get(entry, "name"))
+      type_name == shape.kind ||
+      type_name == target.kind ||
+      (prefix == "bpmndi" && type_name == "BPMNShape") ||
+      (prefix == "bpmn" && type_name == "ExclusiveGateway")
+    })
+  })
+}
+
+///|
 #derive(ToJson)
 pub(all) struct Shape {
   id : String
@@ -463,7 +544,7 @@ pub fn draw_detailed(
             expanded: @di.shape_is_expanded(element),
             horizontal: element.node.get("isHorizontal") is None ||
             is_true(active, element, "isHorizontal"),
-            marked: is_true(active, element, "isMarkerVisible"),
+            marked: gateway_marker_visible(active, element, target),
             pool_with_process: kind(target, "Participant") &&
             node_ref(active, target, "processRef") != "",
             band_message: if band != "" &&
