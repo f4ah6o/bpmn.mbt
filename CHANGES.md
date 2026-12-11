@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- Standard BPMN exclusive gateways display the X marker when the standard BPMN DI `isMarkerVisible` attribute contains `true` or `1` with surrounding XML whitespace.
+
 - Moving selected tasks together with the keyboard or pointer preserves the waypoints and explicit label positions of unambiguous sequence flows between them. [Issue](issues/open/20261202-modeler-bulk-edit.md)
 
 - Manually triggering a standard inline boundary timer in the Simulator keeps the host active when an unqualified `cancelActivity` value of `false` or `0` has surrounding XML whitespace (space, tab, line feed, or carriage return). Use **Interoperable BPMN ↓** to export canonical Boolean spellings for interchange.
