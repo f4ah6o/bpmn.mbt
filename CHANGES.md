@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- BPMN shapes use a valid standard background color ahead of legacy fill regardless of XML attribute order.
+
 - Show BPMN Group captions from the referenced category value.
 
 - Show the boxed plus marker on BPMN Call Activities even when the diagram sets `isExpanded="true"`.

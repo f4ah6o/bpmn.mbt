@@ -202,6 +202,19 @@ fn color(node : @tree.Element, names : Array[String]) -> String {
 }
 
 ///|
+fn shape_fill(node : @tree.Element) -> String {
+  let background = node.get(
+    "background-color",
+    uri="http://www.omg.org/spec/BPMN/non-normative/color/1.0",
+  )
+  if background is Some(value) && safe_color(value) {
+    value
+  } else {
+    color(node, ["fill", "background-color"])
+  }
+}
+
+///|
 fn shape_kind(doc : Document, entry : @model.Entry) -> String {
   if is_a(doc, entry, "Event") {
     if kind(entry, "StartEvent") {
@@ -639,7 +652,7 @@ pub fn draw_detailed(
             label_style: label_style(active, element),
             symbol,
             fill: {
-              let paint = color(element.node, ["fill", "background-color"])
+              let paint = shape_fill(element.node)
               if paint == "" && band.has_suffix("non_initiating") {
                 "#d0d0d0"
               } else {
