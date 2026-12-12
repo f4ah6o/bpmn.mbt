@@ -219,6 +219,23 @@ fn shape_fill(node : @tree.Element) -> String {
 }
 
 ///|
+fn shape_stroke(node : @tree.Element) -> String {
+  let border = node.get(
+    "border-color",
+    uri="http://www.omg.org/spec/BPMN/non-normative/color/1.0",
+  )
+  let legacy = node.get("stroke", uri="http://bpmn.io/schema/bpmn/biocolor/1.0")
+  if border is Some(value) &&
+    safe_color(value) &&
+    legacy is Some(legacy_value) &&
+    safe_color(legacy_value) {
+    value
+  } else {
+    color(node, ["stroke", "border-color"])
+  }
+}
+
+///|
 fn shape_kind(doc : Document, entry : @model.Entry) -> String {
   if is_a(doc, entry, "Event") {
     if kind(entry, "StartEvent") {
@@ -663,7 +680,7 @@ pub fn draw_detailed(
                 paint
               }
             },
-            stroke: color(element.node, ["stroke", "border-color"]),
+            stroke: shape_stroke(element.node),
           })
         } else if element.kind == "bpmndi:BPMNEdge" {
           let points = element.node.children().filter_map(waypoint)
