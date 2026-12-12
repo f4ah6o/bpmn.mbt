@@ -357,6 +357,68 @@ fn label_style(doc : Document, element : @model.Entry) -> LabelStyle {
 }
 
 ///|
+fn group_caption_kind(doc : Document, entry : @model.Entry) -> String? {
+  guard entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(value) else {
+    return Some(entry.kind)
+  }
+  // The index can fall back to the tag kind for an untrimmed explicit type.
+  let value = value.trim(chars=" \t\r\n")
+  let (prefix, local_name) = match value.split_once(":") {
+    Some((prefix, local_name)) => {
+      let prefix = prefix.to_owned()
+      guard @model.valid_id(prefix) else { return None }
+      (prefix, local_name.to_owned())
+    }
+    None => ("", value.to_owned())
+  }
+  guard @model.valid_id(local_name) && entry.scope.get(prefix) is Some(uri) else {
+    return None
+  }
+  doc.registry.xsi_type(uri, local_name)
+}
+
+///|
+fn group_caption(doc : Document, group : @model.Entry) -> String {
+  let category = doc
+    .references_from(group)
+    .iter()
+    .find_first(fn(reference) {
+      reference.property == "categoryValueRef" &&
+      reference.descriptor.uri == @model.bpmn &&
+      reference.descriptor.kind == "bpmn:CategoryValue"
+    })
+    .bind(fn(reference) { reference.target })
+  guard category is Some(value) &&
+    group_caption_kind(doc, value) is Some(value_kind) &&
+    doc.registry.is_a(value_kind, "bpmn:CategoryValue") else {
+    return ""
+  }
+
+  guard doc.registry
+    .properties(value_kind)
+    .iter()
+    .find_first(fn(property) {
+      property.name == "value" &&
+      property.uri == @model.bpmn &&
+      property.attribute &&
+      !property.body &&
+      property.kind == "String"
+    })
+    is Some(property) else {
+    return ""
+  }
+  if value.node.get(property.name, uri=doc.attribute_uri(value, property))
+    is Some(caption) {
+    return caption
+  }
+  match property.default_value {
+    Some(String(caption)) => caption
+    _ => ""
+  }
+}
+
+///|
 fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
   let marks = []
   if is_true(doc, e, "isCollection") ||
@@ -542,7 +604,12 @@ pub fn draw_detailed(
           shapes.push({
             id: id(target),
             kind: notation,
-            label,
+            label: if kind(target, "Group") &&
+              group_caption_kind(active, target) == Some("bpmn:Group") {
+              group_caption(active, target)
+            } else {
+              label
+            },
             bounds,
             label_bounds,
             expanded: @di.shape_is_expanded(element),
