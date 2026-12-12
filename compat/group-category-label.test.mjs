@@ -106,6 +106,18 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     const xml = fixture(' categoryValueRef="Value"',
       '', '<bpmn:categoryValue id="Value" value="Category caption" xmlns:q="urn:custom" xsi:type="q:DerivedValue"/>');
     assert.equal(drawAndRender(api, xml, extensions).shape.label, 'Category caption');
+    const redefiningExtensions = [{
+      ...extensions[0],
+      types: [{
+        name: 'DerivedValue', superClass: ['bpmn:CategoryValue'],
+        properties: [{ name: 'value', type: 'String', isAttr: true, redefines: 'bpmn:CategoryValue#value' }],
+      }],
+    }];
+    for (const xsiType of ['q:DerivedValue', ' &#x9;q:DerivedValue&#xA;&#xD; ']) {
+      const { shape, svg } = drawAndRender(api, xml.replace('q:DerivedValue', xsiType), redefiningExtensions);
+      assert.equal(shape.label, '', xsiType);
+      assert.doesNotMatch(svg, /<text\b/, xsiType);
+    }
     assert.equal(drawAndRender(api, xml.replace('q:DerivedValue', 'q:CategoryValue'), extensions).shape.label, '');
     const foreign = xml.replace('id="Group"', 'id="Group" name="Foreign name" xmlns:q="urn:custom" xsi:type="q:Group"');
     const { shape, svg } = drawAndRender(api, foreign, extensions);

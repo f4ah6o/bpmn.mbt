@@ -394,7 +394,25 @@ fn group_caption(doc : Document, group : @model.Entry) -> String {
     doc.registry.is_a(value_kind, "bpmn:CategoryValue") else {
     return ""
   }
-  match doc.attribute(value, "bpmn:value") {
+
+  guard doc.registry
+    .properties(value_kind)
+    .iter()
+    .find_first(fn(property) {
+      property.name == "value" &&
+      property.uri == @model.bpmn &&
+      property.attribute &&
+      !property.body &&
+      property.kind == "String"
+    })
+    is Some(property) else {
+    return ""
+  }
+  if value.node.get(property.name, uri=doc.attribute_uri(value, property))
+    is Some(caption) {
+    return caption
+  }
+  match property.default_value {
     Some(String(caption)) => caption
     _ => ""
   }
