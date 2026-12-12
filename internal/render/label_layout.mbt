@@ -234,7 +234,7 @@ fn label_extent(label : LabelLayout, include_bounds : (Bounds) -> Unit) -> Unit 
 }
 
 ///|
-fn shape_label(shape : Shape, group_caption~ : Bool = false) -> LabelLayout {
+fn shape_label(shape : Shape) -> LabelLayout {
   let b = shape.bounds
   let cx = b.x + b.width / 2.0
   let cy = b.y + b.height / 2.0
@@ -280,8 +280,6 @@ fn shape_label(shape : Shape, group_caption~ : Bool = false) -> LabelLayout {
       style,
       anchor="start",
     )
-  } else if group_caption && shape.kind == "group" {
-    place_label(shape.label, cx, b.y + size + 3.0, b.width - 16.0, style)
   } else {
     let center_lines = !(shape.expanded ||
       shape.pool_with_process ||

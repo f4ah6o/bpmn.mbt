@@ -76,12 +76,10 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     ' categoryValueRef="local:Value"',
     ' xmlns:external="urn:group-caption" categoryValueRef="external:Value"',
   ]) {
-    test(`Group centers its local QName caption near the top (${attrs.trim()}) · ${backend}`, () => {
+    test(`Group centers its local QName caption (${attrs.trim()}) · ${backend}`, () => {
       const { shape, svg } = drawAndRender(api, fixture(attrs));
       assert.equal(shape.label, 'Category caption');
-      const caption = svg.match(/<text x="120" y="([^"]+)" text-anchor="middle"[^>]*><tspan[^>]*>Category caption<\/tspan>/);
-      assert.ok(caption, 'caption is horizontally centered');
-      assert.ok(Number(caption[1]) > 40 && Number(caption[1]) <= 64, 'baseline is near the top');
+      assert.match(svg, /<text x="120" y="124" text-anchor="middle"[^>]*><tspan[^>]*>Category caption<\/tspan>/);
     });
   }
 
@@ -112,7 +110,7 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     const foreign = xml.replace('id="Group"', 'id="Group" name="Foreign name" xmlns:q="urn:custom" xsi:type="q:Group"');
     const { shape, svg } = drawAndRender(api, foreign, extensions);
     assert.equal(shape.label, 'Foreign name');
-    assert.match(svg, />Foreign name<\/tspan>/);
+    assert.match(svg, /<text x="120" y="124" text-anchor="middle"[^>]*><tspan[^>]*>Foreign name<\/tspan>/);
   });
 
   for (const [type, namespace, expected] of [
@@ -141,17 +139,17 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
         '<bpmn:categoryValue id="Value" value="Category caption" xmlns:q="urn:custom" xsi:type=" q:DerivedValue "/>');
       const { shape, svg } = drawAndRender(api, xml, extensions);
       assert.equal(shape.label, expected);
-      assert.ok(svg.includes(`>${expected}</tspan>`));
+      assert.match(svg, new RegExp(`<text x="120" y="124" text-anchor="middle"[^>]*><tspan[^>]*>${expected}</tspan>`));
     });
   }
 
-  test(`Group label placement uses the scoped owner type · ${backend}`, () => {
+  test(`Group captions use existing default and authored label positions · ${backend}`, () => {
     const foreign = ' name="Foreign name" xmlns:q="urn:custom" xsi:type="q:Group"';
     const paddedForeign = foreign.replace('q:Group', ' q:Group ');
     for (const [attrs, label, caption, position] of [
       [foreign, '', 'Foreign name', '120" y="124'],
       [paddedForeign, '', 'Foreign name', '120" y="124'],
-      ['', '', 'Category caption', '120" y="55'],
+      ['', '', 'Category caption', '120" y="124'],
       [paddedForeign, authored, 'Foreign name', '85" y="25'],
       ['', authored, 'Category caption', '85" y="25'],
     ]) {
@@ -171,7 +169,9 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
           ['renderSvgDetailed', api.renderSvgDetailed(doc, drawing.diagram_key)],
           ['editor.renderSvgDetailed', editor.renderSvgDetailed(drawing.diagram_key)],
         ]) {
-          assert.match(renderedShape(svg, 'Group'),
+          const group = renderedShape(svg, 'Group');
+          assert.equal((group.match(/<text\b/g) ?? []).length, 1, path);
+          assert.match(group,
             new RegExp(`<text x="${position}"[^>]*><tspan[^>]*>${caption}</tspan>`), path);
         }
         assert.equal(api.stringify(doc), source, 'rendering does not change source or DI');

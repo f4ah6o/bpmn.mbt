@@ -488,7 +488,6 @@ pub fn draw_detailed(
   }
   let shapes = []
   let edges = []
-  let shape_labels = []
   let shape_keys = []
   let edge_keys = []
   if chosen is Some(diagram) {
@@ -583,12 +582,12 @@ pub fn draw_detailed(
           } else {
             @schema.name_part(target.kind)
           }
-          let use_group_caption = kind(target, "Group") &&
-            group_caption_kind(active, target) == Some("bpmn:Group")
-          let shape : Shape = {
+          shape_keys.push(item.key)
+          shapes.push({
             id: id(target),
             kind: notation,
-            label: if use_group_caption {
+            label: if kind(target, "Group") &&
+              group_caption_kind(active, target) == Some("bpmn:Group") {
               group_caption(active, target)
             } else {
               label
@@ -630,10 +629,7 @@ pub fn draw_detailed(
               }
             },
             stroke: color(element.node, ["stroke", "border-color"]),
-          }
-          shape_keys.push(item.key)
-          shapes.push(shape)
-          shape_labels.push(shape_label(shape, group_caption=use_group_caption))
+          })
         } else if element.kind == "bpmndi:BPMNEdge" {
           let points = element.node.children().filter_map(waypoint)
           if points.length() < 2 {
@@ -692,7 +688,7 @@ pub fn draw_detailed(
     }
   }
   let labels = {
-    shapes: shape_labels,
+    shapes: shapes.map(shape_label),
     edges: edges.map(edge_label),
   }
   {
@@ -1303,7 +1299,7 @@ pub fn drawing_svg(
   emit_drawing(
     drawing,
     {
-      shapes: drawing.shapes.map(shape => shape_label(shape)),
+      shapes: drawing.shapes.map(shape_label),
       edges: drawing.edges.map(edge_label),
     },
     shape_keys?,
