@@ -6,8 +6,10 @@ import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const colorUri = 'http://www.omg.org/spec/BPMN/non-normative/color/1.0';
+const biocUri = 'http://bpmn.io/schema/bpmn/biocolor/1.0';
 const background = 'color:background-color="#00ff00"';
 const legacy = 'bioc:fill="#ff0000"';
+const alias = 'bioc:background-color="#ff0000"';
 
 const cases = [
   ['legacy before standard', `${legacy} ${background}`, '#00ff00'],
@@ -15,9 +17,14 @@ const cases = [
   ['standard only', background, '#00ff00'],
   ['legacy only', legacy, '#ff0000'],
   ['aliased standard prefix', `${legacy} xmlns:paint="${colorUri}" paint:background-color="#00ff00"`, '#00ff00'],
+  ['aliased legacy prefix', `${alias} xmlns:bio="${biocUri}" bio:fill="#ff0000" ${background}`, '#00ff00'],
   ['malformed standard color', `color:background-color="#00gg00" ${legacy}`, '#ff0000'],
   ['foreign background', `xmlns:color="urn:foreign" ${background} ${legacy}`, '#ff0000'],
-  ['compatibility alias', 'bioc:background-color="#ff0000"', '#ff0000'],
+  ['compatibility alias', alias, '#ff0000'],
+  ['compatibility alias before standard without legacy fill', `${alias} ${background}`, '#ff0000'],
+  ['standard before compatibility alias without legacy fill', `${background} ${alias}`, '#00ff00'],
+  ['compatibility alias before standard with invalid legacy fill', `${alias} xmlns:bio="${biocUri}" bio:fill="#ffgg00" ${background}`, '#ff0000'],
+  ['compatibility alias before standard with foreign fill', `${alias} xmlns:bio="urn:foreign" bio:fill="#ff0000" ${background}`, '#ff0000'],
   ['transparent standard color', 'color:background-color="transparent"', '', '#ffffff'],
 ];
 

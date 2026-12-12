@@ -207,7 +207,11 @@ fn shape_fill(node : @tree.Element) -> String {
     "background-color",
     uri="http://www.omg.org/spec/BPMN/non-normative/color/1.0",
   )
-  if background is Some(value) && safe_color(value) {
+  let legacy = node.get("fill", uri="http://bpmn.io/schema/bpmn/biocolor/1.0")
+  if background is Some(value) &&
+    safe_color(value) &&
+    legacy is Some(legacy_value) &&
+    safe_color(legacy_value) {
     value
   } else {
     color(node, ["fill", "background-color"])

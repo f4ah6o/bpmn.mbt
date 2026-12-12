@@ -55,7 +55,7 @@
 
 ### Fixed
 
-- BPMN shapes use a valid standard background color ahead of legacy fill regardless of XML attribute order.
+- When a BPMN shape has both a valid `color:background-color` and a valid `bioc:fill`, the standard background color takes precedence regardless of XML attribute order.
 
 - Show BPMN Group captions from the referenced category value.
 
