@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- When a BPMN shape has both a valid `color:background-color` and a valid `bioc:fill`, the standard background color takes precedence regardless of XML attribute order.
+
 - Show BPMN Group captions from the referenced category value.
 
 - Show the boxed plus marker on BPMN Call Activities even when the diagram sets `isExpanded="true"`.
