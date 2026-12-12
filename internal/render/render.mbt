@@ -1093,7 +1093,7 @@ fn svg_shape(
   }
   let marks = shape.markers.copy()
   if (shape.kind == "subprocess" || shape.symbol == "SubChoreography") &&
-    !shape.expanded {
+    !shape.expanded && !marks.contains("collapsed") {
     marks.push("collapsed")
   }
   for i, mark in marks {

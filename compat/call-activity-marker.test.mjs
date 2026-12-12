@@ -12,16 +12,20 @@ const shapes = [
   ['LoopCall', 370],
 ];
 const boxedPlus = 'M-6-6H6V6H-6ZM-4 0H4M0-4V4';
+const extensions = [{
+  prefix: 'review', uri: 'urn:review',
+  types: [{ name: 'SubChoreography', superClass: ['bpmn:CallActivity'] }],
+}];
 const marker = (kind, x, path) =>
   `<path data-marker="${kind}" transform="translate(${x} 90)" fill="none" d="${path}"/>`;
 
-function fixture(expansion) {
+function fixture(expansion, call = '<bpmn:callActivity id="Call" calledElement="tns:Called"/>') {
   return `<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
     xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
     xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
     xmlns:tns="urn:call-activity-marker" targetNamespace="urn:call-activity-marker">
     <bpmn:process id="P">
-      <bpmn:callActivity id="Call" calledElement="tns:Called"/>
+      ${call}
       <bpmn:task id="Task"/>
       <bpmn:subProcess id="Sub"/>
       <bpmn:callActivity id="LoopCall" calledElement="tns:Called">
@@ -48,8 +52,9 @@ function renderedShape(svg, id) {
 
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   for (const expanded of [undefined, false, true]) {
+    const expansion = expanded === undefined ? '' : ` isExpanded="${expanded}"`;
     test(`Call Activity boxed plus with isExpanded=${expanded} · ${backend}`, () => {
-      const doc = api.parse(fixture(expanded === undefined ? '' : ` isExpanded="${expanded}"`));
+      const doc = api.parse(fixture(expansion));
       const before = api.stringify(doc);
       const drawing = api.draw(doc, 'D');
       const svg = api.renderSvg(doc, 'D');
@@ -69,10 +74,23 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
 
       const call = renderedShape(svg, 'Call');
       assert.match(call, /<rect[^>]*stroke-width="3"/);
+      assert.equal((call.match(/data-marker="collapsed"/g) ?? []).length, 1);
       assert.ok(call.includes(marker('collapsed', 60, boxedPlus)), 'Call Activity boxed plus');
       const loopCall = renderedShape(svg, 'LoopCall');
       assert.ok(loopCall.includes(marker('loop', 412, 'M4 3A5 5 0 1 0-4 3L-6 0M-4 3L-1 1')));
       assert.ok(loopCall.includes(marker('collapsed', 428, boxedPlus)), 'Loop Call Activity boxed plus');
+    });
+
+    test(`Typed Call Activity boxed plus with isExpanded=${expanded} · ${backend}`, () => {
+      const xml = fixture(expansion, `<bpmn:callActivity xmlns:q="urn:review"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="q:SubChoreography" id="Call"/>`);
+      const doc = api.parse(xml, extensions);
+      assert.deepEqual(doc.diagnostics, []);
+      assert.equal(api.draw(doc, 'D').shapes.find(shape => shape.id === 'Call')?.symbol, 'SubChoreography');
+
+      const call = renderedShape(api.renderSvg(doc, 'D'), 'Call');
+      assert.equal((call.match(/data-marker="collapsed"/g) ?? []).length, 1);
+      assert.ok(call.includes(marker('collapsed', 60, boxedPlus)), 'Typed Call Activity boxed plus');
     });
   }
 }
