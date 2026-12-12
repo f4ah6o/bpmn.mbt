@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- Render directed BPMN Associations and Data Associations with open chevrons at their directed endpoints.
+
 - When a BPMN edge has both a valid `color:border-color` and a valid `bioc:stroke`, the standard border color takes precedence regardless of XML attribute order.
 
 - When a BPMN shape has both a valid `color:border-color` and a valid `bioc:stroke`, the standard border color takes precedence regardless of XML attribute order.
