@@ -398,6 +398,10 @@ fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
   if kind(e, "AdHocSubProcess") {
     marks.push("adhoc")
   }
+  // Call activities show the collapsed marker regardless of DI expansion.
+  if is_a(doc, e, "CallActivity") {
+    marks.push("collapsed")
+  }
   marks
 }
 
