@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- When a BPMN edge has both a valid `color:border-color` and a valid `bioc:stroke`, the standard border color takes precedence regardless of XML attribute order.
+
 - When a BPMN shape has both a valid `color:border-color` and a valid `bioc:stroke`, the standard border color takes precedence regardless of XML attribute order.
 
 - When a BPMN shape has both a valid `color:background-color` and a valid `bioc:fill`, the standard background color takes precedence regardless of XML attribute order.

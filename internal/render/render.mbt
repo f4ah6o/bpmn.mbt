@@ -219,7 +219,7 @@ fn shape_fill(node : @tree.Element) -> String {
 }
 
 ///|
-fn shape_stroke(node : @tree.Element) -> String {
+fn di_stroke(node : @tree.Element) -> String {
   let border = node.get(
     "border-color",
     uri="http://www.omg.org/spec/BPMN/non-normative/color/1.0",
@@ -680,7 +680,7 @@ pub fn draw_detailed(
                 paint
               }
             },
-            stroke: shape_stroke(element.node),
+            stroke: di_stroke(element.node),
           })
         } else if element.kind == "bpmndi:BPMNEdge" {
           let points = element.node.children().filter_map(waypoint)
@@ -722,7 +722,7 @@ pub fn draw_detailed(
             label,
             points,
             label_bounds,
-            stroke: color(element.node, ["stroke", "border-color"]),
+            stroke: di_stroke(element.node),
             label_style: label_style(active, element),
             marker: if kind(target, "MessageFlow") &&
               active.resolve(target, attr(target, "messageRef")) is Some(_) {
