@@ -144,4 +144,41 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       assert.ok(svg.includes(`>${expected}</tspan>`));
     });
   }
+
+  test(`Group label placement uses the scoped owner type · ${backend}`, () => {
+    const foreign = ' name="Foreign name" xmlns:q="urn:custom" xsi:type="q:Group"';
+    const paddedForeign = foreign.replace('q:Group', ' q:Group ');
+    for (const [attrs, label, caption, position] of [
+      [foreign, '', 'Foreign name', '120" y="124'],
+      [paddedForeign, '', 'Foreign name', '120" y="124'],
+      ['', '', 'Category caption', '120" y="55'],
+      [paddedForeign, authored, 'Foreign name', '85" y="25'],
+      ['', authored, 'Category caption', '85" y="25'],
+    ]) {
+      const doc = api.parse(fixture(' categoryValueRef="Value"' + attrs, label), extensions);
+      const source = api.stringify(doc);
+      const editor = api.createEditor(doc);
+      try {
+        const drawing = api.drawDetailed(doc);
+        if (attrs === paddedForeign) {
+          const shape = drawing.drawing.shapes.find(shape => shape.id === 'Group');
+          assert.equal(shape.kind, 'group');
+          assert.equal(shape.label, caption);
+          if (!label) assert.equal(shape.label_bounds, undefined);
+        }
+        for (const [path, svg] of [
+          ['renderSvg', api.renderSvg(doc, 'D')],
+          ['renderSvgDetailed', api.renderSvgDetailed(doc, drawing.diagram_key)],
+          ['editor.renderSvgDetailed', editor.renderSvgDetailed(drawing.diagram_key)],
+        ]) {
+          assert.match(renderedShape(svg, 'Group'),
+            new RegExp(`<text x="${position}"[^>]*><tspan[^>]*>${caption}</tspan>`), path);
+        }
+        assert.equal(api.stringify(doc), source, 'rendering does not change source or DI');
+        assert.equal(api.stringify(editor.state()), source, 'editor rendering does not change source or DI');
+      } finally {
+        editor.dispose();
+      }
+    }
+  });
 }
