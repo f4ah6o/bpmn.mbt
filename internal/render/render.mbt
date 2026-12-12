@@ -1268,12 +1268,12 @@ fn svg_edge(
     "association" =>
       " stroke-dasharray=\"2 5\"" +
       (if ["One", "Both"].contains(edge.marker) {
-        " marker-end=\"url(#open-arrow)\""
+        " marker-end=\"url(#association-arrow)\""
       } else {
         ""
       }) +
       (if edge.marker == "Both" {
-        " marker-start=\"url(#open-arrow)\""
+        " marker-start=\"url(#association-arrow)\""
       } else {
         ""
       })
@@ -1378,6 +1378,7 @@ fn emit_drawing(
       #|<defs>
       #|<marker id="sequence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5 0 10Z" fill="context-stroke"/></marker>
       #|<marker id="open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="white" stroke="context-stroke"/></marker>
+      #|<marker id="association-arrow" viewBox="0 0 20 20" refX="11" refY="10" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M1 5L11 10L1 15" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker>
       #|<marker id="source-circle" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="white" stroke="context-stroke"/></marker>
       #|<marker id="default-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M3 9L8 1" stroke="context-stroke"/></marker>
       #|<marker id="conditional-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 5L5 1 10 5 5 9Z" fill="white" stroke="context-stroke"/></marker>
