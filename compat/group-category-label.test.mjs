@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { bpmn } from '@f12o/bpmn';
+import { loadBpmn } from '@f12o/bpmn/wasm';
+
+const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
+const authored = '<bpmndi:BPMNLabel labelStyle="CaptionStyle"><dc:Bounds x="10" y="8" width="150" height="24"/></bpmndi:BPMNLabel>';
+
+function fixture(groupAttributes, label = '', value = '<bpmn:categoryValue id="Value" value="Category caption"/>') {
+  return `<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+    xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    xmlns:local="urn:group-caption" xmlns:external="urn:elsewhere"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:group-caption">
+    <bpmn:process id="P">
+      <bpmn:task id="Task" name="Named task" />
+      <bpmn:group id="Group"${groupAttributes} />
+    </bpmn:process>
+    <bpmn:category id="Category" name="Category name">${value}</bpmn:category>
+    <bpmndi:BPMNDiagram id="D">
+      <bpmndi:BPMNPlane id="Plane" bpmnElement="P">
+        <bpmndi:BPMNShape id="Group_di" bpmnElement="Group">
+          <dc:Bounds x="20" y="40" width="200" height="160" />${label}
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape id="Task_di" bpmnElement="Task">
+          <dc:Bounds x="60" y="90" width="100" height="60" />
+        </bpmndi:BPMNShape>
+      </bpmndi:BPMNPlane>
+      <bpmndi:BPMNLabelStyle id="CaptionStyle">
+        <dc:Font name="serif" size="16" isBold="true" />
+      </bpmndi:BPMNLabelStyle>
+    </bpmndi:BPMNDiagram>
+  </bpmn:definitions>`;
+}
+
+function renderedShape(svg, id) {
+  const shape = svg.match(new RegExp(`<g data-element="${id}"[^>]*>(.*?)</g>`, 's'));
+  assert.ok(shape, `SVG includes ${id}`);
+  return shape[1];
+}
+
+function drawAndRender(api, xml, extensions) {
+  const doc = api.parse(xml, extensions);
+  const source = api.stringify(doc);
+  const drawing = api.draw(doc, 'D');
+  const svg = api.renderSvg(doc, 'D');
+  assert.equal(api.stringify(doc), source, 'drawing does not change source or DI');
+  assert.equal(drawing.shapes.find(shape => shape.id === 'Task')?.label, 'Named task');
+  assert.match(renderedShape(svg, 'Task'), />Named task<\/tspan>/);
+  const shape = drawing.shapes.find(shape => shape.id === 'Group');
+  assert.ok(shape);
+  return { shape, svg: renderedShape(svg, 'Group') };
+}
+
+for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  test(`Group draws its category caption with authored DI bounds and font · ${backend}`, () => {
+    const { shape, svg } = drawAndRender(api, fixture(' categoryValueRef="Value"', authored));
+    assert.equal(shape.kind, 'group');
+    assert.equal(shape.label, 'Category caption');
+    assert.deepEqual(shape.label_bounds, { x: 10, y: 8, width: 150, height: 24 });
+    assert.equal(shape.label_style.family, 'serif');
+    assert.match(svg, /<text x="85" y="25" text-anchor="middle"[^>]*font-family="serif" font-size="16" font-weight="bold"/);
+    assert.match(svg, />Category caption<\/tspan>/);
+  });
+
+  for (const attrs of [
+    ' categoryValueRef="local:Value"',
+    ' xmlns:external="urn:group-caption" categoryValueRef="external:Value"',
+  ]) {
+    test(`Group centers its local QName caption near the top (${attrs.trim()}) · ${backend}`, () => {
+      const { shape, svg } = drawAndRender(api, fixture(attrs));
+      assert.equal(shape.label, 'Category caption');
+      const caption = svg.match(/<text x="120" y="([^"]+)" text-anchor="middle"[^>]*><tspan[^>]*>Category caption<\/tspan>/);
+      assert.ok(caption, 'caption is horizontally centered');
+      assert.ok(Number(caption[1]) > 40 && Number(caption[1]) <= 64, 'baseline is near the top');
+    });
+  }
+
+  for (const [scenario, attrs, value] of [
+    ['absent reference', ''],
+    ['empty reference', ' categoryValueRef=""'],
+    ['unresolved reference', ' categoryValueRef="Missing"'],
+    ['external reference with a matching local ID', ' categoryValueRef="external:Value"'],
+    ['local prefix rebound to an external namespace', ' xmlns:local="urn:elsewhere" categoryValueRef="local:Value"'],
+    ['wrong target type with a value attribute', ' categoryValueRef="Category"'],
+    ['missing category value', ' categoryValueRef="Value"', '<bpmn:categoryValue id="Value"/>'],
+    ['empty category value', ' categoryValueRef="Value"', '<bpmn:categoryValue id="Value" value=""/>'],
+  ]) {
+    test(`Group stays unlabeled for ${scenario} · ${backend}`, () => {
+      const xml = fixture(attrs + ' name="Ignored name"', authored, value)
+        .replace('name="Category name"', 'name="Category name" value="Wrong caption"');
+      const { shape, svg } = drawAndRender(api, xml);
+      assert.equal(shape.label, '');
+      assert.doesNotMatch(svg, /<text\b/);
+    });
+  }
+
+  test(`Group checks the resolved registry type · ${backend}`, () => {
+    const extensions = [{
+      prefix: 'custom', uri: 'urn:custom',
+      types: [
+        { name: 'DerivedValue', superClass: ['bpmn:CategoryValue'] },
+        { name: 'CategoryValue', superClass: ['bpmn:BaseElement'] },
+        { name: 'Group', superClass: ['bpmn:Artifact'] },
+      ],
+    }];
+    const xml = fixture(' categoryValueRef="Value"',
+      '', '<bpmn:categoryValue id="Value" value="Category caption" xmlns:q="urn:custom" xsi:type="q:DerivedValue"/>');
+    assert.equal(drawAndRender(api, xml, extensions).shape.label, 'Category caption');
+    assert.equal(drawAndRender(api, xml.replace('q:DerivedValue', 'q:CategoryValue'), extensions).shape.label, '');
+    const foreign = xml.replace('id="Group"', 'id="Group" name="Foreign name" xmlns:q="urn:custom" xsi:type="q:Group"');
+    const { shape, svg } = drawAndRender(api, foreign, extensions);
+    assert.equal(shape.label, 'Foreign name');
+    assert.match(svg, />Foreign name<\/tspan>/);
+  });
+}

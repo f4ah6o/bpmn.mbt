@@ -357,6 +357,26 @@ fn label_style(doc : Document, element : @model.Entry) -> LabelStyle {
 }
 
 ///|
+fn group_caption(doc : Document, group : @model.Entry) -> String {
+  let category = doc
+    .references_from(group)
+    .iter()
+    .find_first(fn(reference) {
+      reference.property == "categoryValueRef" &&
+      reference.descriptor.uri == @model.bpmn &&
+      reference.descriptor.kind == "bpmn:CategoryValue"
+    })
+    .bind(fn(reference) { reference.target })
+  guard category is Some(value) && is_a(doc, value, "CategoryValue") else {
+    return ""
+  }
+  match doc.attribute(value, "bpmn:value") {
+    Some(String(caption)) => caption
+    _ => ""
+  }
+}
+
+///|
 fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
   let marks = []
   if is_true(doc, e, "isCollection") ||
@@ -542,7 +562,11 @@ pub fn draw_detailed(
           shapes.push({
             id: id(target),
             kind: notation,
-            label,
+            label: if kind(target, "Group") {
+              group_caption(active, target)
+            } else {
+              label
+            },
             bounds,
             label_bounds,
             expanded: @di.shape_is_expanded(element),

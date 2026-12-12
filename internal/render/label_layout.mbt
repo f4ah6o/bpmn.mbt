@@ -280,6 +280,8 @@ fn shape_label(shape : Shape) -> LabelLayout {
       style,
       anchor="start",
     )
+  } else if shape.kind == "group" {
+    place_label(shape.label, cx, b.y + size + 3.0, b.width - 16.0, style)
   } else {
     let center_lines = !(shape.expanded ||
       shape.pool_with_process ||

@@ -55,6 +55,8 @@
 
 ### Fixed
 
+- Show BPMN Group captions from the referenced category value. Captions honor authored label bounds and styles, with a centered position near the top of the Group when bounds are absent.
+
 - Show the boxed plus marker on BPMN Call Activities even when the diagram sets `isExpanded="true"`.
 
 - Center Message Flow envelopes halfway along the drawn line, including when waypoints are unevenly spaced.
