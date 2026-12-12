@@ -357,6 +357,28 @@ fn label_style(doc : Document, element : @model.Entry) -> LabelStyle {
 }
 
 ///|
+fn group_caption_kind(doc : Document, entry : @model.Entry) -> String? {
+  guard entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
+    is Some(value) else {
+    return Some(entry.kind)
+  }
+  // The index can fall back to the tag kind for an untrimmed explicit type.
+  let value = value.trim(chars=" \t\r\n")
+  let (prefix, local_name) = match value.split_once(":") {
+    Some((prefix, local_name)) => {
+      let prefix = prefix.to_owned()
+      guard @model.valid_id(prefix) else { return None }
+      (prefix, local_name.to_owned())
+    }
+    None => ("", value.to_owned())
+  }
+  guard @model.valid_id(local_name) && entry.scope.get(prefix) is Some(uri) else {
+    return None
+  }
+  doc.registry.xsi_type(uri, local_name)
+}
+
+///|
 fn group_caption(doc : Document, group : @model.Entry) -> String {
   let category = doc
     .references_from(group)
@@ -367,7 +389,9 @@ fn group_caption(doc : Document, group : @model.Entry) -> String {
       reference.descriptor.kind == "bpmn:CategoryValue"
     })
     .bind(fn(reference) { reference.target })
-  guard category is Some(value) && is_a(doc, value, "CategoryValue") else {
+  guard category is Some(value) &&
+    group_caption_kind(doc, value) is Some(value_kind) &&
+    doc.registry.is_a(value_kind, "bpmn:CategoryValue") else {
     return ""
   }
   match doc.attribute(value, "bpmn:value") {
@@ -562,7 +586,8 @@ pub fn draw_detailed(
           shapes.push({
             id: id(target),
             kind: notation,
-            label: if kind(target, "Group") {
+            label: if kind(target, "Group") &&
+              group_caption_kind(active, target) == Some("bpmn:Group") {
               group_caption(active, target)
             } else {
               label

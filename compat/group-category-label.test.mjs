@@ -6,6 +6,14 @@ import { loadBpmn } from '@f12o/bpmn/wasm';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const authored = '<bpmndi:BPMNLabel labelStyle="CaptionStyle"><dc:Bounds x="10" y="8" width="150" height="24"/></bpmndi:BPMNLabel>';
+const extensions = [{
+  prefix: 'custom', uri: 'urn:custom',
+  types: [
+    { name: 'DerivedValue', superClass: ['bpmn:CategoryValue'] },
+    { name: 'CategoryValue', superClass: ['bpmn:BaseElement'] },
+    { name: 'Group', superClass: ['bpmn:Artifact'] },
+  ],
+}];
 
 function fixture(groupAttributes, label = '', value = '<bpmn:categoryValue id="Value" value="Category caption"/>') {
   return `<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -97,14 +105,6 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   }
 
   test(`Group checks the resolved registry type · ${backend}`, () => {
-    const extensions = [{
-      prefix: 'custom', uri: 'urn:custom',
-      types: [
-        { name: 'DerivedValue', superClass: ['bpmn:CategoryValue'] },
-        { name: 'CategoryValue', superClass: ['bpmn:BaseElement'] },
-        { name: 'Group', superClass: ['bpmn:Artifact'] },
-      ],
-    }];
     const xml = fixture(' categoryValueRef="Value"',
       '', '<bpmn:categoryValue id="Value" value="Category caption" xmlns:q="urn:custom" xsi:type="q:DerivedValue"/>');
     assert.equal(drawAndRender(api, xml, extensions).shape.label, 'Category caption');
@@ -114,4 +114,34 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     assert.equal(shape.label, 'Foreign name');
     assert.match(svg, />Foreign name<\/tspan>/);
   });
+
+  for (const [type, namespace, expected] of [
+    [' q:CategoryValue ', 'urn:custom', ''],
+    [' q:DerivedValue ', 'urn:elsewhere', ''],
+    [' &#x9;q:DerivedValue&#xA;&#xD; ', 'urn:custom', 'Category caption'],
+    [' q:tCategoryValue ', 'http://www.omg.org/spec/BPMN/20100524/MODEL', 'Category caption'],
+  ]) {
+    test(`Group caption checks padded value type ${type.trim()} in ${namespace} · ${backend}`, () => {
+      const xml = fixture(' categoryValueRef="Value"', '',
+        `<bpmn:categoryValue id="Value" value="Category caption" xmlns:q="${namespace}" xsi:type="${type}"/>`);
+      const { shape, svg } = drawAndRender(api, xml, extensions);
+      assert.equal(shape.label, expected);
+      if (expected) assert.match(svg, />Category caption<\/tspan>/);
+      else assert.doesNotMatch(svg, /<text\b/);
+    });
+  }
+
+  for (const [type, namespace, expected] of [
+    [' q:Group ', 'urn:custom', 'Foreign name'],
+    [' q:tGroup ', 'urn:elsewhere', 'Foreign name'],
+    [' q:tGroup ', 'http://www.omg.org/spec/BPMN/20100524/MODEL', 'Category caption'],
+  ]) {
+    test(`Group caption checks padded owner type ${type.trim()} in ${namespace} · ${backend}`, () => {
+      const xml = fixture(` categoryValueRef="Value" name="Foreign name" xmlns:q="${namespace}" xsi:type="${type}"`, '',
+        '<bpmn:categoryValue id="Value" value="Category caption" xmlns:q="urn:custom" xsi:type=" q:DerivedValue "/>');
+      const { shape, svg } = drawAndRender(api, xml, extensions);
+      assert.equal(shape.label, expected);
+      assert.ok(svg.includes(`>${expected}</tspan>`));
+    });
+  }
 }
