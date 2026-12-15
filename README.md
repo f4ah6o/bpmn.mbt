@@ -48,6 +48,17 @@ const wasm = await loadBpmn(bytes);
 console.log(wasm.stringify(wasm.parse(xml)));
 ```
 
+### Edit vendor extensions
+
+Match a direct child of `extensionElements` by namespace URI and local name. Set unqualified attributes without replacing sibling extensions, nested content, or unrelated attributes. Duplicate matches raise `ambiguous-extension`. Both commands participate in normal undo and redo history.
+
+```js
+const target = { id: 'Task_1', namespace: 'urn:example:workflow', element: 'details' };
+editor.apply({ type: 'setExtensionElement', ...target,
+  prefix: 'workflow', attributes: { category: 'review' } });
+editor.apply({ type: 'removeExtensionElement', ...target });
+```
+
 ### Optional BPMN 2.0 XML Schema validation
 
 Install `xmllint-wasm@^5.3.0` alongside `@f12o/bpmn` to use this subpath. The core JS and Wasm-GC imports work without that peer.
