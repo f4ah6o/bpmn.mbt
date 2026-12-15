@@ -112,6 +112,10 @@ export type Command =
   | { type: 'setGatewayDefault'; id: string; flowId: string | null }
   | { type: 'setUserTaskDefault'; id: string; flowId: string | null }
   | { type: 'setProperty'; id: string; property: string; value: string }
+  /** Upsert by namespace URI and XML local name. Existing unmentioned attributes are preserved. */
+  | { type: 'setExtensionElement'; id: string; namespace: string; element: string; prefix?: string; attributes: Record<string, string> }
+  /** Remove one direct extension. An ambiguous match is rejected. */
+  | { type: 'removeExtensionElement'; id: string; namespace: string; element: string }
   | { type: 'applyTemplate'; id: string; template: Json; previous?: Json }
   | { type: 'unlinkTemplate'; id: string }
   | { type: 'removeTemplate'; id: string; template: Json }

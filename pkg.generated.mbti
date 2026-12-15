@@ -113,6 +113,8 @@ pub(all) enum Command {
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
+  SetExtensionElement(id~ : String, ns_uri~ : String, element~ : String, prefix~ : String, attributes~ : Map[String, String])
+  RemoveExtensionElement(id~ : String, ns_uri~ : String, element~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : @json.Json, previous~ : @json.Json?)
   ApplyTemplateValues(id~ : String, template~ : @json.Json, previous~ : @json.Json?, generated~ : Array[String])

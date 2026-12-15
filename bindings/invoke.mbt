@@ -235,6 +235,31 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       }
       SetProperty(id~, property~, value=string(args, "value"))
     }
+    "setExtensionElement" => {
+      guard @schema.get(args, "attributes") is Object(fields) else {
+        raise issue("invalid-extension", "Expected an attribute object")
+      }
+      let attributes = Map([])
+      for key, value in fields {
+        guard value is String(text) else {
+          raise issue("invalid-extension", "Expected string attribute values")
+        }
+        attributes[key] = text
+      }
+      SetExtensionElement(
+        id~,
+        ns_uri=string(args, "namespace"),
+        element=string(args, "element"),
+        prefix=optional(args, "prefix").unwrap_or("ext"),
+        attributes~,
+      )
+    }
+    "removeExtensionElement" =>
+      RemoveExtensionElement(
+        id~,
+        ns_uri=string(args, "namespace"),
+        element=string(args, "element"),
+      )
     "applyTemplate" =>
       ApplyTemplateValues(
         id~,

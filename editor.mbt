@@ -71,6 +71,14 @@ pub(all) enum Command {
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
+  SetExtensionElement(
+    id~ : String,
+    ns_uri~ : String,
+    element~ : String,
+    prefix~ : String,
+    attributes~ : Map[String, String],
+  )
+  RemoveExtensionElement(id~ : String, ns_uri~ : String, element~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
   ApplyTemplateValues(
@@ -612,6 +620,28 @@ fn edit_candidate(
       @modeling.set_user_task_default(candidate, id, flow_id)
     SetProperty(id~, property~, value~) =>
       if !set_property(candidate, required(candidate, id), property, value) {
+        return (candidate, diagnostics, false)
+      }
+    SetExtensionElement(id~, ns_uri~, element~, prefix~, attributes~) =>
+      if !@extensions.edit_extension_element(
+          candidate,
+          required(candidate, id),
+          ns_uri,
+          element,
+          prefix,
+          Some(attributes),
+        ) {
+        return (candidate, diagnostics, false)
+      }
+    RemoveExtensionElement(id~, ns_uri~, element~) =>
+      if !@extensions.edit_extension_element(
+          candidate,
+          required(candidate, id),
+          ns_uri,
+          element,
+          "ext",
+          None,
+        ) {
         return (candidate, diagnostics, false)
       }
     ApplyTemplate(id~, template~, previous~) =>

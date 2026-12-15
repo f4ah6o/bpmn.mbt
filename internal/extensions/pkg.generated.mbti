@@ -11,6 +11,8 @@ pub fn apply_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, @js
 
 pub fn apply_template_values(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json, @json.Json?, Array[String]) -> Unit raise @bpmn_moddle.Failure
 
+pub fn edit_extension_element(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, Map[String, String]?) -> Bool raise @bpmn_moddle.Failure
+
 pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @bpmn_moddle.Failure
 
 pub fn remove_template(@bpmn_moddle.Document, @bpmn_moddle.Entry, @json.Json) -> Unit raise @bpmn_moddle.Failure
