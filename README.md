@@ -48,6 +48,19 @@ const wasm = await loadBpmn(bytes);
 console.log(wasm.stringify(wasm.parse(xml)));
 ```
 
+### Optional BPMN 2.0 XML Schema validation
+
+Install `xmllint-wasm@^5.3.0` alongside `@f12o/bpmn` to use this subpath. The core JS and Wasm-GC imports work without that peer.
+
+```js
+import { validateSchema } from '@f12o/bpmn/schema';
+
+const result = await validateSchema({ xml }); // also accepts bpmn.parse(xml) and editor.state()
+if (!result.valid) console.error(result.errors); // [{ message, line? }], one-based lines
+```
+
+This checks UTF-8 XML strings against BPMN20.xsd and its four local dependencies, bundled from the pinned bpmn-moddle development package. The validator runs in a worker with network schema resolution disabled. Input containing `<!DOCTYPE` is rejected. Worker startup and runtime failures reject the promise. Browser builds must serve the xmllint-wasm browser entry, module worker, and Wasm asset. Use `lint` separately for modeling rules and reference checks. Schema validation alone does not guarantee engine support.
+
 ### Native CLI
 
 Install the prebuilt binary with [`moon-binstall`](https://github.com/f4ah6o/moon-binstall):
