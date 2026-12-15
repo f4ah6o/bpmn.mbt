@@ -26,7 +26,7 @@ pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bo
 
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure
 
-pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?, data_object_id? : String) -> Unit raise @bpmn_moddle.Failure
+pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?, data_object_id? : String, lane_id? : String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 

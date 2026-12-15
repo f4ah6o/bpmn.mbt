@@ -545,6 +545,7 @@ pub fn create(
   y : Double,
   attached_to : String?,
   data_object_id? : String,
+  lane_id? : String,
 ) -> Unit raise Failure {
   available(doc, node_id)
   let parent = required(doc, parent_id)
@@ -648,6 +649,11 @@ pub fn create(
   }
   let used = Map([])
   used[node_id] = true
+  if lane_id is Some(target_id) {
+    assign_created_lane(
+      doc, plane, parent, target_id, type_name, node_id, bounds,
+    )
+  }
   if data_object_id is Some(object_id) {
     if type_name != "DataObjectReference" || node_id == object_id {
       raise fail(

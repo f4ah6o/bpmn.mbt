@@ -136,3 +136,50 @@ pub fn move_task_to_lane(
   target.node.append(reference)
   doc.reindex()
 }
+
+///|
+/// The process owns the new node. The lane only references it, and its
+/// bounds must be checked after any boundary-event docking has completed.
+fn assign_created_lane(
+  doc : Document,
+  plane : @model.Entry,
+  parent : @model.Entry,
+  lane_id : String,
+  type_name : String,
+  node_id : String,
+  bounds : Bounds,
+) -> Unit raise Failure {
+  let target = required(doc, lane_id)
+  guard doc.registry.is_a("bpmn:" + type_name, "bpmn:FlowNode") &&
+    kind(parent, "Process") &&
+    kind(target, "Lane") &&
+    doc.parent(target) is Some(lane_set) &&
+    kind(lane_set, "LaneSet") &&
+    lane_set.parent == Some(parent.index) &&
+    own_child(target.node, @model.bpmn, "childLaneSet") is None else {
+    raise fail(
+      "invalid-lane",
+      "Choose a direct leaf lane of the flow node's process",
+      id=lane_id,
+    )
+  }
+  let shapes = lane_shape_matches(doc, doc.children(plane), target)
+  guard shapes.length() == 1 &&
+    bounds_node(shapes[0]).bind(read_bounds) is Some(limit) else {
+    raise fail(
+      "invalid-lane",
+      "The lane needs one visible shape in this diagram",
+      id=lane_id,
+    )
+  }
+  if !encloses(limit, bounds) {
+    raise fail(
+      "outside-container",
+      "The flow node must fit inside the selected lane",
+      id=node_id,
+    )
+  }
+  let reference = model_node("flowNodeRef")
+  reference.set_text(node_id)
+  target.node.append(reference)
+}

@@ -123,16 +123,29 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
   let id = string(args, "id")
   let command_type = string(args, "type")
   match command_type {
-    "create" =>
-      Create(
-        id~,
-        parent=string(args, "parent"),
-        type_name=string(args, "elementType"),
-        name=string(args, "name"),
-        x=number(args, "x"),
-        y=number(args, "y"),
-        attached_to=optional(args, "attachedTo"),
-      )
+    "create" => {
+      let parent = string(args, "parent")
+      let type_name = string(args, "elementType")
+      let name = string(args, "name")
+      let x = number(args, "x")
+      let y = number(args, "y")
+      let attached_to = optional(args, "attachedTo")
+      match @schema.get(args, "laneId") {
+        Null => Create(id~, parent~, type_name~, name~, x~, y~, attached_to~)
+        String(lane_id) =>
+          CreateInLane(
+            id~,
+            parent~,
+            lane_id~,
+            type_name~,
+            name~,
+            x~,
+            y~,
+            attached_to~,
+          )
+        _ => raise issue("invalid-lane", "Expected a lane ID")
+      }
+    }
     "createDataObjectReference" =>
       CreateDataObjectReference(
         id~,

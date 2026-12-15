@@ -88,7 +88,7 @@ export interface DetailedDrawing {
   edge_keys: string[];
 }
 export type Command =
-  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
+  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string; laneId?: string }
   /** Creates a visible reference and creates or reuses the same-container DataObject in one edit. */
   | { type: 'createDataObjectReference'; id: string; dataObjectId: string; parent: string; name?: string; x: number; y: number }
   /** Assigns an existing DataObject in the reference's container without changing its DI. */

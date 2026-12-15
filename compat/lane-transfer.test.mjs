@@ -85,3 +85,48 @@ for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     }
   });
 }
+
+for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  const create = { type: 'create', id: 'NewTask', elementType: 'Task', parent: 'Process', laneId: 'Lane_A', x: 380, y: 40 };
+  test('new task membership supports subsequent transfer and history · ' + name, () => {
+    const editor = api.createEditor({ xml });
+    try {
+      const start = editor.state();
+      const added = editor.apply(create, 'Diagram');
+      assert.deepEqual(laneMembers(added, 'Lane_A'), ['Start', 'Task', 'NewTask']);
+      assert.deepEqual(laneMembers(api.parse(added.xml), 'Lane_A'), ['Start', 'Task', 'NewTask']);
+      const moved = editor.moveTaskToLane({ diagramKey: 'Diagram', diKey: 'NewTask_di' }, 'Lane_B', point);
+      assert.deepEqual(laneMembers(moved, 'Lane_A'), ['Start', 'Task']);
+      assert.deepEqual(laneMembers(moved, 'Lane_B'), ['End', 'NewTask']);
+      assert.equal(editor.undo().xml, added.xml);
+      assert.equal(editor.undo().xml, start.xml);
+      assert.equal(editor.redo().xml, added.xml);
+      const unassigned = editor.apply({ ...create, id: 'NoLane', laneId: undefined });
+      assert.deepEqual(laneMembers(unassigned, 'Lane_A'), ['Start', 'Task', 'NewTask']);
+      const gateway = editor.apply({ ...create, id: 'Gate', elementType: 'ExclusiveGateway' });
+      assert.deepEqual(laneMembers(gateway, 'Lane_A'), ['Start', 'Task', 'NewTask', 'Gate']);
+    } finally { editor.dispose(); }
+  });
+
+  test('creation validates lane type, scope, exact DI and containment before committing · ' + name, () => {
+    const nested = xml.replace('<bpmn:lane id="Lane_A" name="Intake">', '<bpmn:lane id="Lane_A" name="Intake"><bpmn:childLaneSet id="Nested"/>');
+    const foreign = xml.replace('</bpmn:process>', '</bpmn:process><bpmn:process id="Other"><bpmn:laneSet><bpmn:lane id="Foreign"/></bpmn:laneSet></bpmn:process>');
+    const duplicate = xml.replace('</bpmndi:BPMNPlane>', '<bpmndi:BPMNShape id="Extra" bpmnElement="Lane_A"><dc:Bounds x="50" y="20" width="570" height="130"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>');
+    for (const [source, changes, code] of [
+      [xml, { y: 120 }, 'outside-container'],
+      [xml, { laneId: 'Task' }, 'invalid-lane'],
+      [xml, { laneId: 'Missing' }, 'unknown-element'],
+      [xml, { elementType: 'DataObjectReference' }, 'invalid-lane'],
+      [nested, {}, 'invalid-lane'],
+      [foreign, { laneId: 'Foreign' }, 'invalid-lane'],
+      [duplicate, {}, 'invalid-lane'],
+    ]) {
+      const editor = api.createEditor({ xml: source });
+      try {
+        const before = editor.state();
+        assert.throws(() => editor.apply({ ...create, ...changes }, 'Diagram'), hasCode(code));
+        assert.deepEqual(editor.state(), before);
+      } finally { editor.dispose(); }
+    }
+  });
+}

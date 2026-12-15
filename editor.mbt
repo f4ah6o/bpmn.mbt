@@ -31,6 +31,16 @@ pub(all) enum Command {
     y~ : Double,
     attached_to~ : String?,
   )
+  CreateInLane(
+    parent~ : String,
+    lane_id~ : String,
+    type_name~ : String,
+    id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+    attached_to~ : String?,
+  )
   CreateDataObjectReference(
     parent~ : String,
     id~ : String,
@@ -465,6 +475,7 @@ fn edit_candidate(
   let mut diagnostics = []
   let geometry = match command {
     Create(..)
+    | CreateInLane(..)
     | CreateDataObjectReference(..)
     | Move(..)
     | Resize(..)
@@ -510,6 +521,28 @@ fn edit_candidate(
         x,
         y,
         attached_to,
+      )
+    CreateInLane(
+      parent~,
+      lane_id~,
+      type_name~,
+      id~,
+      name~,
+      x~,
+      y~,
+      attached_to~,
+    ) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        type_name,
+        id,
+        name,
+        x,
+        y,
+        attached_to,
+        lane_id~,
       )
     CreateDataObjectReference(parent~, id~, data_object_id~, name~, x~, y~) =>
       create(
