@@ -17,6 +17,14 @@ pub(all) struct LayoutOptions {
 }
 
 ///|
+// Compute ranks and routes in flow coordinates. In vertical diagrams
+// x measures progression down the page and y runs across the lanes.
+priv struct Direction {
+  vertical : Bool
+  reverse : Bool
+}
+
+///|
 priv struct Placement {
   id : String
   bounds : Bounds
@@ -95,9 +103,9 @@ fn rank_nodes(
 }
 
 ///|
-fn dimensions(doc : Document, node : @model.Entry) -> Block {
+fn dimensions(doc : Document, node : @model.Entry, axis : Direction) -> Block {
   if is_a(doc, node, "SubProcess") {
-    let block = scope_block(doc, node)
+    let block = scope_block(doc, node, axis)
     {
       width: block.width + 72.0,
       height: block.height + 92.0,
@@ -114,7 +122,11 @@ fn dimensions(doc : Document, node : @model.Entry) -> Block {
     } else {
       (128.0, 76.0)
     }
-    { width, height, placements: [], }
+    if axis.vertical {
+      { width: height, height: width, placements: [], }
+    } else {
+      { width, height, placements: [], }
+    }
   }
 }
 
@@ -168,7 +180,7 @@ fn group_nodes(
 }
 
 ///|
-fn scope_block(doc : Document, scope : @model.Entry) -> Block {
+fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block {
   let children = doc.children(scope)
   let boundaries = children.filter(fn(e) {
     kind(e, "BoundaryEvent") && id(e) != ""
@@ -183,7 +195,7 @@ fn scope_block(doc : Document, scope : @model.Entry) -> Block {
     )
   })
   let ranks = rank_nodes(doc, nodes, edges_of(doc, scope))
-  let blocks = nodes.map(fn(e) { dimensions(doc, e) })
+  let blocks = nodes.map(fn(e) { dimensions(doc, e, axis) })
   let widths : Map[Int32, Double] = Map([])
   let mut last = -1
   for i, node in nodes {
@@ -235,7 +247,12 @@ fn scope_block(doc : Document, scope : @model.Entry) -> Block {
       }
       let block = blocks[i]
       let rank = ranks[id(node)]
-      let x = columns[rank]
+      // Reverse only the rank band, leaving pool and lane headers at the start.
+      let x = if axis.reverse {
+        width - 48.0 - (columns[rank] - left) - block.width
+      } else {
+        columns[rank]
+      }
       let y = rows
         .get(rank)
         .unwrap_or(top + 34.0 + (row_height - block.height) / 2.0)
@@ -308,11 +325,15 @@ fn scope_block(doc : Document, scope : @model.Entry) -> Block {
 }
 
 ///|
-fn collaboration_block(doc : Document, root : @model.Entry) -> Array[Placement] {
+fn collaboration_block(
+  doc : Document,
+  root : @model.Entry,
+  axis : Direction,
+) -> Array[Placement] {
   let participants = children_of(doc, root, "Participant")
   let blocks = participants.map(fn(pool) {
     match doc.lookup(node_ref(doc, pool, "processRef")) {
-      Some(process) => scope_block(doc, process)
+      Some(process) => scope_block(doc, process, axis)
       None => { width: 260.0, height: 106.0, placements: [], }
     }
   })
@@ -336,12 +357,13 @@ fn collaboration_block(doc : Document, root : @model.Entry) -> Array[Placement] 
   }
   for annotation in children_of(doc, root, "TextAnnotation") {
     if id(annotation) != "" {
+      let block = dimensions(doc, annotation, axis)
       result.push({
         id: id(annotation),
-        bounds: { x: 26.0, y, width: 128.0, height: 76.0, },
+        bounds: { x: 26.0, y, width: block.width, height: block.height, },
         expanded: false,
       })
-      y += 100.0
+      y += block.height + 24.0
     }
   }
   result
@@ -353,6 +375,7 @@ fn layout_root(
   root : @model.Entry,
   used : Map[String, Bool],
   diagnostics : Array[Diagnostic],
+  axis : Direction,
 ) -> Unit {
   let root_id = id(root)
   let result = diagram_node("BPMNDiagram")
@@ -362,9 +385,9 @@ fn layout_root(
   plane.set("bpmnElement", root_id)
   result.append(plane)
   let placements = if kind(root, "Collaboration") {
-    collaboration_block(doc, root)
+    collaboration_block(doc, root, axis)
   } else {
-    shifted(scope_block(doc, root).placements, 24.0, 24.0)
+    shifted(scope_block(doc, root, axis).placements, 24.0, 24.0)
   }
   let bounds : Map[String, Bounds] = Map([])
   let obstacles = []
@@ -378,12 +401,21 @@ fn layout_root(
     let shape = make_shape(
       p.id,
       fresh_id(doc, used, p.id + "_di"),
-      p.bounds,
+      if axis.vertical {
+        {
+          x: p.bounds.y,
+          y: p.bounds.x,
+          width: p.bounds.height,
+          height: p.bounds.width,
+        }
+      } else {
+        p.bounds
+      },
       p.expanded,
     )
     if doc.lookup(p.id) is Some(entry) &&
       (kind(entry, "Participant") || kind(entry, "Lane")) {
-      shape.set("isHorizontal", "true")
+      shape.set("isHorizontal", if axis.vertical { "false" } else { "true" })
     }
     if doc.lookup(p.id) is Some(participant) && kind(participant, "Participant") {
       pool_boxes.push(p.bounds)
@@ -440,7 +472,11 @@ fn layout_root(
           source: a,
           target: b,
           scope,
-          points: @di.route_points(a, b, kind(entry, "MessageFlow")),
+          points: if axis.reverse {
+            @di.route_points(b, a, kind(entry, "MessageFlow")).rev()
+          } else {
+            @di.route_points(a, b, kind(entry, "MessageFlow"))
+          },
         })
       } else {
         diagnostics.push(
@@ -460,7 +496,14 @@ fn layout_root(
   }
   reduce_crossings(routes, obstacles, pool_boxes)
   for edge in routes {
-    @di.replace_waypoints(edge.node, edge.points)
+    @di.replace_waypoints(
+      edge.node,
+      if axis.vertical {
+        edge.points.map(p => { x: p.y, y: p.x, })
+      } else {
+        edge.points
+      },
+    )
     plane.append(edge.node)
   }
   doc.tree.root.append(result)
@@ -470,7 +513,15 @@ fn layout_root(
 pub fn layout(
   doc : Document,
   options~ : LayoutOptions = { root_id: None, regenerate: false, },
+  direction~ : String = "LR",
 ) -> (Document, Array[Diagnostic]) raise Failure {
+  guard ["LR", "RL", "TB", "BT"].contains(direction) else {
+    raise fail("invalid-layout-direction", "Expected LR, RL, TB or BT")
+  }
+  let axis : Direction = {
+    vertical: direction == "TB" || direction == "BT",
+    reverse: direction == "RL" || direction == "BT",
+  }
   let result = doc.copy()
   let diagnostics : Array[Diagnostic] = []
   let mut roots = doc.entries.filter(fn(e) {
@@ -545,7 +596,7 @@ pub fn layout(
       )
     } else if (options.regenerate || !existing.contains(id(root))) &&
       result.lookup(id(root)) is Some(root) {
-      layout_root(result, root, used, diagnostics)
+      layout_root(result, root, used, diagnostics, axis)
     }
   }
   result.reindex()

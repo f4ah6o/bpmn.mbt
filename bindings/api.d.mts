@@ -49,7 +49,7 @@ export interface LintOptions {
   preset?: 'recommended' | 'correctness' | 'none';
   rules?: Record<string, 'warn' | 'warning' | 'error' | 'off'>;
 }
-export interface LayoutOptions { rootId?: string; regenerate?: boolean }
+export interface LayoutOptions { rootId?: string; regenerate?: boolean; direction?: 'LR' | 'RL' | 'TB' | 'BT' }
 export interface Change { id: string; diagram_id?: string; property: string; before: Json; after: Json }
 export interface Diff { added: string[]; removed: string[]; semantic: Change[]; geometry: Change[] }
 export interface GeometryChange extends Change {

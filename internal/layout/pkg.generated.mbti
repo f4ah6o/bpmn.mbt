@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
 // Errors
 

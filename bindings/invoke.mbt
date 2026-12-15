@@ -376,7 +376,13 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       json(@bpmn.lint(document(args), config={ preset, rules, }))
     }
     "layout" => {
-      let (doc, diagnostics) = @bpmn.layout(document(args), options={
+      let direction = match @schema.get(args, "direction") {
+        Null => "LR"
+        String(value) => value
+        _ =>
+          raise issue("invalid-layout-direction", "Expected LR, RL, TB or BT")
+      }
+      let (doc, diagnostics) = @bpmn.layout(document(args), direction~, options={
         root_id: optional(args, "rootId"),
         regenerate: @schema.get(args, "regenerate") is True,
       })

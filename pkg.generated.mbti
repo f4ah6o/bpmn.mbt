@@ -26,7 +26,7 @@ pub fn drawing_svg(Drawing) -> String
 
 pub fn drawing_svg_detailed(DetailedDrawing) -> String
 
-pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
 pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
 

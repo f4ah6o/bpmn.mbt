@@ -110,7 +110,7 @@ See [pkg.generated.mbti](pkg.generated.mbti) for the full MoonBit API (`parse`, 
 
 ### Layout & SVG Rendering
 
-- `layout` preserves authored DI by default and supports explicit regeneration by process or collaboration ID.
+- `layout` preserves authored DI by default and supports explicit regeneration by process or collaboration ID. For example, `bpmn.layout(doc, { direction: 'TB', rootId: 'Process', regenerate: true })` regenerates the selected diagram from top to bottom. Use `LR` (default), `RL`, `TB`, or `BT` in JavaScript or the MoonBit named argument `direction="TB"`. Vertical flow places lanes and pools side by side. Direction applies only to generated DI.
 - `draw` / `renderSvg` renders temporary DI when a file has no diagram, supports Unicode/Japanese multiline label wrapping and rotated label extents, and respects `color:border-color` / `color:background-color` precedence over `bioc:*` attributes.
 
 ## Local Browser Workbench
