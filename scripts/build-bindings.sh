@@ -7,3 +7,4 @@ mkdir -p dist/bindings
 cp _build/js/release/build/bindings/bindings.js dist/bindings/core.mjs
 cp _build/wasm-gc/release/build/bindings/bindings.wasm dist/bindings/core.wasm
 cp bindings/*.{mjs,mts} dist/bindings/
+node scripts/build-xsd.mjs

@@ -26,8 +26,10 @@ node smoke.mjs
 cat > types.mts <<'TS'
 import { bpmn, type BpmnApi } from '@f12o/bpmn';
 import { loadBpmn } from '@f12o/bpmn/wasm';
+import { validateSchema, type SchemaResult } from '@f12o/bpmn/schema';
 declare const bytes: ArrayBuffer;
 const wasm: BpmnApi = await loadBpmn(bytes);
 const serialized: string = wasm.stringify(bpmn.parse(''));
+const validation: SchemaResult = await validateSchema({ xml: serialized });
 TS
 "$root/node_modules/.bin/tsc" --strict --noEmit --module nodenext --target esnext types.mts

@@ -31,6 +31,25 @@ pub(all) enum Command {
     y~ : Double,
     attached_to~ : String?,
   )
+  CreateInLane(
+    parent~ : String,
+    lane_id~ : String,
+    type_name~ : String,
+    id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+    attached_to~ : String?,
+  )
+  CreateDataObjectReference(
+    parent~ : String,
+    id~ : String,
+    data_object_id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+  )
+  BindDataObject(id~ : String, data_object_id~ : String)
   Append(
     source~ : String,
     id~ : String,
@@ -71,6 +90,14 @@ pub(all) enum Command {
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
+  SetExtensionElement(
+    id~ : String,
+    ns_uri~ : String,
+    element~ : String,
+    prefix~ : String,
+    attributes~ : Map[String, String],
+  )
+  RemoveExtensionElement(id~ : String, ns_uri~ : String, element~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : Json, previous~ : Json?)
   ApplyTemplateValues(
@@ -448,6 +475,8 @@ fn edit_candidate(
   let mut diagnostics = []
   let geometry = match command {
     Create(..)
+    | CreateInLane(..)
+    | CreateDataObjectReference(..)
     | Move(..)
     | Resize(..)
     | MoveDi(..)
@@ -493,6 +522,49 @@ fn edit_candidate(
         y,
         attached_to,
       )
+    CreateInLane(
+      parent~,
+      lane_id~,
+      type_name~,
+      id~,
+      name~,
+      x~,
+      y~,
+      attached_to~,
+    ) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        type_name,
+        id,
+        name,
+        x,
+        y,
+        attached_to,
+        lane_id~,
+      )
+    CreateDataObjectReference(parent~, id~, data_object_id~, name~, x~, y~) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        "DataObjectReference",
+        id,
+        name,
+        x,
+        y,
+        None,
+        data_object_id~,
+      )
+    BindDataObject(id~, data_object_id~) =>
+      if !@modeling.bind_data_object(
+          candidate,
+          required(candidate, id),
+          data_object_id,
+        ) {
+        return (candidate, diagnostics, false)
+      }
     Append(source~, id~, flow_id~, type_name~, name~, x~, y~) =>
       @modeling.append_task(
         candidate,
@@ -612,6 +684,28 @@ fn edit_candidate(
       @modeling.set_user_task_default(candidate, id, flow_id)
     SetProperty(id~, property~, value~) =>
       if !set_property(candidate, required(candidate, id), property, value) {
+        return (candidate, diagnostics, false)
+      }
+    SetExtensionElement(id~, ns_uri~, element~, prefix~, attributes~) =>
+      if !@extensions.edit_extension_element(
+          candidate,
+          required(candidate, id),
+          ns_uri,
+          element,
+          prefix,
+          Some(attributes),
+        ) {
+        return (candidate, diagnostics, false)
+      }
+    RemoveExtensionElement(id~, ns_uri~, element~) =>
+      if !@extensions.edit_extension_element(
+          candidate,
+          required(candidate, id),
+          ns_uri,
+          element,
+          "ext",
+          None,
+        ) {
         return (candidate, diagnostics, false)
       }
     ApplyTemplate(id~, template~, previous~) =>

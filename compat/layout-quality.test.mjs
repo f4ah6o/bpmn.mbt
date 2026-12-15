@@ -108,3 +108,43 @@ test('route length rounds once across edges and bends stay within each edge', ()
   assert.equal(metrics.routeLength, 0.009);
   assert.equal(metrics.bends, 0);
 });
+
+test('layout direction controls flow ranks, including nested processes, lanes and pools', () => {
+  const xml = readFileSync(new URL('./fixtures/collaboration.bpmn', import.meta.url), 'utf8');
+  const original = bpmn.layout({ xml });
+  assert.equal(original.xml, bpmn.layout({ xml }, { direction: 'LR' }).xml);
+  for (const direction of ['LR', 'RL', 'TB', 'BT']) {
+    const vertical = direction === 'TB' || direction === 'BT';
+    const reverse = direction === 'BT' || direction === 'RL';
+    const axis = vertical ? 'y' : 'x';
+    const across = vertical ? 'x' : 'y';
+    const doc = bpmn.layout({ xml }, { direction });
+    for (const api of [bpmn, wasm]) {
+      assert.equal(api.layout(original, { direction }).xml, original.xml);
+      const regenerated = api.layout(original, { direction, rootId: 'Collaboration', regenerate: true });
+      assert.equal(regenerated.xml, doc.xml);
+      const drawing = api.draw(regenerated);
+      const { overlaps, outside, undocked } = layoutMetrics(regenerated, drawing);
+      assert.deepEqual({ overlaps, outside, undocked }, { overlaps: 0, outside: 0, undocked: 0 });
+      const shapes = Object.fromEntries(drawing.shapes.map(s => [s.id, s]));
+      const box = id => shapes[id].bounds;
+      for (const id of ['Operations', 'Partner', 'FirstLane', 'SecondLane']) {
+        assert.equal(shapes[id].horizontal, !vertical);
+      }
+      assert.ok(box('FirstLane')[across] < box('SecondLane')[across]);
+      assert.ok(box('Operations')[across] < box('Partner')[across]);
+      for (const ids of [['Start', 'Sub', 'End'], ['SubStart', 'SubWork', 'SubEnd']]) {
+        const [a, b, c] = ids.map(id => box(id)[axis] * (reverse ? -1 : 1));
+        assert.ok(a < b && b < c);
+      }
+      assert.equal(box('SubWork').width, 128);
+      assert.equal(box('SubWork').height, 76);
+      const subA = drawing.edges.find(e => e.id === 'SubA').points;
+      assert.equal(subA[0][axis], box('SubStart')[axis] + (reverse ? 0 : 40));
+    }
+  }
+  for (const api of [bpmn, wasm]) {
+    assert.throws(() => api.layout({ xml }, { direction: 'up' }),
+      error => error.diagnostic?.code === 'invalid-layout-direction');
+  }
+});

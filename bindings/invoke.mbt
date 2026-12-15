@@ -123,16 +123,40 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
   let id = string(args, "id")
   let command_type = string(args, "type")
   match command_type {
-    "create" =>
-      Create(
+    "create" => {
+      let parent = string(args, "parent")
+      let type_name = string(args, "elementType")
+      let name = string(args, "name")
+      let x = number(args, "x")
+      let y = number(args, "y")
+      let attached_to = optional(args, "attachedTo")
+      match @schema.get(args, "laneId") {
+        Null => Create(id~, parent~, type_name~, name~, x~, y~, attached_to~)
+        String(lane_id) =>
+          CreateInLane(
+            id~,
+            parent~,
+            lane_id~,
+            type_name~,
+            name~,
+            x~,
+            y~,
+            attached_to~,
+          )
+        _ => raise issue("invalid-lane", "Expected a lane ID")
+      }
+    }
+    "createDataObjectReference" =>
+      CreateDataObjectReference(
         id~,
         parent=string(args, "parent"),
-        type_name=string(args, "elementType"),
+        data_object_id=string(args, "dataObjectId"),
         name=string(args, "name"),
         x=number(args, "x"),
         y=number(args, "y"),
-        attached_to=optional(args, "attachedTo"),
       )
+    "bindDataObject" =>
+      BindDataObject(id~, data_object_id=string(args, "dataObjectId"))
     "append" =>
       Append(
         id~,
@@ -235,6 +259,31 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       }
       SetProperty(id~, property~, value=string(args, "value"))
     }
+    "setExtensionElement" => {
+      guard @schema.get(args, "attributes") is Object(fields) else {
+        raise issue("invalid-extension", "Expected an attribute object")
+      }
+      let attributes = Map([])
+      for key, value in fields {
+        guard value is String(text) else {
+          raise issue("invalid-extension", "Expected string attribute values")
+        }
+        attributes[key] = text
+      }
+      SetExtensionElement(
+        id~,
+        ns_uri=string(args, "namespace"),
+        element=string(args, "element"),
+        prefix=optional(args, "prefix").unwrap_or("ext"),
+        attributes~,
+      )
+    }
+    "removeExtensionElement" =>
+      RemoveExtensionElement(
+        id~,
+        ns_uri=string(args, "namespace"),
+        element=string(args, "element"),
+      )
     "applyTemplate" =>
       ApplyTemplateValues(
         id~,
@@ -340,7 +389,13 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       json(@bpmn.lint(document(args), config={ preset, rules, }))
     }
     "layout" => {
-      let (doc, diagnostics) = @bpmn.layout(document(args), options={
+      let direction = match @schema.get(args, "direction") {
+        Null => "LR"
+        String(value) => value
+        _ =>
+          raise issue("invalid-layout-direction", "Expected LR, RL, TB or BT")
+      }
+      let (doc, diagnostics) = @bpmn.layout(document(args), direction~, options={
         root_id: optional(args, "rootId"),
         regenerate: @schema.get(args, "regenerate") is True,
       })

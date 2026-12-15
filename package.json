@@ -48,6 +48,7 @@
     "preact": "11.2.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
+    "xmllint-wasm": "5.3.0",
     "zeebe-bpmn-moddle": "2.0.1"
   },
   "engines": {
@@ -62,12 +63,24 @@
       "types": "./dist/bindings/wasm.d.mts",
       "import": "./dist/bindings/wasm.mjs"
     },
-    "./core.wasm": "./dist/bindings/core.wasm"
+    "./core.wasm": "./dist/bindings/core.wasm",
+    "./schema": {
+      "types": "./dist/bindings/schema.d.mts",
+      "import": "./dist/bindings/schema.mjs"
+    }
   },
   "files": [
     "dist/bindings",
     "upstream/licenses",
     "upstream/revisions.json",
     "upstream/README.md"
-  ]
+  ],
+  "peerDependencies": {
+    "xmllint-wasm": "^5.3.0"
+  },
+  "peerDependenciesMeta": {
+    "xmllint-wasm": {
+      "optional": true
+    }
+  }
 }

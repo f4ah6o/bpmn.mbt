@@ -49,7 +49,7 @@ export interface LintOptions {
   preset?: 'recommended' | 'correctness' | 'none';
   rules?: Record<string, 'warn' | 'warning' | 'error' | 'off'>;
 }
-export interface LayoutOptions { rootId?: string; regenerate?: boolean }
+export interface LayoutOptions { rootId?: string; regenerate?: boolean; direction?: 'LR' | 'RL' | 'TB' | 'BT' }
 export interface Change { id: string; diagram_id?: string; property: string; before: Json; after: Json }
 export interface Diff { added: string[]; removed: string[]; semantic: Change[]; geometry: Change[] }
 export interface GeometryChange extends Change {
@@ -88,7 +88,11 @@ export interface DetailedDrawing {
   edge_keys: string[];
 }
 export type Command =
-  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
+  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string; laneId?: string }
+  /** Creates a visible reference and creates or reuses the same-container DataObject in one edit. */
+  | { type: 'createDataObjectReference'; id: string; dataObjectId: string; parent: string; name?: string; x: number; y: number }
+  /** Assigns an existing DataObject in the reference's container without changing its DI. */
+  | { type: 'bindDataObject'; id: string; dataObjectId: string }
   | { type: 'append'; id: string; flowId: string; source: string; elementType?: string; name?: string; x: number; y: number }
   | { type: 'appendAuto'; id: string; flowId: string; source: string; elementType?: string; name?: string }
   | { type: 'replaceTask'; id: string; elementType: string }
@@ -112,6 +116,10 @@ export type Command =
   | { type: 'setGatewayDefault'; id: string; flowId: string | null }
   | { type: 'setUserTaskDefault'; id: string; flowId: string | null }
   | { type: 'setProperty'; id: string; property: string; value: string }
+  /** Upsert by namespace URI and XML local name. Existing unmentioned attributes are preserved. */
+  | { type: 'setExtensionElement'; id: string; namespace: string; element: string; prefix?: string; attributes: Record<string, string> }
+  /** Remove one direct extension. An ambiguous match is rejected. */
+  | { type: 'removeExtensionElement'; id: string; namespace: string; element: string }
   | { type: 'applyTemplate'; id: string; template: Json; previous?: Json }
   | { type: 'unlinkTemplate'; id: string }
   | { type: 'removeTemplate'; id: string; template: Json }

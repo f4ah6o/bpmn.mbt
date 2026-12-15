@@ -544,6 +544,8 @@ pub fn create(
   x : Double,
   y : Double,
   attached_to : String?,
+  data_object_id? : String,
+  lane_id? : String,
 ) -> Unit raise Failure {
   available(doc, node_id)
   let parent = required(doc, parent_id)
@@ -600,6 +602,8 @@ pub fn create(
     (300.0, 210.0)
   } else if lane {
     (300.0, 140.0)
+  } else if data_object_id is Some(_) {
+    (52.0, 64.0)
   } else if type_name.has_suffix("Event") {
     (36.0, 36.0)
   } else if type_name.has_suffix("Gateway") {
@@ -645,6 +649,31 @@ pub fn create(
   }
   let used = Map([])
   used[node_id] = true
+  if lane_id is Some(target_id) {
+    assign_created_lane(
+      doc, plane, parent, target_id, type_name, node_id, bounds,
+    )
+  }
+  if data_object_id is Some(object_id) {
+    if type_name != "DataObjectReference" || node_id == object_id {
+      raise fail(
+        "invalid-data-object",
+        "Expected a distinct DataObject ID",
+        id=object_id,
+      )
+    }
+    if doc.ids.contains(object_id) {
+      check_data_object(doc, object_id, Some(parent.index))
+    } else {
+      available(doc, object_id)
+      let object = model_node("dataObject")
+      object.set("id", object_id)
+      insert_semantic_node(doc, parent, object, "flowElement")
+    }
+    // The new object does not appear in doc.ids until the edit is reindexed.
+    used[object_id] = true
+    node.set("dataObjectRef", object_id)
+  }
   if lane {
     if own_child(parent.node, @model.bpmn, "laneSet") is Some(lane_set) {
       lane_set.append(node)

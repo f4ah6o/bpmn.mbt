@@ -26,7 +26,7 @@ pub fn drawing_svg(Drawing) -> String
 
 pub fn drawing_svg_detailed(DetailedDrawing) -> String
 
-pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
 pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
 
@@ -92,6 +92,9 @@ pub struct Change {
 
 pub(all) enum Command {
   Create(parent~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
+  CreateInLane(parent~ : String, lane_id~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
+  CreateDataObjectReference(parent~ : String, id~ : String, data_object_id~ : String, name~ : String, x~ : Double, y~ : Double)
+  BindDataObject(id~ : String, data_object_id~ : String)
   Append(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String, x~ : Double, y~ : Double)
   AppendAuto(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String)
   ReplaceTask(id~ : String, type_name~ : String)
@@ -113,6 +116,8 @@ pub(all) enum Command {
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
+  SetExtensionElement(id~ : String, ns_uri~ : String, element~ : String, prefix~ : String, attributes~ : Map[String, String])
+  RemoveExtensionElement(id~ : String, ns_uri~ : String, element~ : String)
   RenameId(String, String)
   ApplyTemplate(id~ : String, template~ : @json.Json, previous~ : @json.Json?)
   ApplyTemplateValues(id~ : String, template~ : @json.Json, previous~ : @json.Json?, generated~ : Array[String])

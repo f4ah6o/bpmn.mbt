@@ -359,8 +359,9 @@ pub fn lint(
 pub fn layout(
   doc : Document,
   options~ : LayoutOptions = { root_id: None, regenerate: false, },
+  direction~ : String = "LR",
 ) -> (Document, Array[Diagnostic]) raise Failure {
-  @layout.layout(doc, options=internal_layout_options(options))
+  @layout.layout(doc, options=internal_layout_options(options), direction~)
 }
 
 ///|

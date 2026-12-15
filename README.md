@@ -48,6 +48,30 @@ const wasm = await loadBpmn(bytes);
 console.log(wasm.stringify(wasm.parse(xml)));
 ```
 
+### Edit vendor extensions
+
+Match a direct child of `extensionElements` by namespace URI and local name. Set unqualified attributes without replacing sibling extensions, nested content, or unrelated attributes. Duplicate matches raise `ambiguous-extension`. Both commands participate in normal undo and redo history.
+
+```js
+const target = { id: 'Task_1', namespace: 'urn:example:workflow', element: 'details' };
+editor.apply({ type: 'setExtensionElement', ...target,
+  prefix: 'workflow', attributes: { category: 'review' } });
+editor.apply({ type: 'removeExtensionElement', ...target });
+```
+
+### Optional BPMN 2.0 XML Schema validation
+
+Install `xmllint-wasm@^5.3.0` alongside `@f12o/bpmn` to use this subpath. The core JS and Wasm-GC imports work without that peer.
+
+```js
+import { validateSchema } from '@f12o/bpmn/schema';
+
+const result = await validateSchema({ xml }); // also accepts bpmn.parse(xml) and editor.state()
+if (!result.valid) console.error(result.errors); // [{ message, line? }], one-based lines
+```
+
+This checks UTF-8 XML strings against BPMN20.xsd and its four local dependencies, bundled from the pinned bpmn-moddle development package. The validator runs in a worker with network schema resolution disabled. Input containing `<!DOCTYPE` is rejected. Worker startup and runtime failures reject the promise. Browser builds must serve the xmllint-wasm browser entry, module worker, and Wasm asset. Use `lint` separately for modeling rules and reference checks. Schema validation alone does not guarantee engine support.
+
 ### Native CLI
 
 Install the prebuilt binary with [`moon-binstall`](https://github.com/f4ah6o/moon-binstall):
@@ -92,6 +116,8 @@ See [pkg.generated.mbti](pkg.generated.mbti) for the full MoonBit API (`parse`, 
 - **History & batching**: `Editor` owns its document and keeps up to 50 undo/redo snapshots by default (configurable via `history_limit` / `historyLimit`; `0` disables history). Failed edits preserve the document and history. `apply_batch` / `applyBatch` (and `apply_batch_on_diagram` / `applyBatchOnDiagram`) commits multiple edits as one atomic undo step.
 - **Modeling operations**:
   - Rename (`setName`), append connected tasks (`Append`, `AppendAuto` for non-overlapping placement), replace compatible task types (`ReplaceTask`), delete single or multi-selected elements, and edit waypoints (`UpdateWaypoints`).
+  - Create a data object and its displayed reference atomically with `editor.apply({ type: "createDataObjectReference", parent: "Process", id: "FileRef", dataObjectId: "File", name: "Report", x: 100, y: 200 })`. The command reuses a DataObject with the requested ID in the same container. Rebind a reference without moving it with `editor.apply({ type: "bindDataObject", id: "FileRef", dataObjectId: "OtherFile" })`. Rebinding requires an existing DataObject in the same container and leaves the previous object intact.
+  - Pass an optional `laneId` to `create` (`CreateInLane` in MoonBit) to assign a new flow node to a direct leaf lane of its process. The new shape must fit inside that lane in the selected diagram. Omitting `laneId` leaves membership unspecified.
   - Move tasks across direct leaf lanes (`move_task_to_lane` / `moveTaskToLane`), grow an expanded subprocess when moving a child task (`move_task_growing_subprocess` / `moveTaskGrowingSubprocess`), and align/distribute selections (`arrange_selection` / `arrangeSelection`).
   - Edit Exclusive Gateway default flows (`setGatewayDefault` / `gatewayDefaultOptions`), sequence flow `conditionExpression`, Process `isExecutable` (top-level process or uniquely referenced white-box pool), User Task multiline documentation (**Work instructions**), and interrupting boundary timers (`addBoundaryTimer` / `updateBoundaryTimer`, 1–1440 whole minutes).
   - Target specific DI representations when an element appears multiple times (`MoveDi`, `ResizeDi`, `draw_detailed`, `render_svg_detailed` with `data-di-key`) and edit multi-source data associations (`SetDataSource`, `ReconnectDataSource`).
@@ -109,7 +135,7 @@ See [pkg.generated.mbti](pkg.generated.mbti) for the full MoonBit API (`parse`, 
 
 ### Layout & SVG Rendering
 
-- `layout` preserves authored DI by default and supports explicit regeneration by process or collaboration ID.
+- `layout` preserves authored DI by default and supports explicit regeneration by process or collaboration ID. For example, `bpmn.layout(doc, { direction: 'TB', rootId: 'Process', regenerate: true })` regenerates the selected diagram from top to bottom. Use `LR` (default), `RL`, `TB`, or `BT` in JavaScript or the MoonBit named argument `direction="TB"`. Vertical flow places lanes and pools side by side. Direction applies only to generated DI.
 - `draw` / `renderSvg` renders temporary DI when a file has no diagram, supports Unicode/Japanese multiline label wrapping and rotated label extents, and respects `color:border-color` / `color:background-color` precedence over `bioc:*` attributes.
 
 ## Local Browser Workbench
