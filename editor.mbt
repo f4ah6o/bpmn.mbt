@@ -31,6 +31,15 @@ pub(all) enum Command {
     y~ : Double,
     attached_to~ : String?,
   )
+  CreateDataObjectReference(
+    parent~ : String,
+    id~ : String,
+    data_object_id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+  )
+  BindDataObject(id~ : String, data_object_id~ : String)
   Append(
     source~ : String,
     id~ : String,
@@ -456,6 +465,7 @@ fn edit_candidate(
   let mut diagnostics = []
   let geometry = match command {
     Create(..)
+    | CreateDataObjectReference(..)
     | Move(..)
     | Resize(..)
     | MoveDi(..)
@@ -501,6 +511,27 @@ fn edit_candidate(
         y,
         attached_to,
       )
+    CreateDataObjectReference(parent~, id~, data_object_id~, name~, x~, y~) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        "DataObjectReference",
+        id,
+        name,
+        x,
+        y,
+        None,
+        data_object_id~,
+      )
+    BindDataObject(id~, data_object_id~) =>
+      if !@modeling.bind_data_object(
+          candidate,
+          required(candidate, id),
+          data_object_id,
+        ) {
+        return (candidate, diagnostics, false)
+      }
     Append(source~, id~, flow_id~, type_name~, name~, x~, y~) =>
       @modeling.append_task(
         candidate,

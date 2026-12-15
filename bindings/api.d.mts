@@ -89,6 +89,10 @@ export interface DetailedDrawing {
 }
 export type Command =
   | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string }
+  /** Creates a visible reference and creates or reuses the same-container DataObject in one edit. */
+  | { type: 'createDataObjectReference'; id: string; dataObjectId: string; parent: string; name?: string; x: number; y: number }
+  /** Assigns an existing DataObject in the reference's container without changing its DI. */
+  | { type: 'bindDataObject'; id: string; dataObjectId: string }
   | { type: 'append'; id: string; flowId: string; source: string; elementType?: string; name?: string; x: number; y: number }
   | { type: 'appendAuto'; id: string; flowId: string; source: string; elementType?: string; name?: string }
   | { type: 'replaceTask'; id: string; elementType: string }

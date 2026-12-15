@@ -133,6 +133,17 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         y=number(args, "y"),
         attached_to=optional(args, "attachedTo"),
       )
+    "createDataObjectReference" =>
+      CreateDataObjectReference(
+        id~,
+        parent=string(args, "parent"),
+        data_object_id=string(args, "dataObjectId"),
+        name=string(args, "name"),
+        x=number(args, "x"),
+        y=number(args, "y"),
+      )
+    "bindDataObject" =>
+      BindDataObject(id~, data_object_id=string(args, "dataObjectId"))
     "append" =>
       Append(
         id~,
