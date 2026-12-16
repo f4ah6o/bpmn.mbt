@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             xmlns:miwg="urn:example:miwg:extension"
+             xmlns:xtr="urn:example:miwg:other-extension"
+             id="Definitions_MiwgFixture"
+             name="MIWG Interoperability Fixture"
+             targetNamespace="urn:example:miwg-fixture">
+  <process id="Process_A" name="Process Alpha" isExecutable="false">
+    <startEvent id="StartEvent_A" name="Start Alpha">
+      <outgoing>Flow_A_Start_Task</outgoing>
+    </startEvent>
+    <userTask id="Task_A" name="Review Alpha">
+      <extensionElements>
+        <miwg:taskMetadata owner="interoperability" miwg:owner="interoperability-qualified" revision="2">
+          <miwg:description locale="en-US">Nested extension text for Task_A.</miwg:description>
+          <miwg:protectedPayload encoding="utf-8"><![CDATA[Unicode: 日本語, café, 😀 — escapables: <tag attr="value"> & 'quotes']]></miwg:protectedPayload>
+        </miwg:taskMetadata>
+      </extensionElements>
+      <incoming>Flow_A_Start_Task</incoming>
+      <outgoing>Flow_A_Task_End</outgoing>
+    </userTask>
+    <endEvent id="EndEvent_A" name="End Alpha">
+      <incoming>Flow_A_Task_End</incoming>
+    </endEvent>
+    <sequenceFlow id="Flow_A_Start_Task" name="Start Alpha to Review Alpha" sourceRef="StartEvent_A" targetRef="Task_A"/>
+    <sequenceFlow id="Flow_A_Task_End" name="Review Alpha to End Alpha" sourceRef="Task_A" targetRef="EndEvent_A"/>
+  </process>
+
+  <process id="Process_B" name="Process Beta" isExecutable="false">
+    <startEvent id="StartEvent_B" name="Start Beta">
+      <outgoing>Flow_B_Start_Task</outgoing>
+    </startEvent>
+    <userTask id="Task_B" name="Check Beta">
+      <extensionElements>
+        <xtr:auditTrail retention="P30D">
+          <xtr:entry sequence="1">Alternate namespace extension for Task_B.</xtr:entry>
+        </xtr:auditTrail>
+      </extensionElements>
+      <incoming>Flow_B_Start_Task</incoming>
+      <outgoing>Flow_B_Task_End</outgoing>
+    </userTask>
+    <endEvent id="EndEvent_B" name="End Beta">
+      <incoming>Flow_B_Task_End</incoming>
+    </endEvent>
+    <sequenceFlow id="Flow_B_Start_Task" name="Start Beta to Check Beta" sourceRef="StartEvent_B" targetRef="Task_B"/>
+    <sequenceFlow id="Flow_B_Task_End" name="Check Beta to End Beta" sourceRef="Task_B" targetRef="EndEvent_B"/>
+  </process>
+
+  <process id="Process_C" name="Process Gamma" isExecutable="false">
+    <startEvent id="StartEvent_C" name="Start Gamma">
+      <outgoing>Flow_C_Start_Service</outgoing>
+    </startEvent>
+    <serviceTask id="ServiceTask_C" name="Serve Gamma">
+      <incoming>Flow_C_Start_Service</incoming>
+      <outgoing>Flow_C_Service_XORSplit</outgoing>
+    </serviceTask>
+    <exclusiveGateway id="ExclusiveGateway_C_Split" name="Choose Gamma Path">
+      <incoming>Flow_C_Service_XORSplit</incoming>
+      <outgoing>Flow_C_XORSplit_Script</outgoing>
+      <outgoing>Flow_C_XORSplit_Send</outgoing>
+    </exclusiveGateway>
+    <scriptTask id="ScriptTask_C" name="Script Gamma">
+      <incoming>Flow_C_XORSplit_Script</incoming>
+      <outgoing>Flow_C_Script_BusinessRule</outgoing>
+    </scriptTask>
+    <sendTask id="SendTask_C" name="Send Gamma">
+      <incoming>Flow_C_XORSplit_Send</incoming>
+      <outgoing>Flow_C_Send_BusinessRule</outgoing>
+    </sendTask>
+    <businessRuleTask id="BusinessRuleTask_C" name="Rule Gamma">
+      <incoming>Flow_C_Script_BusinessRule</incoming>
+      <incoming>Flow_C_Send_BusinessRule</incoming>
+      <outgoing>Flow_C_BusinessRule_ParallelSplit</outgoing>
+    </businessRuleTask>
+    <parallelGateway id="ParallelGateway_C_Split" name="Fork Gamma">
+      <incoming>Flow_C_BusinessRule_ParallelSplit</incoming>
+      <outgoing>Flow_C_ParallelSplit_Receive</outgoing>
+      <outgoing>Flow_C_ParallelSplit_Manual</outgoing>
+    </parallelGateway>
+    <receiveTask id="ReceiveTask_C" name="Receive Gamma">
+      <incoming>Flow_C_ParallelSplit_Receive</incoming>
+      <outgoing>Flow_C_Receive_ORJoin</outgoing>
+    </receiveTask>
+    <manualTask id="ManualTask_C" name="Manual Gamma">
+      <incoming>Flow_C_ParallelSplit_Manual</incoming>
+      <outgoing>Flow_C_Manual_ORJoin</outgoing>
+    </manualTask>
+    <inclusiveGateway id="InclusiveGateway_C_Join" name="Merge Gamma">
+      <incoming>Flow_C_Receive_ORJoin</incoming>
+      <incoming>Flow_C_Manual_ORJoin</incoming>
+      <outgoing>Flow_C_ORJoin_Call</outgoing>
+    </inclusiveGateway>
+    <callActivity id="CallActivity_C" name="Call Gamma">
+      <incoming>Flow_C_ORJoin_Call</incoming>
+      <outgoing>Flow_C_Call_Throw</outgoing>
+    </callActivity>
+    <intermediateThrowEvent id="IntermediateThrowEvent_C" name="Throw Gamma">
+      <incoming>Flow_C_Call_Throw</incoming>
+      <outgoing>Flow_C_Throw_End</outgoing>
+    </intermediateThrowEvent>
+    <endEvent id="EndEvent_C" name="End Gamma">
+      <incoming>Flow_C_Throw_End</incoming>
+    </endEvent>
+    <sequenceFlow id="Flow_C_Start_Service" name="Start Gamma to Serve Gamma" sourceRef="StartEvent_C" targetRef="ServiceTask_C"/>
+    <sequenceFlow id="Flow_C_Service_XORSplit" name="Serve Gamma to Choose Gamma Path" sourceRef="ServiceTask_C" targetRef="ExclusiveGateway_C_Split"/>
+    <sequenceFlow id="Flow_C_XORSplit_Script" name="Choose Script Gamma" sourceRef="ExclusiveGateway_C_Split" targetRef="ScriptTask_C"/>
+    <sequenceFlow id="Flow_C_XORSplit_Send" name="Choose Send Gamma" sourceRef="ExclusiveGateway_C_Split" targetRef="SendTask_C"/>
+    <sequenceFlow id="Flow_C_Script_BusinessRule" name="Script Gamma to Rule Gamma" sourceRef="ScriptTask_C" targetRef="BusinessRuleTask_C"/>
+    <sequenceFlow id="Flow_C_Send_BusinessRule" name="Send Gamma to Rule Gamma" sourceRef="SendTask_C" targetRef="BusinessRuleTask_C"/>
+    <sequenceFlow id="Flow_C_BusinessRule_ParallelSplit" name="Rule Gamma to Fork Gamma" sourceRef="BusinessRuleTask_C" targetRef="ParallelGateway_C_Split"/>
+    <sequenceFlow id="Flow_C_ParallelSplit_Receive" name="Fork Gamma to Receive Gamma" sourceRef="ParallelGateway_C_Split" targetRef="ReceiveTask_C"/>
+    <sequenceFlow id="Flow_C_ParallelSplit_Manual" name="Fork Gamma to Manual Gamma" sourceRef="ParallelGateway_C_Split" targetRef="ManualTask_C"/>
+    <sequenceFlow id="Flow_C_Receive_ORJoin" name="Receive Gamma to Merge Gamma" sourceRef="ReceiveTask_C" targetRef="InclusiveGateway_C_Join"/>
+    <sequenceFlow id="Flow_C_Manual_ORJoin" name="Manual Gamma to Merge Gamma" sourceRef="ManualTask_C" targetRef="InclusiveGateway_C_Join"/>
+    <sequenceFlow id="Flow_C_ORJoin_Call" name="Merge Gamma to Call Gamma" sourceRef="InclusiveGateway_C_Join" targetRef="CallActivity_C"/>
+    <sequenceFlow id="Flow_C_Call_Throw" name="Call Gamma to Throw Gamma" sourceRef="CallActivity_C" targetRef="IntermediateThrowEvent_C"/>
+    <sequenceFlow id="Flow_C_Throw_End" name="Throw Gamma to End Gamma" sourceRef="IntermediateThrowEvent_C" targetRef="EndEvent_C"/>
+  </process>
+
+  <bpmndi:BPMNDiagram id="Diagram_A" name="Alpha Diagram">
+    <bpmndi:BPMNPlane id="Plane_A" bpmnElement="Process_A">
+      <bpmndi:BPMNShape id="Shape_StartEvent_A" bpmnElement="StartEvent_A">
+        <dc:Bounds x="120.25" y="96.5" width="36.5" height="36.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_A" bpmnElement="Task_A">
+        <dc:Bounds x="220.5" y="74.5" width="100.75" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_EndEvent_A" bpmnElement="EndEvent_A">
+        <dc:Bounds x="390.75" y="96.5" width="36.5" height="36.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_A_Start_Task" bpmnElement="Flow_A_Start_Task">
+        <di:waypoint x="156.75" y="114.75"/>
+        <di:waypoint x="220.5" y="114.75"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_A_Task_End" bpmnElement="Flow_A_Task_End">
+        <di:waypoint x="321.25" y="114.75"/>
+        <di:waypoint x="390.75" y="114.75"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <bpmndi:BPMNDiagram id="Diagram_B" name="Beta Diagram">
+    <bpmndi:BPMNPlane id="Plane_B" bpmnElement="Process_B">
+      <bpmndi:BPMNShape id="Shape_StartEvent_B" bpmnElement="StartEvent_B">
+        <dc:Bounds x="118.375" y="248.625" width="36.25" height="36.25"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_B" bpmnElement="Task_B">
+        <dc:Bounds x="216.875" y="226.375" width="102.5" height="80.75"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_EndEvent_B" bpmnElement="EndEvent_B">
+        <dc:Bounds x="392.625" y="248.625" width="36.25" height="36.25"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_B_Start_Task" bpmnElement="Flow_B_Start_Task">
+        <di:waypoint x="154.625" y="266.75"/>
+        <di:waypoint x="185.25" y="266.75"/>
+        <di:waypoint x="216.875" y="266.75"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_B_Task_End" bpmnElement="Flow_B_Task_End">
+        <di:waypoint x="319.375" y="266.75"/>
+        <di:waypoint x="356.125" y="266.75"/>
+        <di:waypoint x="392.625" y="266.75"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <bpmndi:BPMNDiagram id="Diagram_C" name="Gamma Diagram">
+    <bpmndi:BPMNPlane id="Plane_C" bpmnElement="Process_C">
+      <bpmndi:BPMNShape id="Shape_StartEvent_C" bpmnElement="StartEvent_C">
+        <dc:Bounds x="82.25" y="222.25" width="36.5" height="36.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ServiceTask_C" bpmnElement="ServiceTask_C">
+        <dc:Bounds x="170.25" y="200.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_C_Split" bpmnElement="ExclusiveGateway_C_Split" isMarkerVisible="true">
+        <dc:Bounds x="345.25" y="215.25" width="50.5" height="50.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ScriptTask_C" bpmnElement="ScriptTask_C">
+        <dc:Bounds x="470.25" y="120.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_SendTask_C" bpmnElement="SendTask_C">
+        <dc:Bounds x="470.25" y="280.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_BusinessRuleTask_C" bpmnElement="BusinessRuleTask_C">
+        <dc:Bounds x="640.25" y="200.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ParallelGateway_C_Split" bpmnElement="ParallelGateway_C_Split">
+        <dc:Bounds x="815.25" y="215.25" width="50.5" height="50.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ReceiveTask_C" bpmnElement="ReceiveTask_C">
+        <dc:Bounds x="940.25" y="120.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ManualTask_C" bpmnElement="ManualTask_C">
+        <dc:Bounds x="940.25" y="280.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_InclusiveGateway_C_Join" bpmnElement="InclusiveGateway_C_Join">
+        <dc:Bounds x="1115.25" y="215.25" width="50.5" height="50.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_CallActivity_C" bpmnElement="CallActivity_C">
+        <dc:Bounds x="1240.25" y="200.25" width="100.5" height="80.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_IntermediateThrowEvent_C" bpmnElement="IntermediateThrowEvent_C">
+        <dc:Bounds x="1422.25" y="222.25" width="36.5" height="36.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_EndEvent_C" bpmnElement="EndEvent_C">
+        <dc:Bounds x="1572.25" y="222.25" width="36.5" height="36.5"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Start_Service" bpmnElement="Flow_C_Start_Service">
+        <di:waypoint x="118.75" y="240.5"/>
+        <di:waypoint x="170.25" y="240.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Service_XORSplit" bpmnElement="Flow_C_Service_XORSplit">
+        <di:waypoint x="270.75" y="240.5"/>
+        <di:waypoint x="345.25" y="240.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_XORSplit_Script" bpmnElement="Flow_C_XORSplit_Script">
+        <di:waypoint x="370.5" y="215.25"/>
+        <di:waypoint x="370.5" y="160.5"/>
+        <di:waypoint x="470.25" y="160.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_XORSplit_Send" bpmnElement="Flow_C_XORSplit_Send">
+        <di:waypoint x="370.5" y="265.75"/>
+        <di:waypoint x="370.5" y="320.5"/>
+        <di:waypoint x="470.25" y="320.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Script_BusinessRule" bpmnElement="Flow_C_Script_BusinessRule">
+        <di:waypoint x="570.75" y="160.5"/>
+        <di:waypoint x="690.5" y="160.5"/>
+        <di:waypoint x="690.5" y="200.25"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Send_BusinessRule" bpmnElement="Flow_C_Send_BusinessRule">
+        <di:waypoint x="570.75" y="320.5"/>
+        <di:waypoint x="690.5" y="320.5"/>
+        <di:waypoint x="690.5" y="280.75"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_BusinessRule_ParallelSplit" bpmnElement="Flow_C_BusinessRule_ParallelSplit">
+        <di:waypoint x="740.75" y="240.5"/>
+        <di:waypoint x="815.25" y="240.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_ParallelSplit_Receive" bpmnElement="Flow_C_ParallelSplit_Receive">
+        <di:waypoint x="840.5" y="215.25"/>
+        <di:waypoint x="840.5" y="160.5"/>
+        <di:waypoint x="940.25" y="160.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_ParallelSplit_Manual" bpmnElement="Flow_C_ParallelSplit_Manual">
+        <di:waypoint x="840.5" y="265.75"/>
+        <di:waypoint x="840.5" y="320.5"/>
+        <di:waypoint x="940.25" y="320.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Receive_ORJoin" bpmnElement="Flow_C_Receive_ORJoin">
+        <di:waypoint x="1040.75" y="160.5"/>
+        <di:waypoint x="1140.5" y="160.5"/>
+        <di:waypoint x="1140.5" y="215.25"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Manual_ORJoin" bpmnElement="Flow_C_Manual_ORJoin">
+        <di:waypoint x="1040.75" y="320.5"/>
+        <di:waypoint x="1140.5" y="320.5"/>
+        <di:waypoint x="1140.5" y="265.75"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_ORJoin_Call" bpmnElement="Flow_C_ORJoin_Call">
+        <di:waypoint x="1165.75" y="240.5"/>
+        <di:waypoint x="1240.25" y="240.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Call_Throw" bpmnElement="Flow_C_Call_Throw">
+        <di:waypoint x="1340.75" y="240.5"/>
+        <di:waypoint x="1422.25" y="240.5"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_C_Throw_End" bpmnElement="Flow_C_Throw_End">
+        <di:waypoint x="1458.75" y="240.5"/>
+        <di:waypoint x="1572.25" y="240.5"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

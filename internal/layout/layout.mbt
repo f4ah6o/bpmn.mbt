@@ -22,6 +22,7 @@ pub(all) struct LayoutOptions {
 priv struct Direction {
   vertical : Bool
   reverse : Bool
+  copies : Map[String, Int32]
 }
 
 ///|
@@ -250,7 +251,15 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
     columns.push(right)
     right += widths.get(rank).unwrap_or(0.0) + 92.0
   }
-  let width = @cmp.maximum(220.0, right - 44.0)
+  // Empty scopes still need a visible lane body beyond nested headers.
+  let width = @cmp.maximum(
+    220.0,
+    if nodes.is_empty() {
+      left + 48.0
+    } else {
+      right - 44.0
+    },
+  )
   let placements : Array[Placement] = []
   let mut top = 0.0
   let lane_bands : Map[String, (Double, Double)] = Map([])
@@ -275,17 +284,26 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
       } else {
         columns[rank]
       }
-      let y = rows
-        .get(rank)
-        .unwrap_or(top + 34.0 + (row_height - block.height) / 2.0)
-      rows[rank] = y + block.height + 78.0
-      bottom = @cmp.maximum(bottom, y + block.height + 68.0)
-      placements.push({
-        id: id(node),
-        bounds: { x, y, width: block.width, height: block.height, },
-        expanded: is_a(doc, node, "SubProcess"),
-      })
-      placements.append(shifted(block.placements, x, y))
+      // A plane may show multiple occurrences of one semantic task or
+      // data object. Reserve real rows for each addressed shape.
+      let count = if is_a(doc, node, "SubProcess") {
+        1
+      } else {
+        axis.copies.get(id(node)).unwrap_or(1)
+      }
+      for _ in 0..<count {
+        let y = rows
+          .get(rank)
+          .unwrap_or(top + 34.0 + (row_height - block.height) / 2.0)
+        rows[rank] = y + block.height + 78.0
+        bottom = @cmp.maximum(bottom, y + block.height + 68.0)
+        placements.push({
+          id: id(node),
+          bounds: { x, y, width: block.width, height: block.height, },
+          expanded: is_a(doc, node, "SubProcess"),
+        })
+        placements.append(shifted(block.placements, x, y))
+      }
     }
     if lane_id != "" {
       let nested = doc
@@ -409,17 +427,22 @@ fn layout_root(
   let root_id = id(root)
   // Regenerate each authored plane in place. Never drop sibling diagrams,
   // extension elements, label styles or DI addresses when changing direction.
-  let shapes : Map[String, @tree.Element] = Map([])
-  let edges : Map[String, @tree.Element] = Map([])
+  let shapes : Map[String, Array[@model.Entry]] = Map([])
+  let edges : Map[String, Array[@model.Entry]] = Map([])
+  let copies = Map([])
   let plane = match previous {
     Some(p) => {
       for geometry in doc.children(p) {
         let target_id = node_ref(doc, geometry, "bpmnElement")
-        if geometry.kind == "bpmndi:BPMNShape" && !shapes.contains(target_id) {
-          shapes[target_id] = geometry.node
-        } else if geometry.kind == "bpmndi:BPMNEdge" &&
-          !edges.contains(target_id) {
-          edges[target_id] = geometry.node
+        if geometry.kind == "bpmndi:BPMNShape" {
+          let entries = shapes.get(target_id).unwrap_or([])
+          entries.push(geometry)
+          shapes[target_id] = entries
+          copies[target_id] = entries.length()
+        } else if geometry.kind == "bpmndi:BPMNEdge" {
+          let entries = edges.get(target_id).unwrap_or([])
+          entries.push(geometry)
+          edges[target_id] = entries
         }
       }
       p.node
@@ -435,6 +458,7 @@ fn layout_root(
       plane
     }
   }
+  let axis = { ..axis, copies, }
   let placements = if kind(root, "Collaboration") {
     collaboration_block(doc, root, axis)
   } else {
@@ -444,11 +468,18 @@ fn layout_root(
   let obstacles = []
   let pool_bounds : Map[String, Bounds] = Map([])
   let pool_boxes = []
+  let addressed : Map[String, Bounds] = Map([])
+  let offsets : Map[String, Int32] = Map([])
   for p in placements {
-    if bounds.contains(p.id) {
+    let index = offsets.get(p.id).unwrap_or(0)
+    let original = shapes.get(p.id).bind(list => list.get(index))
+    if index > 0 && original is None {
       continue
     }
-    bounds[p.id] = p.bounds
+    offsets[p.id] = index + 1
+    if index == 0 {
+      bounds[p.id] = p.bounds
+    }
     let box : Bounds = if axis.vertical {
       {
         x: p.bounds.y,
@@ -459,8 +490,12 @@ fn layout_root(
     } else {
       p.bounds
     }
-    let shape = match shapes.get(p.id) {
-      Some(node) => {
+    let shape = match original {
+      Some(geometry) => {
+        if id(geometry) != "" {
+          addressed[id(geometry)] = p.bounds
+        }
+        let node = geometry.node
         if @model_ops.own_child(node, @model.dc, "Bounds") is Some(b) {
           if @di.read_bounds(b) is Some(old) {
             translate_label(node, box.x - old.x, box.y - old.y)
@@ -524,52 +559,68 @@ fn layout_root(
     }
     included[entry.index] = true
     if is_edge(entry) || @graph.data_association(entry) {
-      let (from, to) = @graph.edge_endpoints(doc, entry)
-      let source = from.map(id).unwrap_or("")
-      let target = to.map(id).unwrap_or("")
-      if id(entry) != "" &&
-        bounds.get(source) is Some(a) &&
-        bounds.get(target) is Some(b) {
-        let edge = match edges.get(id(entry)) {
-          Some(edge) => edge
-          None => {
-            let edge = diagram_node("BPMNEdge")
-            edge.set("id", fresh_id(doc, used, id(entry) + "_di"))
-            edge.set("bpmnElement", id(entry))
-            plane.append(edge)
-            edge
+      let authored = edges.get(id(entry)).unwrap_or([])
+      for occurrence in 0..<@cmp.maximum(1, authored.length()) {
+        let geometry = authored.get(occurrence)
+        let (from, to) = match geometry {
+          Some(g) => @graph.visual_edge_endpoints(doc, entry, g)
+          None => @graph.edge_endpoints(doc, entry)
+        }
+        fn endpoint(name : String, semantic : @model.Entry?) -> Bounds? {
+          if geometry is Some(g) &&
+            addressed.get(node_ref(doc, g, name)) is Some(box) {
+            return Some(box)
           }
+          semantic.bind(e => bounds.get(id(e)))
         }
-        let container = if @graph.data_association(entry) {
-          doc.parent(entry).bind(owner => doc.parent(owner))
-        } else {
-          doc.parent(entry)
-        }
-        let scope = container.bind(owner => {
-          @model_ops.first_some(
-            bounds.get(id(owner)),
-            pool_bounds.get(id(owner)),
-          )
-        })
-        routes.push({
-          node: edge,
-          source: a,
-          target: b,
-          scope,
-          points: if axis.reverse {
-            @di.route_points(b, a, kind(entry, "MessageFlow")).rev()
+        if id(entry) != "" &&
+          endpoint("sourceElement", from) is Some(a) &&
+          endpoint("targetElement", to) is Some(b) {
+          let edge = match geometry {
+            Some(g) => g.node
+            None => {
+              let edge = diagram_node("BPMNEdge")
+              edge.set("id", fresh_id(doc, used, id(entry) + "_di"))
+              edge.set("bpmnElement", id(entry))
+              plane.append(edge)
+              edge
+            }
+          }
+          let container = if @graph.data_association(entry) {
+            doc.parent(entry).bind(owner => doc.parent(owner))
           } else {
-            @di.route_points(a, b, kind(entry, "MessageFlow"))
-          },
-        })
-      } else {
-        diagnostics.push(
-          entry.located(
-            "layout-missing-endpoint", "Cannot route edge without two visible endpoints and an ID",
-          ),
-        )
+            doc.parent(entry)
+          }
+          let scope = container.bind(owner => {
+            @model_ops.first_some(
+              bounds.get(id(owner)),
+              pool_bounds.get(id(owner)),
+            )
+          })
+          routes.push({
+            node: edge,
+            source: a,
+            source_task: from.map(e => is_a(doc, e, "Task")).unwrap_or(false),
+            target_task: to.map(e => is_a(doc, e, "Task")).unwrap_or(false),
+            target: b,
+            scope,
+            points: if axis.reverse {
+              @di.route_points(b, a, kind(entry, "MessageFlow")).rev()
+            } else {
+              @di.route_points(a, b, kind(entry, "MessageFlow"))
+            },
+          })
+        } else {
+          diagnostics.push(
+            entry.located(
+              "layout-missing-endpoint", "Cannot route edge without two visible endpoints and an ID",
+            ),
+          )
+        }
       }
-    } else if drawable(doc, entry) && !bounds.contains(id(entry)) {
+    } else if drawable(doc, entry) &&
+      !bounds.contains(id(entry)) &&
+      id(entry) != root_id {
       diagnostics.push(
         entry.located(
           "layout-unsupported",
@@ -623,6 +674,7 @@ pub fn layout(
   }
   let axis : Direction = {
     vertical: direction == "TB" || direction == "BT",
+    copies: Map([]),
     reverse: direction == "RL" || direction == "BT",
   }
   let result = doc.copy()
@@ -631,9 +683,20 @@ pub fn layout(
     kind(e, "Process") || kind(e, "Collaboration")
   })
   if options.root_id is Some(root_id) {
-    roots = roots.filter(fn(e) { id(e) == root_id })
+    roots = doc.entries.filter(fn(e) {
+      id(e) == root_id &&
+      (
+        kind(e, "Process") ||
+        kind(e, "Collaboration") ||
+        is_a(doc, e, "SubProcess")
+      )
+    })
     if roots.is_empty() {
-      raise fail("unknown-root", "Unknown process or collaboration", id=root_id)
+      raise fail(
+        "unknown-root",
+        "Unknown process, subprocess or collaboration",
+        id=root_id,
+      )
     }
   } else {
     let represented : Map[String, Bool] = Map([])

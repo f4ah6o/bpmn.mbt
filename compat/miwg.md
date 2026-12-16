@@ -41,3 +41,40 @@ occurs on direct import. A dedicated regression checks library preservation
 of the qualified attribute and compares the two Modeler paths. Use
 unqualified attributes for this interchange profile or register an
 appropriate extension descriptor in the external editor.
+
+### Browser exchange with opaque vendor data
+
+When no matching descriptor is available, protect foreign child elements of
+BPMN `extensionElements` for the duration of a browser editing session.
+
+```js
+import { prepareModelerExchange } from '@f12o/bpmn/exchange';
+
+const session = prepareModelerExchange(originalXml);
+await modeler.importXML(session.xml);
+// Edit standard BPMN elements in the external modeler.
+const { xml } = await modeler.saveXML({ format: true });
+const restoredXml = session.restore(xml);
+```
+
+Keep the original and the session until restoration succeeds. Only persist
+the restored result. The transient XML contains random placeholders, so
+sharing or saving it alone will lose the protected data. The vendor subtrees
+are opaque to the external editor. Keep owner IDs stable and unique. Anonymous owners receive temporary
+IDs during exchange. Restoration removes them and rejects new references to them. Deleting, renumbering or duplicating a protected owner, changing
+its type, or moving or reordering placeholders can cause restoration to
+throw. The exchange namespace `urn:f12o:bpmn:exchange:1` is reserved.
+
+The session uses the browser XML DOM and Web Crypto. It preserves namespace
+bindings and XML content within protected subtrees, including qualified
+attributes. It does not preserve byte formatting, guard foreign attributes
+directly on BPMN nodes, update references inside opaque data, or validate
+the rest of a third-party edit. Validate restored XML before accepting it.
+Run `npx playwright test compat/miwg-exchange.spec.mjs` to exercise this path.
+
+The 22 pinned MIWG documents are checked for diagram diagnostics and semantic
+errors. Twelve include foreign extension data (873 protected subtrees).
+The suite additionally edits these twelve through the session, restores
+the XML, validates its schema and checks the edited task name. The local
+three-plane fixture compares extension contents and edits multiple task
+types, including service, script and manual tasks.

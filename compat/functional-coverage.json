@@ -717,13 +717,14 @@
         ]
       },
       "local": {
-        "behavior": "The router tries obstacle-free corridors twice on planes of up to 128 edges and 192 obstacles. It prioritizes legal paths, fewer proper crossings and fewer collinear overlaps. Larger planes use the initial orthogonal router.",
+        "behavior": "Two corridor passes prioritize legal paths, fewer proper crossings and fewer shared segments. A final pass separates task ports. Planes above 128 edges or 192 obstacles use a spatial index and a 256-unit search margin. Explicit DI endpoints on repeated tasks and separate subprocess views survive regeneration.",
         "paths": [
           "../internal/layout/layout.mbt",
-          "../internal/layout/crossings.mbt"
+          "../internal/layout/crossings.mbt",
+          "../internal/layout/spatial.mbt"
         ]
       },
-      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. The inventory also records segment overlaps and contacts, lengths, bends and occupied bounds. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs).",
+      "evidence": "The pinned gateway.multiple.bpmn gate checks 9 shapes, 9 edges, zero crossings, docking and determinism. The inventory also records segment overlaps and contacts, lengths, bends and occupied bounds. [Inventory](results/upstream-inventory.jsonl) · [Cross-backend layout](layout-quality.test.mjs) · [Repeated DI and subprocesses](layout-addresses.test.mjs) · [201-task chain and nested lanes](layout-complex.test.mjs).",
       "issues": [
         "../issues/done/20261202-reduce-layout-edge-crossings.md"
       ]

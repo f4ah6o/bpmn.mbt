@@ -87,20 +87,45 @@ export interface DetailedDrawing {
   shape_keys: string[];
   edge_keys: string[];
 }
+import type { ModelTag, ModelXsiType } from './model-tags.mjs';
+export type { ModelTag, ModelXsiType };
+/** XML local names. A typed role such as loopCondition can specialize tExpression. */
+export interface ModelElement {
+  tag: ModelTag;
+  xsiType?: ModelXsiType;
+  attributes?: Readonly<Record<string, string>>;
+  children?: readonly ModelElement[];
+  text?: string;
+}
+/** Direct BPMN children of the anchor (definitions when omitted), zero-based by tag. */
+export type ModelPath = readonly { tag: ModelTag; index?: number }[];
+
 export type Command =
-  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string; laneId?: string }
-  | { type: 'createChoreographyActivity'; id: string; parent: string; elementType?: 'ChoreographyTask' | 'SubChoreography' | 'CallChoreography'; initiator: string; receiver: string; name?: string; x: number; y: number }
+  | { type: 'createModelElement'; parent?: string; path?: ModelPath; element: ModelElement }
+  | { type: 'updateModelElement'; id?: string; path?: ModelPath; attributes?: Readonly<Record<string, string | null>>; text?: string }
+  /** DataInput and DataOutput use the parent Process or SubProcess IO. Specify zero-based ioSetIndex for multiple sets. */
+  | { type: 'create'; id: string; parent: string; elementType: string; name?: string; x: number; y: number; attachedTo?: string; laneId?: string; ioSetIndex?: number }
+  | { type: 'createChoreographyParticipant'; id: string; parent: string; name?: string }
+  /** First participant initiates. Omit message IDs to retain them or use an empty response ID to remove the reply. */
+  | { type: 'configureChoreographyActivity'; id: string; participants: string[]; requestMessageId?: string; responseMessageId?: string }
+  | { type: 'createChoreographyActivity'; additionalParticipants?: string[]; requestMessageId?: string; responseMessageId?: string; id: string; parent: string; elementType?: 'ChoreographyTask' | 'SubChoreography' | 'CallChoreography'; initiator: string; receiver: string; name?: string; x: number; y: number }
   /** Create a participant and a new top-level process in the same undo step. */
   | { type: 'createPool'; id: string; processId: string; parent: string; name?: string; x: number; y: number }
   /** Creates a visible reference and creates or reuses the same-container DataObject in one edit. */
   | { type: 'createDataObjectReference'; id: string; dataObjectId: string; parent: string; name?: string; x: number; y: number }
   /** Assigns an existing DataObject in the reference's container without changing its DI. */
   | { type: 'bindDataObject'; id: string; dataObjectId: string }
+  /** Create or reuse a definitions-level DataStore and place its reference on the diagram. */
+  | { type: 'createDataStoreReference'; id: string; dataStoreId: string; parent: string; name?: string; x: number; y: number }
+  /** Assigns an existing DataStore in the definitions without changing its DI. */
+  | { type: 'bindDataStore'; id: string; dataStoreId: string }
   | { type: 'append'; id: string; flowId: string; source: string; elementType?: string; name?: string; x: number; y: number }
   | { type: 'appendAuto'; id: string; flowId: string; source: string; elementType?: string; name?: string }
   /** Morph a task, gateway, subprocess, conversation or compatible event within its family. */
   | { type: 'replaceElement'; id: string; elementType: string }
   /** Set one inline trigger. Supply a timeDuration, condition, link name or local reference ID. */
+  /** Indices follow XML order. Provide ref or an inline definition for add and replace. */
+  | { type: 'editEventDefinition'; parallelMultiple?: boolean; id: string; action: 'add' | 'replace' | 'remove' | 'clear'; index?: number; ref?: string; timerKind?: 'timeDate' | 'timeCycle' | 'timeDuration'; definitionType?: 'TimerEventDefinition' | 'ConditionalEventDefinition' | 'MessageEventDefinition' | 'SignalEventDefinition' | 'ErrorEventDefinition' | 'EscalationEventDefinition' | 'CancelEventDefinition' | 'CompensateEventDefinition' | 'TerminateEventDefinition' | 'LinkEventDefinition'; value?: string }
   | { type: 'setEventDefinition'; id: string; definitionType: 'TimerEventDefinition' | 'ConditionalEventDefinition' | 'MessageEventDefinition' | 'SignalEventDefinition' | 'ErrorEventDefinition' | 'EscalationEventDefinition' | 'CancelEventDefinition' | 'CompensateEventDefinition' | 'TerminateEventDefinition' | 'LinkEventDefinition'; value?: string }
   | { type: 'replaceTask'; id: string; elementType: string }
   | { type: 'bindMessage'; id: string; binding: MessageBinding }
@@ -159,6 +184,7 @@ export interface Editor {
   renderSvg(diagramId?: string): string;
   drawDetailed(diagramKey?: string): DetailedDrawing;
   renderSvgDetailed(diagramKey?: string): string;
+  validateDiagram(): Diagnostic[];
   validateSemantics(): Diagnostic[];
   lint(options?: LintOptions): Diagnostic[];
   properties(id: string): Property[];
@@ -185,6 +211,7 @@ export interface BpmnApi {
   stringify(doc: XmlDocument): string;
   stringifyInteroperable(doc: XmlDocument, options?: { preserveDocumentation?: boolean }): string;
   /** BPMN graph constraints, independent of XML Schema validation and lint presets. */
+  validateDiagram(doc: XmlDocument): Diagnostic[];
   validateSemantics(doc: XmlDocument): Diagnostic[];
   lint(doc: XmlDocument, options?: LintOptions): Diagnostic[];
   layout(doc: XmlDocument, options?: LayoutOptions): Document;

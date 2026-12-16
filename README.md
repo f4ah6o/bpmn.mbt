@@ -124,12 +124,25 @@ See [pkg.generated.mbti](pkg.generated.mbti) for the full MoonBit API (`parse`, 
   - Apply, update, unlink, or remove element templates from a versioned catalog (`ApplyTemplateValues`, `SetTemplateField`).
 - **Known editing boundaries**:
   - Lane transfer includes nested lanes, attached boundary events and subprocess content. Moving across pools requires a safe change of process ownership. Disconnect references that would become invalid first. Moving into another pool never converts sequence flows into message flows.
-  - A two-party choreography activity needs an existing choreography and two participant IDs. Use `createChoreographyActivity` with `initiator` and `receiver`. Choreography editing is headless and limited to supported operations.
+  - Create participants with `createChoreographyParticipant`. Pass `initiator` and `receiver` to `createChoreographyActivity`, plus `additionalParticipants` for SubChoreography and CallChoreography. Tasks accept `requestMessageId` and `responseMessageId` for existing messages. Use `configureChoreographyActivity` to change the ordered participants (initiator first) or message IDs. Nested activities use parties from the enclosing sub-choreography.
   - `setEventDefinition` handles one compatible inline definition. It rejects ambiguous or incompatible replacements. `replaceElement` changes compatible elements within supported families.
   - Session clipboard copy/cut/paste supports flow nodes and internal sequence flows in unpartitioned process diagrams where each selected element has one DI representation in the active diagram.
   - Boundary timer editing in the Inspector requires an inline standard timer definition with a plain `timeDuration` (`PT1M`–`PT1440M`) attached to a local User Task.
 
 ### Semantic checks and exchange
+
+For one report covering XSD, references, semantic rules and authored diagram information, install the optional `xmllint-wasm` peer and use the schema entry point.
+
+```js
+import { bpmn } from '@f12o/bpmn';
+import { validateModel } from '@f12o/bpmn/schema';
+
+const report = await validateModel(bpmn, { xml });
+if (!report.checked) console.log(report.schema.errors);
+else console.log(report.valid, report.diagnostics);
+```
+
+`validateDiagram(doc)` also works independently without the schema peer. It checks authored DI and accepts documents without diagrams. See [process modeling evidence and limits](compat/process-modeling.md) and the [semantic command inventory](compat/model-schema.md).
 
 Use `validateSemantics(doc)` or `editor.validateSemantics()` to check graph constraints after editing. Diagnostics include an element ID when available. A draft may be incomplete, so the editor does not reject every intermediate violation. Check parse diagnostics for unresolved references, `@f12o/bpmn/schema` for XSD constraints, and `lint` for configurable modeling recommendations.
 

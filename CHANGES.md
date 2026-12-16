@@ -4,6 +4,11 @@
 
 ### Added
 
+- Inspect model and diagram diagnostics together with validateModel. See [coverage by modeling clause](compat/process-modeling.md).
+- Create and update semantic elements by XML path, edit event definitions, bind data stores, and configure multi-party choreography activities.
+- Protect vendor extension subtrees during a browser editing session with [prepareModelerExchange](compat/miwg.md).
+- Improve automatic placement in nested diagrams and routing on large graphs.
+
 - Delete an eligible single task and its attached sequence flows directly from the Modeler canvas. One Undo restores the task and its connections. [Issue](issues/open/20261202-modeler-context-replace.md)
 
 - Step through a plain none intermediate throw as a milestone in Modeler or Viewer simulation. It records the transition without waiting for an external trigger or changing the BPMN.

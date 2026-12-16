@@ -17,6 +17,7 @@ pub using @modeling {
   type UserTaskDefaultOptions,
   type MessageBinding,
   type MessageChoice,
+  type ModelElement,
   type MessageRebindingOptions,
 }
 
@@ -49,6 +50,26 @@ pub(all) enum Command {
     y~ : Double,
     attached_to~ : String?,
   )
+  CreateChoreographyParticipant(parent~ : String, id~ : String, name~ : String)
+  ConfigureChoreographyActivity(
+    id~ : String,
+    participants~ : Array[String],
+    request~ : String?,
+    response~ : String?,
+  )
+  CreateChoreographyExchange(
+    parent~ : String,
+    id~ : String,
+    type_name~ : String,
+    initiator~ : String,
+    receiver~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+    additional~ : Array[String],
+    request~ : String,
+    response~ : String,
+  )
   CreateChoreographyActivity(
     parent~ : String,
     id~ : String,
@@ -68,6 +89,24 @@ pub(all) enum Command {
     y~ : Double,
   )
   BindDataObject(id~ : String, data_object_id~ : String)
+  CreateInIoSet(
+    parent~ : String,
+    id~ : String,
+    input~ : Bool,
+    io_set_index~ : Int32,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+  )
+  CreateDataStoreReference(
+    parent~ : String,
+    id~ : String,
+    data_store_id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+  )
+  BindDataStore(id~ : String, data_store_id~ : String)
   Append(
     source~ : String,
     id~ : String,
@@ -86,6 +125,16 @@ pub(all) enum Command {
   )
   ReplaceTask(id~ : String, type_name~ : String)
   ReplaceElement(id~ : String, type_name~ : String)
+  EditEventDefinition(
+    id~ : String,
+    action~ : String,
+    index~ : Int32,
+    definition_type~ : String,
+    value~ : String,
+    timer_kind~ : String,
+    ref_id~ : String,
+    parallel~ : Bool?,
+  )
   SetEventDefinition(id~ : String, definition_type~ : String, value~ : String)
   BindMessage(id~ : String, binding~ : MessageBinding)
   RebindMessage(id~ : String, binding~ : MessageBinding)
@@ -109,6 +158,17 @@ pub(all) enum Command {
   SetName(String, String)
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
+  CreateModelElement(
+    parent~ : String?,
+    path~ : Array[(String, Int32)],
+    element~ : ModelElement,
+  )
+  UpdateModelElement(
+    id~ : String?,
+    path~ : Array[(String, Int32)],
+    attributes~ : Map[String, String?],
+    text~ : String?,
+  )
   SetProperty(id~ : String, property~ : String, value~ : String)
   SetExtensionElement(
     id~ : String,
@@ -498,7 +558,10 @@ fn edit_candidate(
     | CreatePool(..)
     | CreateInLane(..)
     | CreateChoreographyActivity(..)
+    | CreateChoreographyExchange(..)
     | CreateDataObjectReference(..)
+    | CreateInIoSet(..)
+    | CreateDataStoreReference(..)
     | Move(..)
     | Resize(..)
     | MoveDi(..)
@@ -579,6 +642,40 @@ fn edit_candidate(
         attached_to,
         lane_id~,
       )
+    CreateChoreographyParticipant(parent~, id~, name~) =>
+      @modeling.create_choreography_participant(candidate, parent, id, name)
+    ConfigureChoreographyActivity(id~, participants~, request~, response~) =>
+      @modeling.configure_choreography_activity(
+        candidate, id, participants, request, response,
+      )
+    CreateChoreographyExchange(
+      parent~,
+      id~,
+      type_name~,
+      initiator~,
+      receiver~,
+      name~,
+      x~,
+      y~,
+      additional~,
+      request~,
+      response~,
+    ) =>
+      @modeling.create_choreography_activity(
+        candidate,
+        plane(candidate),
+        parent,
+        id,
+        type_name,
+        initiator,
+        receiver,
+        name,
+        x,
+        y,
+        additional~,
+        request~,
+        response~,
+      )
     CreateChoreographyActivity(
       parent~,
       id~,
@@ -622,6 +719,44 @@ fn edit_candidate(
         ) {
         return (candidate, diagnostics, false)
       }
+    CreateInIoSet(parent~, id~, input~, io_set_index~, name~, x~, y~) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        if input {
+          "DataInput"
+        } else {
+          "DataOutput"
+        },
+        id,
+        name,
+        x,
+        y,
+        None,
+        io_set_index~,
+      )
+    CreateDataStoreReference(parent~, id~, data_store_id~, name~, x~, y~) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        "DataStoreReference",
+        id,
+        name,
+        x,
+        y,
+        None,
+        data_store_id~,
+      )
+    BindDataStore(id~, data_store_id~) =>
+      if !@modeling.bind_data_store(
+          candidate,
+          required(candidate, id),
+          data_store_id,
+        ) {
+        return (candidate, diagnostics, false)
+      }
     Append(source~, id~, flow_id~, type_name~, name~, x~, y~) =>
       @modeling.append_task(
         candidate,
@@ -646,6 +781,27 @@ fn edit_candidate(
       )
     ReplaceElement(id~, type_name~) =>
       @extensions.replace_element(candidate, required(candidate, id), type_name)
+    EditEventDefinition(
+      id~,
+      action~,
+      index~,
+      definition_type~,
+      value~,
+      timer_kind~,
+      ref_id~,
+      parallel~,
+    ) =>
+      @modeling.edit_event_definition(
+        candidate,
+        required(candidate, id),
+        action,
+        index,
+        definition_type,
+        value,
+        timer_kind,
+        ref_id,
+        parallel,
+      )
     SetEventDefinition(id~, definition_type~, value~) =>
       @modeling.set_event_definition(
         candidate,
@@ -748,6 +904,10 @@ fn edit_candidate(
       @modeling.set_gateway_default(candidate, id, flow_id)
     SetUserTaskDefault(id~, flow_id~) =>
       @modeling.set_user_task_default(candidate, id, flow_id)
+    CreateModelElement(parent~, path~, element~) =>
+      @modeling.create_model_element(candidate, parent, path, element)
+    UpdateModelElement(id~, path~, attributes~, text~) =>
+      @modeling.update_model_element(candidate, id, path, attributes, text)
     SetProperty(id~, property~, value~) =>
       if !set_property(candidate, required(candidate, id), property, value) {
         return (candidate, diagnostics, false)

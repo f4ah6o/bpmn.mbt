@@ -156,7 +156,7 @@ fn check_gateway(
       if defs.any(d => kind(d, "MessageEventDefinition")) {
         message = true
       }
-      if defs.is_empty() ||
+      if (defs.is_empty() && !has_unknown_definition(doc, target)) ||
         defs.any(d => {
           ![
             "bpmn:MessageEventDefinition", "bpmn:SignalEventDefinition", "bpmn:TimerEventDefinition",
@@ -194,6 +194,7 @@ fn check_event(
   report : Report,
 ) -> Unit {
   let defs = event_defs(doc, e)
+  let unknown = has_unknown_definition(doc, e)
   let cancel = defs.any(d => kind(d, "CancelEventDefinition"))
   let compensation = defs.any(d => kind(d, "CompensateEventDefinition"))
   let link = defs.any(d => kind(d, "LinkEventDefinition"))
@@ -222,7 +223,8 @@ fn check_event(
       _ => false
     }
   })
-  if invalid_trigger || (kind(e, "BoundaryEvent") && defs.is_empty()) {
+  if invalid_trigger ||
+    (kind(e, "BoundaryEvent") && defs.is_empty() && !unknown) {
     report(
       "event-trigger", e, "The event definition is not permitted in this event context",
     )
@@ -246,7 +248,7 @@ fn check_event(
       )
     }
     if parent is Some(p) && is_a(doc, p, "SubProcess") {
-      if is_true(doc, p, "triggeredByEvent") == defs.is_empty() {
+      if !unknown && is_true(doc, p, "triggeredByEvent") == defs.is_empty() {
         report(
           "subprocess-start", e, "Only an event subprocess requires a typed subprocess start",
         )
@@ -270,7 +272,7 @@ fn check_event(
         "boundary-incoming", e, "A boundary event cannot have incoming sequence flows",
       )
     }
-    if compensation == outgoing {
+    if compensation == outgoing && (!unknown || compensation) {
       report(
         "boundary-outgoing", e, "Boundary events require outgoing flow except compensation handlers, which forbid it",
       )
@@ -303,7 +305,7 @@ fn check_event(
           "link-direction", e, "A throw link has incoming flow only; a catch link has outgoing flow only",
         )
       }
-    } else if !incoming || !outgoing {
+    } else if (!incoming || !outgoing) && !unknown {
       report(
         "intermediate-flow", e, "An intermediate event needs incoming and outgoing sequence flow",
       )
@@ -372,7 +374,10 @@ fn check_message(
       true
     } else if is_a(doc, node, "Event") {
       is_a(doc, node, if i == 0 { "ThrowEvent" } else { "CatchEvent" }) &&
-      event_defs(doc, node).any(d => kind(d, "MessageEventDefinition"))
+      (
+        event_defs(doc, node).any(d => kind(d, "MessageEventDefinition")) ||
+        has_unknown_definition(doc, node)
+      )
     } else if is_a(doc, node, "Activity") {
       !(i == 0 && kind(node, "ReceiveTask")) &&
       !(i == 1 && kind(node, "SendTask"))
@@ -523,5 +528,10 @@ pub fn validate_semantics(doc : Document) -> Array[Diagnostic] {
       )
     }
   }
+  let warn : Report = fn(code, entry, message) {
+    result.push(entry.located(code, message, severity="warning"))
+  }
+  check_advanced(doc, active, refs, graph, report, warn)
+  check_collaboration_rules(doc, active, refs, report, warn)
   result
 }
