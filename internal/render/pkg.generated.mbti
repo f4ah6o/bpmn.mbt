@@ -75,6 +75,9 @@ pub(all) struct Shape {
   horizontal : Bool
   marked : Bool
   pool_with_process : Bool
+  di_id : String
+  band_kind : String
+  band_owner : String
   band_message : String
   throwing : Bool
   dashed : Bool

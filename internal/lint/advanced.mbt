@@ -116,6 +116,16 @@ fn check_loop(
     return
   }
   guard doc.parent(e) is Some(activity) else { return }
+  for cardinality in doc.children(e) {
+    if cardinality.node.uri == @model.bpmn &&
+      cardinality.node.name_part == "loopCardinality" &&
+      uses_xpath(doc, cardinality) &&
+      fractional_literal(cardinality.node.text()) {
+      report(
+        "multi-instance-integer", e, "The number of loop instances must be an integer",
+      )
+    }
+  }
   for ref_item in doc.references_from(e) {
     guard ref_item.descriptor.uri == @model.bpmn &&
       ref_item.target is Some(target) else {
@@ -156,6 +166,19 @@ fn check_loop(
       item
     } else {
       target
+    }
+    if endpoint(doc, data, "itemSubjectRef") is Some(collection) {
+      let property = if input { "inputDataItem" } else { "outputDataItem" }
+      for item in doc.children(e) {
+        if item.node.uri == @model.bpmn &&
+          item.node.name_part == property &&
+          endpoint(doc, item, "itemSubjectRef") is Some(scalar) &&
+          incompatible_structure(collection, scalar) {
+          report(
+            "multi-instance-item-type", item, "The iteration item must have the scalar type of the loop collection",
+          )
+        }
+      }
     }
     if !is_true(doc, data, "isCollection") &&
       !endpoint(doc, data, "itemSubjectRef")
@@ -229,14 +252,10 @@ fn check_activity_rules(
       report("activity-quantity", e, key + " must be at least one")
     }
   }
-  if kind(e, "ScriptTask") && has_child(e, "script") {
-    let format = attr(e, "scriptFormat")
-    guard format.split_once("/") is Some((major, minor)) &&
-      !major.trim().is_empty() &&
-      !minor.trim().is_empty() else {
-      report("script-format", e, "A script needs a scriptFormat media type")
-      return
-    }
+  if kind(e, "ScriptTask") &&
+    (has_child(e, "script") || e.node.get("scriptFormat") is Some(_)) &&
+    !script_media_type(attr(e, "scriptFormat")) {
+    report("script-format", e, "A script needs a valid scriptFormat media type")
   }
 }
 
@@ -424,6 +443,9 @@ fn check_advanced(
   }
   for e in doc.entries {
     guard active.contains(e.index) else { continue }
+    if is_a(doc, e, "Expression") {
+      check_xpath(doc, e, report)
+    }
     if kind(e, "Process") &&
       attr(e, "processType") == "Public" &&
       is_true(doc, e, "isExecutable") {
@@ -434,6 +456,15 @@ fn check_advanced(
     }
     if kind(e, "InputOutputSpecification") {
       check_port_membership(doc, e, report)
+    } else if kind(e, "InputOutputBinding") {
+      check_binding_scope(doc, e, report)
+    } else if (kind(e, "DataInput") || kind(e, "DataOutput")) &&
+      endpoint(doc, e, "itemSubjectRef") is Some(item) &&
+      is_true(doc, e, "isCollection") != is_true(doc, item, "isCollection") {
+      let issue = if in_executable_process(doc, e) { report } else { warn }
+      issue(
+        "port-collection", e, "A data input or output must agree with its item definition on isCollection",
+      )
     }
     if kind(e, "LaneSet") {
       check_lane_partitions(doc, e, report)
@@ -492,6 +523,22 @@ fn check_advanced(
       }
       for def in defs {
         check_throw_code(doc, e, def, report)
+        if kind(def, "ConditionalEventDefinition") {
+          check_start_condition(doc, e, def, report)
+          if in_executable_process(doc, e) &&
+            !doc
+            .children(def)
+            .any(child => {
+              child.node.uri == @model.bpmn &&
+              child.node.name_part == "condition" &&
+              is_a(doc, child, "FormalExpression") &&
+              !child.node.text().trim().is_empty()
+            }) {
+            report(
+              "conditional-formal", e, "An executable conditional trigger requires a formal expression",
+            )
+          }
+        }
         if kind(def, "CompensateEventDefinition") {
           check_compensation(doc, e, def, associations, compensable, report)
         }

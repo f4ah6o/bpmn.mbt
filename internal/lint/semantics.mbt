@@ -533,5 +533,6 @@ pub fn validate_semantics(doc : Document) -> Array[Diagnostic] {
   }
   check_advanced(doc, active, refs, graph, report, warn)
   check_collaboration_rules(doc, active, refs, report, warn)
+  check_foundation_rules(doc, active, refs, graph, report, warn)
   result
 }

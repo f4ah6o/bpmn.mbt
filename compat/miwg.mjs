@@ -93,6 +93,14 @@ async function check(page, source, file) {
       // Both own vendor data, so a protected import must fail closed.
       const external = await modelerRoundtrip(page, temporary.xml, edit);
       const edge = '_985753e3-a4ce-486b-908a-509d382259ed';
+      // Locally the graphical Data Association must still be visible,
+      // even though the edge has no bpmnElement attribute.
+      const link = bpmn.draw(doc).edges.find(e => e.id === edge);
+      assert.equal(link?.kind, 'association');
+      assert.equal(link.source_id, '_c68abea8-c5b4-4aef-b1a5-1e81caec0cba');
+      assert.equal(link.target_id, '_64ac4473-a38f-4043-973a-69c497adc88a');
+      assert.equal(link.points.length, 4);
+      assert.ok(bpmn.renderSvg(doc).includes('data-element="' + edge + '"'));
       assert.ok(temporary.xml.includes(edge) && !external.xml.includes(edge));
       await assert.rejects(page.evaluate(value => window.exchange.restore(value), external.xml),
         new RegExp('Missing or ambiguous extension owner: ' + edge));

@@ -51,6 +51,9 @@ pub struct Shape {
   horizontal : Bool
   marked : Bool
   pool_with_process : Bool
+  di_id : String
+  band_kind : String
+  band_owner : String
   band_message : String
   throwing : Bool
   dashed : Bool
@@ -192,6 +195,9 @@ fn public_shape(value : @render.Shape) -> Shape {
     horizontal: value.horizontal,
     marked: value.marked,
     pool_with_process: value.pool_with_process,
+    di_id: value.di_id,
+    band_kind: value.band_kind,
+    band_owner: value.band_owner,
     band_message: value.band_message,
     throwing: value.throwing,
     dashed: value.dashed,
@@ -215,6 +221,9 @@ fn internal_shape(value : Shape) -> @render.Shape {
     horizontal: value.horizontal,
     marked: value.marked,
     pool_with_process: value.pool_with_process,
+    di_id: value.di_id,
+    band_kind: value.band_kind,
+    band_owner: value.band_owner,
     band_message: value.band_message,
     throwing: value.throwing,
     dashed: value.dashed,
@@ -345,6 +354,11 @@ fn internal_lint_config(value : LintConfig) -> @lint.LintConfig {
 ///|
 fn internal_layout_options(value : LayoutOptions) -> @layout.LayoutOptions {
   { root_id: value.root_id, regenerate: value.regenerate, }
+}
+
+///|
+pub fn validate_appearance(doc : Document) -> Array[Diagnostic] {
+  @di.validate_appearance(doc)
 }
 
 ///|

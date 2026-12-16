@@ -53,7 +53,7 @@ function renderedShape(svg, id) {
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   for (const expanded of [undefined, false, true]) {
     const expansion = expanded === undefined ? '' : ` isExpanded="${expanded}"`;
-    test(`Call Activity boxed plus with isExpanded=${expanded} · ${backend}`, () => {
+    test(`Call Activity expansion marker with isExpanded=${expanded} · ${backend}`, () => {
       const doc = api.parse(fixture(expansion));
       const before = api.stringify(doc);
       const drawing = api.draw(doc, 'D');
@@ -74,14 +74,22 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
 
       const call = renderedShape(svg, 'Call');
       assert.match(call, /<rect[^>]*stroke-width="3"/);
-      assert.equal((call.match(/data-marker="collapsed"/g) ?? []).length, 1);
-      assert.ok(call.includes(marker('collapsed', 60, boxedPlus)), 'Call Activity boxed plus');
+      const collapsed = expanded !== true;
+      assert.equal((call.match(/data-marker="collapsed"/g) ?? []).length, Number(collapsed));
+      assert.equal(call.includes(marker('collapsed', 60, boxedPlus)), collapsed);
       const loopCall = renderedShape(svg, 'LoopCall');
-      assert.ok(loopCall.includes(marker('loop', 412, 'M4 3A5 5 0 1 0-4 3L-6 0M-4 3L-1 1')));
-      assert.ok(loopCall.includes(marker('collapsed', 428, boxedPlus)), 'Loop Call Activity boxed plus');
+      assert.ok(loopCall.includes(marker('loop', collapsed ? 412 : 420, 'M4 3A5 5 0 1 0-4 3L-6 0M-4 3L-1 1')));
+      assert.equal(loopCall.includes(marker('collapsed', 428, boxedPlus)), collapsed);
+      for (const id of ['Call', 'LoopCall']) {
+        assert.equal(drawing.shapes.find(s => s.id === id).markers.includes('collapsed'), collapsed);
+      }
+      const atomic = api.parse(fixture(expansion, '<bpmn:callActivity id="Call"/>'));
+      const atomicCall = renderedShape(api.renderSvg(atomic, 'D'), 'Call');
+      assert.match(atomicCall, /<rect[^>]*stroke-width="3"/);
+      assert.doesNotMatch(atomicCall, /data-marker="collapsed"/);
     });
 
-    test(`Typed Call Activity boxed plus with isExpanded=${expanded} · ${backend}`, () => {
+    test(`Typed Call Activity expansion marker with isExpanded=${expanded} · ${backend}`, () => {
       const xml = fixture(expansion, `<bpmn:callActivity xmlns:q="urn:review"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="q:SubChoreography" id="Call"/>`);
       const doc = api.parse(xml, extensions);

@@ -1,14 +1,7 @@
 import { invoke } from './core.mjs';
+import { XSD, WSDL, builtins, checkExternal, checkImplementations, indexExternal } from './imports.external.mjs';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
-const XSD = 'http://www.w3.org/2001/XMLSchema';
-const WSDL = 'http://www.w3.org/TR/wsdl20/';
-const builtins = new Set((
-  'anyType anySimpleType string boolean decimal float double duration dateTime time date gYearMonth gYear gMonthDay ' +
-  'gDay gMonth hexBinary base64Binary anyURI QName NOTATION normalizedString token language NMTOKEN NMTOKENS Name ' +
-  'NCName ID IDREF IDREFS ENTITY ENTITIES integer nonPositiveInteger negativeInteger long int short byte ' +
-  'nonNegativeInteger unsignedLong unsignedInt unsignedShort unsignedByte positiveInteger'
-).split(' '));
 const LOCAL = 'bpmn://offline/';
 
 // URL is used for resolving relative references only. There is deliberately no
@@ -29,8 +22,10 @@ function sourceOf(source) {
  */
 export function validateImportGraph(document, imports = {}, { baseURI = 'diagram.bpmn' } = {}) {
   const diagnostics = [], documents = [];
-  const resolved = new Set(), failed = new Set();
+  const resolved = new Set(), models = [];
   const result = { diagnostics, documents, resolved };
+  // Internal linking state has cycles. Keep the public result serializable.
+  Object.defineProperty(result, 'models', { value: models });
   const catalog = new Map(Object.entries(imports));
   const rootURL = absolute(baseURI, LOCAL);
   const locations = new Map();
@@ -40,35 +35,39 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
     diagnostics.push({ code, severity, message, location, namespace, element_id });
   }
 
-  function read(source, location, url, type = MODEL) {
+  function read(source, location, url, type = MODEL, adopted = '', inline) {
     const input = sourceOf(source);
     if (typeof input?.xml !== 'string' || /<!DOCTYPE/i.test(input.xml)) {
       issue('import-document', 'Expected an XML document without a DOCTYPE', location);
       return null;
     }
-    const { ok, value, diagnostic } = JSON.parse(invoke(JSON.stringify({
-      op: type === MODEL ? 'importSnapshot' : 'externalSnapshot', xml: input.xml, extensions: input.extensions ?? [],
-    })));
+    const { ok, value: snapshot, diagnostic } = inline ? { ok: true, value: { type, tree: inline } }
+      : JSON.parse(invoke(JSON.stringify({
+          op: type === MODEL ? 'importSnapshot' : 'externalSnapshot', xml: input.xml, extensions: input.extensions ?? [],
+        })));
     if (!ok) {
       issue('import-document', 'Invalid imported document: ' + diagnostic.code, location);
       return null;
     }
-    if ((value.type ?? MODEL) !== type) {
+    if ((snapshot.type ?? MODEL) !== type) {
       issue('import-type', 'Imported document language does not match declaration', location);
       return null;
     }
-    if (!value.namespace) issue('import-namespace', 'Missing target namespace', location);
+    const value = type === MODEL ? snapshot : indexExternal(snapshot.tree, type, adopted);
+    if (!value.namespace && type !== XSD) issue('import-namespace', 'Missing target namespace', location);
     const ids = new Map();
     for (const [id, kind] of value.ids) {
       if (type === MODEL && ids.has(id)) issue('import-duplicate-id', 'ID is not unique', location, value.namespace, id);
       if (!ids.has(id)) ids.set(id, new Set());
       ids.get(id).add(kind);
     }
-    return { ...value, type, ids, url, location, xml: input.xml, dependencies: new Map() };
+    return { ...value, type, ids, url, location, xml: input.xml, extensions: input.extensions ?? [],
+      resolved: new Set(), dependencies: new Map(), includes: new Set(), inline: new Set() };
   }
 
   const root = read(document, baseURI, rootURL);
   if (!root) return result;
+  root.resolved = resolved;
   const loaded = new Map([[rootURL, root]]);
   // Iterative DFS keeps cycles and deeply nested catalogs off the JS stack.
   const visiting = new Set([root]);
@@ -83,26 +82,34 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
       continue;
     }
     const { namespace, location, type } = entry;
-    if (!namespace || !type) {
-      issue('import-declaration', 'Missing import namespace or type', doc.location, namespace);
+    if (!type || (!namespace && !(entry.inline || (doc.type === XSD && location))) ||
+        (entry.include && !location)) {
+      issue('import-declaration', 'Missing import namespace, type or include location', doc.location, namespace);
       continue;
     }
     if (![MODEL, XSD, WSDL].includes(type)) {
       issue('import-unsupported', 'Only BPMN, XSD and WSDL 2.0 declarations can be linked', doc.location, namespace, '', 'warning');
       continue;
     }
-    const url = location ? absolute(location, doc.url) : namespace;
+    const url = entry.inline ? doc.url : location ? absolute(location, doc.url) : namespace;
     // A namespace fallback has a stable cache key even if a cyclic graph
     // spells the same document with different relative locations.
     const byLocation = locations.has(url) || url === rootURL;
-    const key = byLocation ? url : 'namespace:' + namespace;
-    const source = byLocation ? locations.get(url) : catalog.get(namespace);
+    const catalogKey = byLocation ? url : 'namespace:' + namespace;
+    // Chameleon schemas can contribute to different target namespaces.
+    // Embedded schemas inherit the WSDL base URI, but have their own identity.
+    const key = entry.inline ? entry.inline : type === XSD ? JSON.stringify([catalogKey, namespace]) : catalogKey;
+    const source = entry.inline ? doc.xml : byLocation ? locations.get(url)
+      : entry.include ? undefined : catalog.get(namespace);
     const fresh = !loaded.has(key);
-    if (fresh && source === undefined) {
+    if ((fresh || entry.include) && source === undefined) {
       issue('import-missing', 'No catalog document for ' + location, doc.location, namespace);
       continue;
     }
-    if (fresh) loaded.set(key, read(source, url.startsWith(LOCAL) ? url.slice(LOCAL.length) : url, url, type));
+    if (fresh) {
+      const path = url.startsWith(LOCAL) ? url.slice(LOCAL.length) : url;
+      loaded.set(key, read(source, path, url, type, type === XSD && entry.include ? namespace : '', entry.inline));
+    }
     const child = loaded.get(key);
     if (!child) continue;
     if (child.type !== type) {
@@ -115,6 +122,8 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
     }
     if (!doc.dependencies.has(namespace)) doc.dependencies.set(namespace, new Set());
     doc.dependencies.get(namespace).add(child);
+    if (entry.include) doc.includes.add(child);
+    if (entry.inline) doc.inline.add(child);
     if (visiting.has(child)) {
       issue('import-cycle', 'Cyclic import via ' + location, doc.location, namespace, '', 'warning');
     } else if (!child.visited) {
@@ -125,23 +134,27 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
     }
   }
 
+  checkExternal([...loaded.values()].filter(d => d?.visited), issue);
+
   // XSD/WSDL includes expose declarations of the same namespace. Imports
   // of other namespaces do not re-export their symbols to a BPMN caller.
   for (const doc of loaded.values()) {
-    if (!doc || doc.type !== MODEL) continue;
+    if (!doc || doc.type !== MODEL || (doc !== root && !doc.visited)) continue;
     for (const [namespace, candidates] of doc.dependencies) {
       for (const item of candidates) {
         if (item.type === MODEL) continue;
-        for (const nested of item.dependencies.get(namespace) ?? []) {
+        for (const nested of item.includes) {
           if (nested.type === item.type) candidates.add(nested);
         }
       }
     }
-    if (!doc || (doc !== root && !doc.visited)) continue;
-    for (const { owner, property, uri, name, value, expected } of doc.references) {
+    models.push(doc);
+    const failed = new Set();
+    for (const ref of doc.references) {
+      const { owner, property, uri, name, value, expected } = ref;
       const key = JSON.stringify([owner, 'Unresolved ' + property + ' reference ' + value]);
       const error = (code, message) => {
-        if (doc === root) failed.add(key);
+        failed.add(key);
         issue(code, message, doc.location, uri, owner);
       };
       if (!uri || !name || name.includes(':')) {
@@ -173,16 +186,18 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
       }
       const [target] = targets;
       const kinds = [...target.ids.get(name)];
-      if (expected.includes(':') && !kinds.some(kind => kind === expected || target.types[kind]?.includes(expected))) {
+      if ((expected.startsWith('bpmn:') && target.type !== MODEL) ||
+          (expected.includes(':') && !kinds.some(kind => kind === expected || target.types[kind]?.includes(expected)))) {
         error('import-type', property + ' requires ' + expected + ', received ' + kinds.join(', '));
         continue;
       }
-      if (doc === root && !local) resolved.add(key);
+      ref.target = target;
+      if (doc !== target) doc.resolved.add(key);
     }
+    // Anonymous owners may share a diagnostic key with different bindings.
+    for (const key of failed) doc.resolved.delete(key);
+    checkImplementations(doc, issue);
   }
-  // Two anonymous owners can share a diagnostic key but have different
-  // namespace bindings. Never hide a failed diagnostic in that situation.
-  for (const key of failed) resolved.delete(key);
   return result;
 }
 

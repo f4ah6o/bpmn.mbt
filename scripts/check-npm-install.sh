@@ -24,6 +24,7 @@ for (const api of [bpmn, await loadBpmn(bytes)]) {
   const invalid = xml.replace('<process id="P"/>', '<process id="P"><task id="T"/><startEvent id="S"/><sequenceFlow id="F" sourceRef="T" targetRef="S"/></process>');
   assert.ok(api.validateSemantics(api.parse(invalid)).some(d => d.code === 'start-incoming'));
   assert.deepEqual(api.validateDiagram(api.parse(xml)), []);
+  assert.deepEqual(api.validateAppearance(api.parse(xml)), []);
   const saved = api.stringify(api.parse(xml));
   const reopened = api.parse(saved);
   assert.ok(reopened.model.elements.some(element => element.id === 'P' && element.tag === 'process'));

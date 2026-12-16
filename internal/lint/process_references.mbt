@@ -96,6 +96,17 @@ fn incompatible_items(doc : Document, a : Entry, b : Entry) -> Bool {
   if is_true(doc, a, "isCollection") != is_true(doc, b, "isCollection") {
     return true
   }
+  incompatible_structure(a, b)
+}
+
+///|
+/// Compare the underlying item type separately from its collection flag.
+fn incompatible_structure(a : Entry, b : Entry) -> Bool {
+  if attr(a, "itemKind") != "" &&
+    attr(b, "itemKind") != "" &&
+    attr(a, "itemKind") != attr(b, "itemKind") {
+    return true
+  }
   let xsd = "http://www.w3.org/2001/XMLSchema"
   guard attr(a, "structureRef").split_once(":") is Some((p, x)) &&
     attr(b, "structureRef").split_once(":") is Some((q, y)) &&
@@ -225,9 +236,14 @@ fn check_task_contract(
       )
     } else if items.get(0) is Some(item) &&
       message is Some(msg) &&
-      endpoint(doc, item, "itemSubjectRef") is Some(a) &&
       endpoint(doc, msg, "itemRef") is Some(b) &&
-      incompatible_items(doc, a, b) {
+      (
+        attr(item, "itemSubjectRef") == "" ||
+        (
+          endpoint(doc, item, "itemSubjectRef") is Some(a) &&
+          incompatible_items(doc, a, b)
+        )
+      ) {
       issue(
         "task-message-type", task, "The task data item must have the message item type",
       )
@@ -330,6 +346,18 @@ fn check_throw_code(
 /// §10.4.1. Empty input and output sets are legal. A declared port,
 /// however, must participate in at least one set of the matching direction.
 fn check_port_membership(doc : Document, io : Entry, report : Report) -> Unit {
+  if !has_child(io, "inputSet") || !has_child(io, "outputSet") {
+    report(
+      "io-required", io, "An I/O specification requires at least one input set and one output set",
+    )
+  }
+  if doc.parent(io) is Some(parent) &&
+    is_a(doc, parent, "SubProcess") &&
+    (has_child(io, "dataInput") || has_child(io, "dataOutput")) {
+    report(
+      "embedded-io", parent, "Embedded subprocesses share enclosing data and cannot declare their own I/O ports",
+    )
+  }
   let members : Set[Int32] = Set([])
   for item in doc.children(io) {
     guard kind(item, "InputSet") || kind(item, "OutputSet") else { continue }
@@ -451,4 +479,114 @@ fn check_resource_assignment(
       )
     }
   }
+}
+
+///|
+/// §10.3.6, Table 10.25. A binding relates this callable element's sets
+/// to an operation on an interface it supports. Leave unresolved imports
+/// to the reference checker.
+fn check_binding_scope(
+  doc : Document,
+  binding : Entry,
+  report : Report,
+) -> Unit {
+  guard doc.parent(binding) is Some(owner) else { return }
+  for property in ["inputDataRef", "outputDataRef"] {
+    if endpoint(doc, binding, property) is Some(port) &&
+      doc.parent(port).bind(io => io.parent) != Some(owner.index) {
+      report(
+        "binding-io", binding, "The I/O binding must reference sets declared by this callable element",
+      )
+    }
+  }
+  if endpoint(doc, binding, "operationRef") is Some(op) &&
+    !doc
+    .references_from(owner)
+    .any(r => {
+      r.descriptor.uri == @model.bpmn &&
+      r.property == "supportedInterfaceRef" &&
+      (r.target is None || r.target.map(it => it.index) == op.parent)
+    }) {
+    report(
+      "binding-interface", binding, "The bound operation must belong to a supported interface",
+    )
+  }
+}
+
+///|
+/// §10.3.3. A media type consists of tokens with a single slash before
+/// any parameters. A language name alone does not identify a media type.
+fn script_media_type(value : String) -> Bool {
+  let chars = value.trim().to_owned().to_array()
+  let mut i = 0
+  for n in 0..<2 {
+    if n == 1 {
+      guard chars.get(i) == Some('/') else { return false }
+      i += 1
+    }
+    let start = i
+    while i < chars.length() &&
+          (
+            media_alnum(chars[i]) ||
+            ['!', '#', '$', '&', '^', '_', '.', '+', '-'].contains(chars[i])
+          ) {
+      i += 1
+    }
+    if i == start || i - start > 127 || !media_alnum(chars[start]) {
+      return false
+    }
+  }
+  while i < chars.length() {
+    while i < chars.length() && (chars[i] == ' ' || chars[i] == '\t') {
+      i += 1
+    }
+    guard chars.get(i) == Some(';') else { return false }
+    i += 1
+    while i < chars.length() && (chars[i] == ' ' || chars[i] == '\t') {
+      i += 1
+    }
+    let start = i
+    while i < chars.length() && media_token(chars[i]) {
+      i += 1
+    }
+    guard i > start && chars.get(i) == Some('=') else { return false }
+    i += 1
+    if chars.get(i) == Some('"') {
+      i += 1
+      while i < chars.length() && chars[i] != '"' {
+        if chars[i] == '\\' {
+          i += 1
+        }
+        if i == chars.length() || chars[i] == '\n' || chars[i] == '\r' {
+          return false
+        }
+        i += 1
+      }
+      guard chars.get(i) == Some('"') else { return false }
+      i += 1
+    } else {
+      let token_start = i
+      while i < chars.length() && media_token(chars[i]) {
+        i += 1
+      }
+      if i == token_start {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+fn media_alnum(c : Char) -> Bool {
+  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+///|
+fn media_token(c : Char) -> Bool {
+  c.to_int() > 32 &&
+  c.to_int() < 127 &&
+  !['(', ')', '<', '>', '@', ',', ';', ':', '\\', '"', '/', '[', ']', '?', '='].contains(
+    c,
+  )
 }

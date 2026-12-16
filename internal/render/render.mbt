@@ -132,6 +132,9 @@ pub(all) struct Shape {
   horizontal : Bool
   marked : Bool
   pool_with_process : Bool
+  di_id : String
+  band_kind : String
+  band_owner : String
   band_message : String
   throwing : Bool
   dashed : Bool
@@ -493,7 +496,12 @@ fn activity_markers(
     own_child(e.node, @model.bpmn, "participantMultiplicity") is Some(_) {
     marks.push("parallel")
   }
-  if kind(e, "SubConversation") {
+  if kind(e, "SubConversation") ||
+    (
+      kind(e, "CallConversation") &&
+      doc.resolve(e, attr(e, "calledCollaborationRef")) is Some(called) &&
+      kind(called, "Collaboration")
+    ) {
     marks.push("collapsed")
   }
   if is_a(doc, e, "ChoreographyActivity") {
@@ -542,7 +550,16 @@ fn activity_markers(
     kind(called, "Choreography") {
     marks.push("collapsed")
   }
-  if is_a(doc, e, "CallActivity") && global_task(doc, e) is None {
+  // Tables 12.18–20 distinguish an atomic call (including an unspecified
+  // calledElement) from a collapsed process. Keep unresolved external
+  // processes and typed extension calls recognizable without guessing a task.
+  if kind(e, "CallActivity") {
+    if !expanded &&
+      attr(e, "calledElement").trim() != "" &&
+      global_task(doc, e) is None {
+      marks.push("collapsed")
+    }
+  } else if is_a(doc, e, "CallActivity") {
     marks.push("collapsed")
   }
   marks
@@ -598,6 +615,41 @@ pub fn draw_detailed(
         }
         let target = active.resolve(element, attr(element, "bpmnElement"))
         guard target is Some(target) else {
+          // A graphical data association docked to a sequence flow has
+          // DI endpoints and no semantic connector (§12.2.3.5).
+          if element.kind == "bpmndi:BPMNEdge" &&
+            element.node.get("bpmnElement") is None &&
+            @di.sequence_endpoint(active, plane, element) {
+            let points = element.node.children().filter_map(waypoint)
+            if points.length() < 2 {
+              diagnostics.push(
+                element.located(
+                  "render-invalid-waypoints", "Edge requires at least two finite waypoints",
+                ),
+              )
+              continue
+            }
+            fn depicted(key : String) -> String? {
+              active
+              .resolve_ref_attribute(element, key)
+              .bind(e => active.resolve_ref_attribute(e, "bpmnElement"))
+              .bind(e => e.id())
+            }
+            edge_keys.push(item.key)
+            edges.push({
+              id: id(element),
+              source_id: depicted("sourceElement"),
+              target_id: depicted("targetElement"),
+              kind: "association",
+              label: "",
+              points,
+              label_bounds: label_bounds(element.node),
+              stroke: di_stroke(element.node),
+              label_style: label_style(active, element),
+              marker: "One",
+            })
+            continue
+          }
           diagnostics.push(
             element.located(
               "render-unresolved-element", "DI does not reference a local BPMN element",
@@ -692,6 +744,9 @@ pub fn draw_detailed(
             marked: gateway_marker_visible(active, element, target),
             pool_with_process: kind(target, "Participant") &&
             node_ref(active, target, "processRef") != "",
+            di_id: id(element),
+            band_kind: band,
+            band_owner: node_ref(active, element, "choreographyActivityShape"),
             band_message: if band != "" &&
               is_true(active, element, "isMessageVisible") {
               band
@@ -783,10 +838,7 @@ pub fn draw_detailed(
       )
     }
   }
-  let labels = {
-    shapes: shapes.map(shape_label),
-    edges: edges.map(edge_label),
-  }
+  let labels = { shapes: shape_labels(shapes), edges: edges.map(edge_label), }
   {
     drawing: {
       diagram_id: chosen.bind(fn(d) { d.diagram.id() }),
@@ -905,6 +957,9 @@ fn svg_text(out : StringBuilder, layout : LabelLayout) -> Unit {
 }
 
 ///|
+let service_gear : String = "<path d=\"M-1.4-7H1.4L1.7-5 2.7-4.5 4.5-5.8 6-3.7 4.7-2.2 5.2-1.2 7-1V1L5.2 1.2 4.7 2.2 6 3.7 4.5 5.8 2.7 4.5 1.7 5 1.4 7H-1.4L-1.7 5-2.7 4.5-4.5 5.8-6 3.7-4.7 2.2-5.2 1.2-7 1V-1L-5.2-1.2-4.7-2.2-6-3.7-4.5-5.8-2.7-4.5-1.7-5Z\"/><circle r=\"2.5\"/>"
+
+///|
 fn svg_symbol(
   out : StringBuilder,
   shape : Shape,
@@ -912,12 +967,12 @@ fn svg_symbol(
   y : Double,
 ) -> Unit {
   let symbol = match shape.symbol {
-    "ParallelGateway" => "<path d=\"M-10 0H10M0-10V10\" stroke-width=\"3\"/>"
+    "ParallelGateway" => "<path d=\"M-11 0H11M0-11V11\" stroke-width=\"4\"/>"
     "ExclusiveGateway" if shape.marked =>
       "<path d=\"M-7-7L7 7M7-7L-7 7\" stroke-width=\"3\"/>"
-    "InclusiveGateway" => "<circle r=\"9\" stroke-width=\"2\"/>"
+    "InclusiveGateway" => "<circle r=\"10\" stroke-width=\"3\"/>"
     "ComplexGateway" =>
-      "<path d=\"M-9 0H9M0-9V9M-6-6L6 6M6-6L-6 6\" stroke-width=\"2\"/>"
+      "<path d=\"M-11 0H11M0-11V11M-8-8L8 8M-8 8L8-8\" stroke-width=\"2.5\"/>"
     "EventBasedGateway" =>
       "<circle r=\"14\"/><circle r=\"11\"/><path d=\"M0-7L7-2 4 6H-4L-7-2Z\"/>"
     "ParallelEventGateway" =>
@@ -932,32 +987,59 @@ fn svg_symbol(
       "<path d=\"M-9-5H9V6H-9Z\"/><path fill=\"none\" stroke=\"" +
       (if shape.throwing { "white" } else { "currentColor" }) +
       "\" d=\"M-9-5L0 1 9-5\"/>"
-    "TimerEventDefinition" => "<circle r=\"8\"/><path d=\"M0-6V0L4 3\"/>"
+    "TimerEventDefinition" =>
+      "<circle r=\"10\"/><path stroke-width=\"0.85\" d=\"M0-10V-8M5-8.66L4-6.93M8.66-5L6.93-4M10 0H8M8.66 5L6.93 4M5 8.66L4 6.93M0 10V8M-5 8.66L-4 6.93M-8.66 5L-6.93 4M-10 0H-8M-8.66-5L-6.93-4M-5-8.66L-4-6.93\"/><path stroke-width=\"1.4\" stroke-linecap=\"round\" d=\"M-3-4L0 0 5-4\"/>"
     "SignalEventDefinition" => "<path d=\"M0-8L8 7H-8Z\"/>"
     "ErrorEventDefinition" => "<path d=\"M-8 5L-1-7 1 3 8-5 2 8-1-2Z\"/>"
     "EscalationEventDefinition" => "<path d=\"M0-8L8 7 0 2-8 7Z\"/>"
-    "CancelEventDefinition" if !shape.throwing =>
-      "<path d=\"M-8-5L-5-8 0-3 5-8 8-5 3 0 8 5 5 8 0 3-5 8-8 5-3 0Z\"/>"
     "CancelEventDefinition" =>
-      "<path d=\"M-6-6L6 6M6-6L-6 6\" stroke-width=\"3\"/>"
+      "<path d=\"M-8-5L-5-8 0-3 5-8 8-5 3 0 8 5 5 8 0 3-5 8-8 5-3 0Z\"/>"
     "CompensateEventDefinition" => "<path d=\"M-8 0L0-6V6ZM0 0L8-6V6Z\"/>"
     "ConditionalEventDefinition" =>
       "<path d=\"M-5-8H5V8H-5ZM-3-4H3M-3 0H3M-3 4H3\"/>"
     "TerminateEventDefinition" => "<circle r=\"9\" fill=\"currentColor\"/>"
     "LinkEventDefinition" => "<path d=\"M-8-3H1V-7L8 0 1 7V3H-8Z\"/>"
     "UserTask" | "GlobalUserTask" =>
-      "<circle cy=\"-5\" r=\"3\"/><path d=\"M-6 7V4a6 6 0 0 1 12 0v3ZM-3 4v3m6-3v3\"/>"
+      "<path d=\"M-4-5A4 4 0 0 1 4-5Q2-7 0-6T-4-5Z\" fill=\"currentColor\"/><path stroke-linejoin=\"round\" d=\"M-4-5Q-4-1-2 0V1L-6 3Q-8 4-8 9H8Q8 4 6 3L2 1V0Q4-1 4-5M-5 5V9M5 5V9M-2 1L0 4 2 1\"/>"
     "ServiceTask" =>
-      "<path d=\"M-2-8H2L3-5 6-6 8-2 6 0 8 2 6 6 3 5 2 8H-2L-3 5-6 6-8 2-6 0-8-2-6-6-3-5Z\"/><circle r=\"2.5\"/>"
+      "<g transform=\"translate(-4 -4)\">" +
+      service_gear +
+      "</g><g transform=\"translate(5 5) rotate(22.5)\">" +
+      service_gear +
+      "</g>"
     "BusinessRuleTask" | "GlobalBusinessRuleTask" =>
-      "<path d=\"M-8-6H8V7H-8ZM-8-2H8M-3-2V7\"/>"
+      "<rect x=\"-9\" y=\"-7\" width=\"18\" height=\"14\"/><path d=\"M-9-7H9V-3H-9Z\" fill=\"currentColor\" fill-opacity=\".35\"/><path d=\"M-9 2H9M-3-3V7\"/>"
     "ScriptTask" | "GlobalScriptTask" =>
-      "<path d=\"M-6-7H6V7H-6ZM-3-3H3M-3 0H3M-3 3H3\"/>"
+      "<path stroke-linejoin=\"round\" d=\"M-8 8C-2 6-10-8-4-8H8C2-6 10 8 4 8ZM8-8Q11-8 10-5H6M-8 8Q-10 8-10 5H2Q2 8 4 8M-3-4H4M-3-1H4M-2 2H4\"/>"
     "ManualTask" | "GlobalManualTask" =>
-      "<path d=\"M-7 1L-4 3V-5Q-1-9 0-4V-1L2-4 4-2 6-2 7 1 4 7H-3Z\"/>"
+      "<path stroke-linejoin=\"round\" d=\"M-10-3H-7L-2-8Q0-10 1-8L-1-5H8Q11-5 10-2H2H8Q10 0 8 1H2H7Q9 3 7 4H2H5Q7 6 5 7H-2L-7 5H-10ZM-7-3V5\"/>"
     _ => ""
   }
   if symbol != "" {
+    // Keep event gateway rings inside even a small DI diamond. A 48-unit
+    // diamond gives the 14-unit outer ring a three-unit margin.
+    let side = @cmp.minimum(shape.bounds.width, shape.bounds.height)
+    let nominal = if shape.kind == "gateway" {
+      match shape.symbol {
+        "EventBasedGateway"
+        | "ParallelEventGateway"
+        | "InstantiatingEventGateway" => 48.0
+        _ => 38.0
+      }
+    } else if ["start", "end", "intermediate", "boundary"].contains(shape.kind) {
+      32.0
+    } else {
+      0.0
+    }
+    let icon = if side > 0.0 && side < nominal {
+      "<g transform=\"scale(" +
+      (side / nominal).to_string() +
+      ")\">" +
+      symbol +
+      "</g>"
+    } else {
+      symbol
+    }
     out.write_string(
       "<g transform=\"translate(" +
       x.to_string() +
@@ -966,7 +1048,7 @@ fn svg_symbol(
       ")\" fill=\"" +
       (if shape.throwing { "currentColor" } else { "none" }) +
       "\">" +
-      symbol +
+      icon +
       "</g>",
     )
   }
@@ -1094,30 +1176,7 @@ fn svg_shape(
         "\"/>",
       )
     }
-    "participant-band" => {
-      svg_rect(out, b, "")
-      if shape.band_message != "" {
-        let top = shape.band_message.has_prefix("top")
-        let edge_y = if top { b.y } else { b.y + b.height }
-        let offset = if top { -20.0 } else { 20.0 }
-        let filled = shape.band_message.has_suffix("non_initiating")
-        out.write_string(
-          "<g transform=\"translate(" +
-          cx.to_string() +
-          " " +
-          edge_y.to_string() +
-          ")\"><path d=\"M0 0V" +
-          offset.to_string() +
-          "\" stroke-dasharray=\"3 3\"/><g transform=\"translate(0 " +
-          offset.to_string() +
-          ")\"><path d=\"M-9-6H9V6H-9Z\" fill=\"" +
-          (if filled { "currentColor" } else { "white" }) +
-          "\"/><path d=\"M-9-6L0 1 9-6\" fill=\"none\" stroke=\"" +
-          (if filled { "white" } else { "currentColor" }) +
-          "\"/></g></g>",
-        )
-      }
-    }
+    "participant-band" => svg_participant_band(out, shape)
     "activity" | "subprocess" | "choreography" => {
       svg_rect(
         out,
@@ -1149,10 +1208,11 @@ fn svg_shape(
     }
     "pool" | "lane" => {
       svg_rect(out, b, "")
+      let header = pool_header(shape)
       let points = if shape.horizontal {
-        "M" + (b.x + 28.0).to_string() + "," + y + "v" + h
+        "M" + (b.x + header).to_string() + "," + y + "v" + h
       } else {
-        "M" + x + "," + (b.y + 28.0).to_string() + "h" + w
+        "M" + x + "," + (b.y + header).to_string() + "h" + w
       }
       if shape.pool_with_process {
         out.write_string("<path d=\"" + points + "\" fill=\"none\"/>")
@@ -1241,6 +1301,21 @@ fn svg_shape(
         (b.width / 2.0).to_string() +
         "\" ry=\"9\"/>",
       )
+      for offset in [13.0, 17.0] {
+        if offset < b.height - 9.0 {
+          out.write_string(
+            "<path fill=\"none\" d=\"M" +
+            x +
+            " " +
+            (b.y + offset).to_string() +
+            "a" +
+            (b.width / 2.0).to_string() +
+            " 9 0 0 0 " +
+            w +
+            " 0\"/>",
+          )
+        }
+      }
     }
     _ => svg_rect(out, b, " stroke-dasharray=\"4 4\"")
   }
@@ -1273,11 +1348,21 @@ fn svg_shape(
   // Reserve the bottom participant bands. They are painted after the body.
   if shape.kind == "choreography" && !marks.is_empty() {
     for band in shapes {
+      // The DI association wins over geometry, even for repeated views of
+      // one semantic interaction. Unlinked bands retain the geometry fallback.
+      let belongs = if band.band_owner != "" {
+        band.band_owner == shape.di_id
+      } else {
+        band.bounds.x == b.x && band.bounds.width == b.width
+      }
       if band.kind == "participant-band" &&
-        band.bounds.x == b.x &&
-        band.bounds.width == b.width &&
-        band.bounds.y > cy &&
-        band.bounds.y + band.bounds.height <= b.y + b.height {
+        belongs &&
+        (
+          band.band_kind.has_prefix("bottom_") ||
+          (band.band_kind.has_prefix("middle_") && band.bounds.y > cy)
+        ) &&
+        band.bounds.y > b.y &&
+        band.bounds.y < b.y + b.height {
         marker_bottom = @cmp.minimum(marker_bottom, band.bounds.y)
       }
     }
@@ -1309,7 +1394,7 @@ fn svg_shape(
 }
 
 ///|
-fn polyline_midpoint(points : Array[Point]) -> Point? {
+fn polyline_midpoint(points : Array[Point]) -> (Point, Bool)? {
   guard points.get(0) is Some(first) else { return None }
   let lengths = []
   let mut total = 0.0
@@ -1326,14 +1411,19 @@ fn polyline_midpoint(points : Array[Point]) -> Point? {
       let start = points[i]
       let end = points[i + 1]
       let fraction = remaining / length
-      return Some({
-        x: start.x + (end.x - start.x) * fraction,
-        y: start.y + (end.y - start.y) * fraction,
-      })
+      return Some(
+        (
+          {
+            x: start.x + (end.x - start.x) * fraction,
+            y: start.y + (end.y - start.y) * fraction,
+          },
+          (end.y - start.y).abs() > (end.x - start.x).abs(),
+        ),
+      )
     }
     remaining -= length
   }
-  Some(first)
+  Some((first, false))
 }
 
 ///|
@@ -1400,7 +1490,7 @@ fn svg_edge(
   }
   if edge.kind == "message" &&
     edge.marker != "" &&
-    polyline_midpoint(edge.points) is Some(center) {
+    polyline_midpoint(edge.points) is Some((center, _)) {
     let filled = edge.marker == "non_initiating"
     out.write_string(
       "<g transform=\"translate(" +
@@ -1436,7 +1526,7 @@ pub fn drawing_svg(
   emit_drawing(
     drawing,
     {
-      shapes: drawing.shapes.map(shape_label),
+      shapes: shape_labels(drawing.shapes),
       edges: drawing.edges.map(edge_label),
     },
     shape_keys?,
