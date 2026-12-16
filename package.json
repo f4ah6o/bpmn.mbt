@@ -11,7 +11,9 @@
     "test:browser": "playwright test",
     "generate": "node scripts/schema.mjs",
     "generate:coverage": "node scripts/coverage.mjs",
-    "test:coverage": "node scripts/coverage.mjs --check",
+    "generate:model-schema": "node scripts/model-schema.mjs",
+    "test:model-schema": "node scripts/model-schema.mjs --check",
+    "test:coverage": "node scripts/coverage.mjs --check && npm run test:model-schema",
     "build:cli": "moon build cmd --target native --release && mkdir -p dist/bin && cp _build/native/release/build/cmd/cmd.exe dist/bin/bpmn",
     "build": "npm run build:bindings && npm run build:cli && npm run typecheck && npm run build:site",
     "test:core": "moon test --target native && moon test --target js && moon test --target wasm-gc",
@@ -47,6 +49,7 @@
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
     "preact": "11.2.0",
+    "saxen": "11.2.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "xmllint-wasm": "5.3.0",
@@ -65,6 +68,10 @@
       "import": "./dist/bindings/wasm.mjs"
     },
     "./core.wasm": "./dist/bindings/core.wasm",
+    "./exchange": {
+      "types": "./dist/bindings/exchange.d.mts",
+      "import": "./dist/bindings/exchange.mjs"
+    },
     "./schema": {
       "types": "./dist/bindings/schema.d.mts",
       "import": "./dist/bindings/schema.mjs"

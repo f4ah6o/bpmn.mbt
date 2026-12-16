@@ -457,22 +457,44 @@ fn Document::collect_references(
           target: reference_target(self, entry, value),
         })
       }
+      // The upstream descriptor represents participant mappings as
+      // attributes. Semantic.xsd serializes both as QName children.
+      if entry.kind != "bpmn:ParticipantAssociation" ||
+        property.uri != bpmn ||
+        !(property.name == "innerParticipantRef" ||
+        property.name == "outerParticipantRef") {
+        continue
+      }
+    }
+    // Semantic.xsd uses singular tags for these two plural descriptor
+    // properties. Retain the original element when updating its text.
+    let xml_name = if property.uri == bpmn {
+      match property.name {
+        "messageFlowRefs" if self.is_a(entry, "bpmn:ConversationNode") =>
+          "messageFlowRef"
+        "endPointRefs" if entry.kind == "bpmn:Participant" => "endPointRef"
+        _ => property.name
+      }
     } else {
-      for child in self.children(entry) {
-        if child.node.uri != property.uri ||
-          child.node.name_part != property.name {
-          continue
-        }
-        for value in tokens(child.node.text(), false) {
-          result.push(Reference::{
-            location: child,
-            descriptor: property,
-            owner: entry,
-            property: property.name,
-            text: value,
-            target: reference_target(self, child, value),
-          })
-        }
+      property.name
+    }
+    for child in self.children(entry) {
+      if child.node.uri != property.uri ||
+        (
+          child.node.name_part != property.name &&
+          child.node.name_part != xml_name
+        ) {
+        continue
+      }
+      for value in tokens(child.node.text(), false) {
+        result.push(Reference::{
+          location: child,
+          descriptor: property,
+          owner: entry,
+          property: property.name,
+          text: value,
+          target: reference_target(self, child, value),
+        })
       }
     }
   }
@@ -621,7 +643,7 @@ pub fn Document::rename_id(
       Some((prefix, _)) => prefix.to_owned() + ":" + after
       None => after
     }
-    if reference.descriptor.attribute {
+    if reference.location.index == reference.owner.index {
       let uri = self.attribute_uri(reference.owner, reference.descriptor)
       let values = tokens(
         reference.location.node.get(reference.property, uri~).unwrap_or(""),
@@ -747,7 +769,7 @@ pub fn Document::resolve_ref_attribute(
 pub fn remove_reference(doc : Document, reference : Reference) -> Unit {
   let owner = reference.owner
   let property = reference.descriptor
-  if property.attribute {
+  if reference.location.index == owner.index {
     let uri = doc.attribute_uri(owner, property)
     let keep = attribute_tokens(
       owner,

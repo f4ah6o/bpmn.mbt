@@ -130,6 +130,28 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       let x = number(args, "x")
       let y = number(args, "y")
       let attached_to = optional(args, "attachedTo")
+      match @schema.get(args, "ioSetIndex") {
+        Null => ()
+        Number(n, ..) if n >= 0 &&
+          n <= 2147483647.0 &&
+          n.to_int().to_double() == n &&
+          (type_name == "DataInput" || type_name == "DataOutput") &&
+          attached_to is None &&
+          @schema.get(args, "laneId") is Null =>
+          return CreateInIoSet(
+            id~,
+            parent~,
+            input=type_name == "DataInput",
+            io_set_index=n.to_int(),
+            name~,
+            x~,
+            y~,
+          )
+        _ =>
+          raise issue(
+            "invalid-data-port", "Expected a zero-based IO set index on DataInput or DataOutput",
+          )
+      }
       match @schema.get(args, "laneId") {
         Null => Create(id~, parent~, type_name~, name~, x~, y~, attached_to~)
         String(lane_id) =>
@@ -146,8 +168,33 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         _ => raise issue("invalid-lane", "Expected a lane ID")
       }
     }
+    "createChoreographyParticipant" =>
+      CreateChoreographyParticipant(
+        id~,
+        parent=string(args, "parent"),
+        name=string(args, "name"),
+      )
+    "configureChoreographyActivity" =>
+      ConfigureChoreographyActivity(
+        id~,
+        participants=@schema.array(@schema.get(args, "participants")).map(
+          @schema.string,
+        ),
+        request=optional(args, "requestMessageId"),
+        response=optional(args, "responseMessageId"),
+      )
     "createChoreographyActivity" =>
-      CreateChoreographyActivity(
+      CreateChoreographyExchange(
+        additional=match @schema.get(args, "additionalParticipants") {
+          Null => []
+          Array(values) => values.map(@schema.string)
+          _ =>
+            raise issue(
+              "invalid-participant", "Expected an array of additional participant IDs",
+            )
+        },
+        request=string(args, "requestMessageId"),
+        response=string(args, "responseMessageId"),
         id~,
         parent=string(args, "parent"),
         type_name=optional(args, "elementType").unwrap_or("ChoreographyTask"),
@@ -177,6 +224,17 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       )
     "bindDataObject" =>
       BindDataObject(id~, data_object_id=string(args, "dataObjectId"))
+    "createDataStoreReference" =>
+      CreateDataStoreReference(
+        id~,
+        parent=string(args, "parent"),
+        data_store_id=string(args, "dataStoreId"),
+        name=string(args, "name"),
+        x=number(args, "x"),
+        y=number(args, "y"),
+      )
+    "bindDataStore" =>
+      BindDataStore(id~, data_store_id=string(args, "dataStoreId"))
     "append" =>
       Append(
         id~,
@@ -197,6 +255,37 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       )
     "replaceElement" =>
       ReplaceElement(id~, type_name=string(args, "elementType"))
+    "editEventDefinition" => {
+      let index = match @schema.get(args, "index") {
+        Null => -1
+        Number(n, ..) if n >= 0 &&
+          n <= 2147483647.0 &&
+          n.to_int().to_double() == n => n.to_int()
+        _ =>
+          raise issue(
+            "invalid-event-definition", "Expected a nonnegative integer index",
+          )
+      }
+      let parallel = match @schema.get(args, "parallelMultiple") {
+        Null => None
+        True => Some(true)
+        False => Some(false)
+        _ =>
+          raise issue(
+            "invalid-event-definition", "Expected boolean parallelMultiple",
+          )
+      }
+      EditEventDefinition(
+        id~,
+        parallel~,
+        action=string(args, "action"),
+        index~,
+        definition_type=string(args, "definitionType"),
+        value=string(args, "value"),
+        timer_kind=string(args, "timerKind"),
+        ref_id=string(args, "ref"),
+      )
+    }
     "setEventDefinition" =>
       SetEventDefinition(
         id~,
@@ -280,6 +369,8 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         SetUserTaskDefault(id~, flow_id~)
       }
     }
+    "createModelElement" => model_element_command(args, true)
+    "updateModelElement" => model_element_command(args, false)
     "setProperty" => {
       let property = string(args, "property")
       if property == "documentation" && optional(args, "value") is None {
@@ -401,6 +492,7 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
         json(@bpmn.stringify_interoperable(doc))
       }
     }
+    "validateDiagram" => json(@bpmn.validate_diagram(document(args)))
     "validateSemantics" => json(@bpmn.validate_semantics(document(args)))
     "lint" => {
       let overrides = match @schema.get(args, "rules") {

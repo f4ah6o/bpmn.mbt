@@ -19,6 +19,7 @@ const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" ta
 for (const api of [bpmn, await loadBpmn(bytes)]) {
   const invalid = xml.replace('<process id="P"/>', '<process id="P"><task id="T"/><startEvent id="S"/><sequenceFlow id="F" sourceRef="T" targetRef="S"/></process>');
   assert.ok(api.validateSemantics(api.parse(invalid)).some(d => d.code === 'start-incoming'));
+  assert.deepEqual(api.validateDiagram(api.parse(xml)), []);
   const saved = api.stringify(api.parse(xml));
   const reopened = api.parse(saved);
   assert.ok(reopened.model.elements.some(element => element.id === 'P' && element.tag === 'process'));
@@ -28,10 +29,11 @@ node smoke.mjs
 cat > types.mts <<'TS'
 import { bpmn, type BpmnApi } from '@f12o/bpmn';
 import { loadBpmn } from '@f12o/bpmn/wasm';
-import { validateSchema, type SchemaResult } from '@f12o/bpmn/schema';
+import { validateModel, validateSchema, type SchemaResult } from '@f12o/bpmn/schema';
 declare const bytes: ArrayBuffer;
 const wasm: BpmnApi = await loadBpmn(bytes);
 const serialized: string = wasm.stringify(bpmn.parse(''));
 const validation: SchemaResult = await validateSchema({ xml: serialized });
+const checked: boolean = (await validateModel(wasm, { xml: serialized })).checked;
 TS
 "$root/node_modules/.bin/tsc" --strict --noEmit --module nodenext --target esnext types.mts

@@ -3,6 +3,8 @@ priv struct GeneratedEdge {
   node : @tree.Element
   source : Bounds
   target : Bounds
+  source_task : Bool
+  target_task : Bool
   scope : Bounds?
   mut points : Array[@di.Point]
 }
@@ -146,6 +148,54 @@ fn valid_corridor(
 }
 
 ///|
+fn separate_ports(edge : GeneratedEdge) -> Array[Array[@di.Point]] {
+  let a = edge.source
+  let b = edge.target
+  let ax = a.x + a.width / 2.0
+  let ay = a.y + a.height / 2.0
+  let bx = b.x + b.width / 2.0
+  let by = b.y + b.height / 2.0
+  let ar = a.x + a.width
+  let br = b.x + b.width
+  let ad = a.y + a.height
+  let bd = b.y + b.height
+  let result : Array[Array[@di.Point]] = []
+  let sx = if ax < bx { ar } else { a.x }
+  let tx = if ax < bx { b.x } else { br }
+  // Fan out shared trunks at rectangular ports. Keep event and gateway
+  // contacts at their cardinal points, on the actual outline.
+  // A pool or expanded subprocess may have a header or boundary
+  // markers near a port. Leave their docking points unchanged.
+  let a_rect = edge.source_task
+  let b_rect = edge.target_task
+  if a_rect || b_rect {
+    for offset in [-12.0, 12.0, -24.0, 24.0] {
+      let da = if a_rect { offset } else { 0.0 }
+      let db = if b_rect { offset } else { 0.0 }
+      let x = (sx + tx) / 2.0
+      if (x > ar && x < b.x) || (x > br && x < a.x) {
+        result.push([
+          { x: sx, y: ay + da, },
+          { x, y: ay + da, },
+          { x, y: by + db, },
+          { x: tx, y: by + db, },
+        ])
+      }
+      let y = if ay < by { (ad + b.y) / 2.0 } else { (bd + a.y) / 2.0 }
+      if (y > ad && y < b.y) || (y > bd && y < a.y) {
+        result.push([
+          { x: ax + da, y: if ay < by { ad } else { a.y }, },
+          { x: ax + da, y, },
+          { x: bx + db, y, },
+          { x: bx + db, y: if ay < by { b.y } else { bd }, },
+        ])
+      }
+    }
+  }
+  result
+}
+
+///|
 fn corridors(
   a : Bounds,
   b : Bounds,
@@ -271,13 +321,37 @@ fn reduce_crossings(
   obstacles : Array[Bounds],
   pools : Array[Bounds],
 ) -> Unit {
-  // Large diagrams use the linear initial router. Two bounded passes on
-  // smaller planes give deterministic choices in their document order.
-  if edges.length() > 128 || obstacles.length() + pools.length() > 192 {
-    return
+  // On large planes score against a conservative spatial neighbourhood.
+  // The window includes the original path. Reject detours leaving it.
+  let indexed = edges.length() > 128 ||
+    obstacles.length() + pools.length() > 192
+  let paths = route_index()
+  let shapes = route_index()
+  if indexed {
+    for i, edge in edges {
+      paths.add(envelope(edge.points, 0.0), i)
+    }
+    for i, box in obstacles {
+      shapes.add(box, i)
+    }
   }
-  for _ in 0..<2 {
-    for index, edge in edges {
+  for pass in 0..<3 {
+    for position, edge in edges {
+      let window = envelope(edge.points, 256.0)
+      let obstacles = if indexed {
+        shapes.nearby(window, obstacles.length()).map(i => obstacles[i])
+      } else {
+        obstacles
+      }
+      let edges = if indexed {
+        paths
+        .nearby(window, edges.length())
+        .filter(i => i != position)
+        .map(i => edges[i])
+      } else {
+        edges
+      }
+      let index = if indexed { -1 } else { position }
       let count = crossings(edge.points, edges, index, 2147483647)
       if edge.source == edge.target {
         continue
@@ -307,9 +381,20 @@ fn reduce_crossings(
       let mut best = edge.points
       let mut best_count = if initial_valid { count } else { 2147483646 }
       let mut best_length = route_length(best)
-      for raw in corridors(edge.source, edge.target, barriers) {
+      // Apply port offsets only after the two main passes have settled.
+      // Keep earlier corridors unless a shared trunk can be removed.
+      let candidates = if pass == 2 {
+        if !initial_valid || best_overlap == 0 {
+          continue
+        }
+        separate_ports(edge)
+      } else {
+        corridors(edge.source, edge.target, barriers)
+      }
+      for raw in candidates {
         let candidate = compact_points(raw)
-        if !valid_corridor(candidate, edge.scope, barriers) {
+        if (indexed && !valid_corridor(candidate, Some(window), [])) ||
+          !valid_corridor(candidate, edge.scope, barriers) {
           continue
         }
         let next_count = crossings(candidate, edges, index, best_count + 1)
@@ -323,6 +408,9 @@ fn reduce_crossings(
           2147483646,
           collinear=true,
         )
+        if pass == 2 && next_overlap >= best_overlap {
+          continue
+        }
         let next_length = route_length(candidate)
         // Do not exchange a short shared segment for a large detour.
         if initial_valid &&
@@ -352,6 +440,10 @@ fn reduce_crossings(
           best_count = next_count
           best_length = next_length
         }
+      }
+      // Stale cells are conservative. nearby deduplicates by edge index.
+      if indexed && best != edge.points {
+        paths.add(envelope(best, 0.0), position)
       }
       edge.points = best
     }

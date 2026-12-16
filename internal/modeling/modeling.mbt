@@ -556,6 +556,8 @@ pub fn create(
   attached_to : String?,
   process_id? : String,
   data_object_id? : String,
+  data_store_id? : String,
+  io_set_index? : Int32,
   lane_id? : String,
 ) -> Unit raise Failure {
   available(doc, node_id)
@@ -572,9 +574,9 @@ pub fn create(
     "BoundaryEvent", "Task", "UserTask", "ServiceTask", "ManualTask", "ScriptTask",
     "BusinessRuleTask", "SendTask", "ReceiveTask", "ExclusiveGateway", "ParallelGateway",
     "InclusiveGateway", "EventBasedGateway", "SubProcess", "CallActivity", "TextAnnotation",
-    "DataObjectReference", "DataStoreReference", "Participant", "Lane", "ComplexGateway",
-    "Transaction", "AdHocSubProcess", "Group", "Conversation", "SubConversation",
-    "CallConversation",
+    "DataObjectReference", "DataStoreReference", "DataInput", "DataOutput", "DataObject",
+    "Participant", "Lane", "ComplexGateway", "Transaction", "AdHocSubProcess", "Group",
+    "Conversation", "SubConversation", "CallConversation",
   ]
   if !supported.contains(type_name) {
     raise fail(
@@ -591,7 +593,10 @@ pub fn create(
     "bpmn:ConversationNode",
   )
   let artifact = type_name == "TextAnnotation" || type_name == "Group"
-  let allowed = if conversation {
+  let visual_io = type_name == "DataInput" || type_name == "DataOutput"
+  let allowed = if visual_io {
+    kind(parent, "Process") || is_a(doc, parent, "SubProcess")
+  } else if conversation {
     kind(parent, "Collaboration") || kind(parent, "SubConversation")
   } else if pool {
     kind(parent, "Collaboration")
@@ -627,7 +632,10 @@ pub fn create(
     (56.0, 48.0)
   } else if lane {
     (300.0, 140.0)
-  } else if data_object_id is Some(_) {
+  } else if visual_io ||
+    type_name == "DataObject" ||
+    data_store_id is Some(_) ||
+    data_object_id is Some(_) {
     (52.0, 64.0)
   } else if type_name.has_suffix("Event") {
     (36.0, 36.0)
@@ -728,7 +736,28 @@ pub fn create(
     used[object_id] = true
     node.set("dataObjectRef", object_id)
   }
-  if lane && kind(parent, "Lane") {
+  if data_store_id is Some(store_id) {
+    if type_name != "DataStoreReference" || node_id == store_id {
+      raise fail(
+        "invalid-data-store",
+        "Expected a distinct DataStore ID",
+        id=store_id,
+      )
+    }
+    ensure_store(doc, store_id, name)
+    used[store_id] = true
+    node.set("dataStoreRef", store_id)
+  }
+  if visual_io {
+    insert_visual_io(
+      doc,
+      parent,
+      node,
+      node_id,
+      type_name == "DataInput",
+      io_set_index,
+    )
+  } else if lane && kind(parent, "Lane") {
     if own_child(parent.node, @model.bpmn, "childLaneSet") is Some(nested) {
       nested.append(node)
     } else {
@@ -1019,6 +1048,28 @@ fn association_ports(
 }
 
 ///|
+fn detach_with_bindings(
+  edge : @model.Entry,
+  previous : @model.Entry,
+  owner : @model.Entry,
+) -> Unit {
+  // Carry the inherited bindings that differ at the new parent. Descendants
+  // keep their own declarations, including those on reference children.
+  for prefix, uri in edge.scope {
+    if owner.scope.get(prefix) != Some(uri) &&
+      !edge.node.declarations.contains(prefix) {
+      edge.node.declarations[prefix] = uri
+    }
+  }
+  if !edge.scope.contains("") && owner.scope.contains("") {
+    edge.node.declarations[""] = ""
+  }
+  remove_children(previous.node, fn(node) {
+    physical_equal(node.content, edge.node.content)
+  })
+}
+
+///|
 fn reparent_association(
   doc : Document,
   edge : @model.Entry,
@@ -1050,20 +1101,7 @@ fn reparent_association(
       )
     }
   }
-  // Carry the inherited bindings that differ at the new parent. Descendants
-  // keep their own declarations, including those on reference children.
-  for prefix, uri in edge.scope {
-    if owner.scope.get(prefix) != Some(uri) &&
-      !edge.node.declarations.contains(prefix) {
-      edge.node.declarations[prefix] = uri
-    }
-  }
-  if !edge.scope.contains("") && owner.scope.contains("") {
-    edge.node.declarations[""] = ""
-  }
-  remove_children(previous.node, fn(node) {
-    physical_equal(node.content, edge.node.content)
-  })
+  detach_with_bindings(edge, previous, owner)
   insert_io(
     owner.node,
     edge.node,
@@ -1390,11 +1428,17 @@ pub fn connect(
   let semantic = match previous {
     Some(entry) => {
       if entry.parent != Some(owner.index) {
-        raise fail(
-          "invalid-containment",
-          "Reconnecting cannot move an edge into a different scope",
-          id=flow_id,
-        )
+        guard type_name == "Association" &&
+          kind(entry, "Association") &&
+          doc.parent(entry) is Some(old_owner) else {
+          raise fail(
+            "invalid-containment",
+            "Reconnecting cannot move an edge into a different scope",
+            id=flow_id,
+          )
+        }
+        detach_with_bindings(entry, old_owner, owner)
+        insert_semantic_node(doc, owner, entry.node, "artifact")
       }
       entry.node
     }
@@ -1624,7 +1668,13 @@ fn move_shape(
   }
   for child in doc.entries {
     if child.index == entry.index ||
-      !drawable(doc, child) ||
+      (
+        !drawable(doc, child) &&
+        !["bpmn:DataInput", "bpmn:DataOutput", "bpmn:DataObject"].contains(
+          child.kind,
+        ) &&
+        !is_a(doc, child, "ConversationNode")
+      ) ||
       is_edge(child) ||
       @graph.data_association(child) {
       continue
@@ -1885,6 +1935,11 @@ pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
   removed[selected.index] = true
   let references = doc.references()
   deletion_closure(doc, removed, references)
+  let before = removed.length()
+  choreography_deletion(doc, removed, references)
+  if removed.length() != before {
+    deletion_closure(doc, removed, references)
+  }
   for r in references {
     if removed.contains(r.owner.index) ||
       !r.target.map(fn(t) { removed.contains(t.index) }).unwrap_or(false) {

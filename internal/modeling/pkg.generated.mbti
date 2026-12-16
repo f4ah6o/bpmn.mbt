@@ -16,6 +16,8 @@ pub fn arrangement_positions(@bpmn_moddle.Document, String, Array[String], distr
 
 pub fn bind_data_object(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Bool raise @bpmn_moddle.Failure
 
+pub fn bind_data_store(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Bool raise @bpmn_moddle.Failure
+
 pub fn bind_message(@bpmn_moddle.Document, @bpmn_moddle.Entry, MessageBinding) -> Unit raise @bpmn_moddle.Failure
 
 pub fn boundary_timer_minutes(@bpmn_moddle.Document, String) -> String?
@@ -24,15 +26,23 @@ pub fn can_add_boundary_timer(@bpmn_moddle.Document, String) -> Bool
 
 pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bool) -> String raise @bpmn_moddle.Failure
 
+pub fn configure_choreography_activity(@bpmn_moddle.Document, String, Array[String], String?, String?) -> Unit raise @bpmn_moddle.Failure
+
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure
 
-pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?, process_id? : String, data_object_id? : String, lane_id? : String) -> Unit raise @bpmn_moddle.Failure
+pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?, process_id? : String, data_object_id? : String, data_store_id? : String, io_set_index? : Int32, lane_id? : String) -> Unit raise @bpmn_moddle.Failure
 
-pub fn create_choreography_activity(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
+pub fn create_choreography_activity(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, String, String, Double, Double, additional? : Array[String], request? : String, response? : String) -> Unit raise @bpmn_moddle.Failure
+
+pub fn create_choreography_participant(@bpmn_moddle.Document, String, String, String) -> Unit raise @bpmn_moddle.Failure
+
+pub fn create_model_element(@bpmn_moddle.Document, String?, Array[(String, Int32)], ModelElement) -> Unit raise @bpmn_moddle.Failure
 
 pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 
 pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise @bpmn_moddle.Failure
+
+pub fn edit_event_definition(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Int32, String, String, String, String, Bool?) -> Unit raise @bpmn_moddle.Failure
 
 pub fn gateway_default_options(@bpmn_moddle.Document, String) -> GatewayDefaultOptions?
 
@@ -70,6 +80,8 @@ pub fn set_user_task_default(@bpmn_moddle.Document, String, String?) -> Unit rai
 
 pub fn update_boundary_timer(@bpmn_moddle.Document, String, String) -> Bool raise @bpmn_moddle.Failure
 
+pub fn update_model_element(@bpmn_moddle.Document, String?, Array[(String, Int32)], Map[String, String?], String?) -> Unit raise @bpmn_moddle.Failure
+
 pub fn update_waypoints(@bpmn_moddle.Document, @di.DiAddress, Array[@di.Point]) -> Unit raise @bpmn_moddle.Failure
 
 pub fn user_task_default_options(@bpmn_moddle.Document, String) -> UserTaskDefaultOptions?
@@ -105,6 +117,14 @@ pub struct MessageChoice {
 pub struct MessageRebindingOptions {
   current : MessageChoice
   alternatives : Array[MessageChoice]
+}
+
+pub(all) struct ModelElement {
+  tag : String
+  xsi_type : String?
+  attributes : Map[String, String]
+  children : Array[ModelElement]
+  text : String?
 }
 
 #derive(@json.ToJson)

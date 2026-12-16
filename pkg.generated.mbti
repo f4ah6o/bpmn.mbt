@@ -46,6 +46,8 @@ pub fn template_compatible(@bpmn_moddle.Document, String, @json.Json) -> Bool ra
 
 pub fn template_fields(@bpmn_moddle.Document, String, @json.Json) -> Array[@extensions.TemplateField] raise @bpmn_moddle.Failure
 
+pub fn validate_diagram(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
+
 pub fn validate_semantics(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
@@ -96,13 +98,20 @@ pub(all) enum Command {
   Create(parent~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
   CreatePool(parent~ : String, id~ : String, process_id~ : String, name~ : String, x~ : Double, y~ : Double)
   CreateInLane(parent~ : String, lane_id~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
+  CreateChoreographyParticipant(parent~ : String, id~ : String, name~ : String)
+  ConfigureChoreographyActivity(id~ : String, participants~ : Array[String], request~ : String?, response~ : String?)
+  CreateChoreographyExchange(parent~ : String, id~ : String, type_name~ : String, initiator~ : String, receiver~ : String, name~ : String, x~ : Double, y~ : Double, additional~ : Array[String], request~ : String, response~ : String)
   CreateChoreographyActivity(parent~ : String, id~ : String, type_name~ : String, initiator~ : String, receiver~ : String, name~ : String, x~ : Double, y~ : Double)
   CreateDataObjectReference(parent~ : String, id~ : String, data_object_id~ : String, name~ : String, x~ : Double, y~ : Double)
   BindDataObject(id~ : String, data_object_id~ : String)
+  CreateInIoSet(parent~ : String, id~ : String, input~ : Bool, io_set_index~ : Int32, name~ : String, x~ : Double, y~ : Double)
+  CreateDataStoreReference(parent~ : String, id~ : String, data_store_id~ : String, name~ : String, x~ : Double, y~ : Double)
+  BindDataStore(id~ : String, data_store_id~ : String)
   Append(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String, x~ : Double, y~ : Double)
   AppendAuto(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String)
   ReplaceTask(id~ : String, type_name~ : String)
   ReplaceElement(id~ : String, type_name~ : String)
+  EditEventDefinition(id~ : String, action~ : String, index~ : Int32, definition_type~ : String, value~ : String, timer_kind~ : String, ref_id~ : String, parallel~ : Bool?)
   SetEventDefinition(id~ : String, definition_type~ : String, value~ : String)
   BindMessage(id~ : String, binding~ : @modeling.MessageBinding)
   RebindMessage(id~ : String, binding~ : @modeling.MessageBinding)
@@ -121,6 +130,8 @@ pub(all) enum Command {
   SetName(String, String)
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
+  CreateModelElement(parent~ : String?, path~ : Array[(String, Int32)], element~ : @modeling.ModelElement)
+  UpdateModelElement(id~ : String?, path~ : Array[(String, Int32)], attributes~ : Map[String, String?], text~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)
   SetExtensionElement(id~ : String, ns_uri~ : String, element~ : String, prefix~ : String, attributes~ : Map[String, String])
   RemoveExtensionElement(id~ : String, ns_uri~ : String, element~ : String)
@@ -334,6 +345,8 @@ pub using @modeling {type MessageBinding}
 pub using @modeling {type MessageChoice}
 
 pub using @modeling {type MessageRebindingOptions}
+
+pub using @modeling {type ModelElement}
 
 pub using @extensions {type TemplateField}
 

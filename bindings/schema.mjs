@@ -25,3 +25,18 @@ export async function validateSchema({ xml }) {
   }
   return { valid: result.valid, errors };
 }
+
+// Structural checks run only after the document passes XSD validation.
+// Warnings remain visible even when they do not block interchange.
+export async function validateModel(api, document) {
+  const schema = await validateSchema(document);
+  if (!schema.valid) return { valid: false, schema, diagnostics: [], checked: false };
+  const doc = api.parse(document.xml, document.extensions);
+  const diagnostics = [
+    ...doc.diagnostics,
+    ...api.validateSemantics(doc),
+    ...api.validateDiagram(doc),
+  ];
+  const valid = !diagnostics.some(d => d.severity === 'error' || d.code === 'unresolved-reference');
+  return { valid, schema, diagnostics, checked: true };
+}

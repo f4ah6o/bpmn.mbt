@@ -11,3 +11,12 @@ export interface SchemaResult {
 
 /** Validate a UTF-8 document against BPMN20.xsd. Requires the xmllint-wasm peer. */
 export function validateSchema(document: { xml: string }): Promise<SchemaResult>;
+
+import type { BpmnApi, Diagnostic, XmlDocument } from './api.mjs';
+/** A passing result covers implemented checks only. checked=false skips model checks after an XSD failure. */
+export function validateModel(api: BpmnApi, document: XmlDocument): Promise<{
+  valid: boolean;
+  schema: SchemaResult;
+  diagnostics: Diagnostic[];
+  checked: boolean;
+}>;

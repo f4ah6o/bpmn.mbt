@@ -348,6 +348,11 @@ fn internal_layout_options(value : LayoutOptions) -> @layout.LayoutOptions {
 }
 
 ///|
+pub fn validate_diagram(doc : Document) -> Array[Diagnostic] {
+  @di.validate_diagram(doc)
+}
+
+///|
 /// Check BPMN graph constraints using the sequence flows' endpoints.
 /// Independent of schema validation and lint presets.
 pub fn validate_semantics(doc : Document) -> Array[Diagnostic] {
