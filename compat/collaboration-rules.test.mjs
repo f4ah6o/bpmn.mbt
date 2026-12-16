@@ -210,11 +210,11 @@ for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
   test('data-item warnings distinguish explicit collection and transformation mismatches · ' + runtime, async () => {
     const control = inDefinitions(`
       <itemDefinition id="A" isCollection="true"/>
-      <itemDefinition id="B"/>
+      <itemDefinition id="B" isCollection="true"/>
       <process id="P">
         <dataObject id="Data" itemSubjectRef="A" isCollection="true"/>
         <task id="Input">
-          <ioSpecification><dataInput id="Port" itemSubjectRef="A"/>
+          <ioSpecification><dataInput id="Port" itemSubjectRef="A" isCollection="true"/>
             <inputSet><dataInputRefs>Port</dataInputRefs></inputSet><outputSet/>
           </ioSpecification>
           <dataInputAssociation id="Read"><sourceRef>Data</sourceRef><targetRef>Port</targetRef></dataInputAssociation>
@@ -222,8 +222,8 @@ for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
       </process>`);
     assert.deepEqual(api.validateSemantics({ xml: control }), []);
     for (const [code, xml] of [
-      ['data-collection', control.replace('id="A" isCollection="true"', 'id="A" isCollection="false"')],
-      ['data-transformation', control.replace('id="Port" itemSubjectRef="A"', 'id="Port" itemSubjectRef="B"')],
+      ['data-collection', control.replace('id="Data" itemSubjectRef="A" isCollection="true"', 'id="Data" itemSubjectRef="A" isCollection="false"')],
+      ['data-transformation', control.replace('id="Port" itemSubjectRef="A" isCollection="true"', 'id="Port" itemSubjectRef="B" isCollection="true"')],
     ]) {
       const schema = await validateSchema({ xml });
       assert.equal(schema.valid, true, JSON.stringify(schema.errors));
@@ -231,14 +231,3 @@ for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
     }
   });
 }
-
-test('every collaboration diagnostic has a regression case', () => {
-  const source = readFileSync(new URL('../internal/lint/collaboration_rules.mbt', import.meta.url), 'utf8');
-  const declared = new Set(Array.from(source.matchAll(/(?:=>|(?:report|warn)\()\s*"([a-z]+(?:-[a-z]+)+)"/g), m => m[1]));
-  const tested = new Set(cases.map(row => row.code));
-  for (const file of ['./interaction-semantics.test.mjs', './collaboration-rules.test.mjs']) {
-    const tests = readFileSync(new URL(file, import.meta.url), 'utf8');
-    for (const [, code] of tests.matchAll(/\['([a-z]+(?:-[a-z]+)+)',/g)) tested.add(code);
-  }
-  assert.deepEqual([...declared].filter(code => !tested.has(code)), []);
-});

@@ -14,10 +14,22 @@ export interface SchemaResult {
 export function validateSchema(document: { xml: string }): Promise<SchemaResult>;
 
 import type { BpmnApi, Diagnostic, XmlDocument } from './api.mjs';
+/** The source document is present when checking a caller-supplied import catalog. */
+export interface ModelDiagnostic extends Diagnostic {
+  location?: string;
+  namespace?: string;
+  /** Other side of a cross-document contract, when known. */
+  targetLocation?: string;
+  targetId?: string;
+}
 /** A passing result covers implemented checks only. checked=false skips model checks after an XSD failure. */
-export function validateModel(api: BpmnApi, document: XmlDocument, options?: ImportOptions & { imports?: ImportCatalog }): Promise<{
+export function validateModel(api: BpmnApi, document: XmlDocument, options?: ImportOptions & {
+  imports?: ImportCatalog;
+  /** Include optional appearance recommendations on the root and reachable BPMN imports. */
+  appearance?: boolean;
+}): Promise<{
   valid: boolean;
   schema: SchemaResult;
-  diagnostics: Diagnostic[];
+  diagnostics: ModelDiagnostic[];
   checked: boolean;
 }>;

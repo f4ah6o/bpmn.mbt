@@ -34,6 +34,7 @@ export interface Point { x: number; y: number }
 export interface Bounds extends Point { width: number; height: number }
 export interface LabelStyle { color: string; family: string; size?: number; bold: boolean; italic: boolean; underline: boolean; strike: boolean }
 export interface Shape {
+  di_id: string; band_kind: string; band_owner: string;
   pool_with_process: boolean; band_message: string; throwing: boolean; dashed: boolean; markers: string[]; label_style: LabelStyle;
   id: string; kind: string; label: string; bounds: Bounds; label_bounds?: Bounds;
   expanded: boolean; horizontal: boolean; marked: boolean; symbol: string; fill: string; stroke: string;
@@ -186,6 +187,7 @@ export interface Editor {
   renderSvg(diagramId?: string): string;
   drawDetailed(diagramKey?: string): DetailedDrawing;
   renderSvgDetailed(diagramKey?: string): string;
+  validateAppearance(): Diagnostic[];
   validateDiagram(): Diagnostic[];
   validateSemantics(): Diagnostic[];
   lint(options?: LintOptions): Diagnostic[];
@@ -213,6 +215,7 @@ export interface BpmnApi {
   stringify(doc: XmlDocument): string;
   stringifyInteroperable(doc: XmlDocument, options?: { preserveDocumentation?: boolean }): string;
   /** BPMN graph constraints, independent of XML Schema validation and lint presets. */
+  validateAppearance(doc: XmlDocument): Diagnostic[];
   validateDiagram(doc: XmlDocument): Diagnostic[];
   validateSemantics(doc: XmlDocument): Diagnostic[];
   lint(doc: XmlDocument, options?: LintOptions): Diagnostic[];

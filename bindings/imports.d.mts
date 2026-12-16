@@ -18,8 +18,10 @@ export interface ImportGraph {
 }
 /**
  * Link BPMN definitions, XML Schema 1.0 and WSDL 2.0 declarations.
- * No URI is fetched. Cycles produce a warning. This checks symbol names and
- * types, not full XSD or WSDL document conformance.
+ * No URI is fetched. Import cycles produce warnings. Type derivation and
+ * interface inheritance cycles produce errors. Includes, declaration kinds,
+ * message elements, bindings and endpoint references are checked. This is
+ * not a full XML Schema or WSDL document validator.
  */
 export function validateImports(document: ImportSource, imports?: ImportCatalog, options?: ImportOptions): ImportDiagnostic[];
 export function validateImportGraph(document: ImportSource, imports?: ImportCatalog, options?: ImportOptions): ImportGraph;

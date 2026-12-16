@@ -299,13 +299,16 @@ for (const colliding of [false, true]) {
 }
 
 for (const [kind, labelX, collision] of [
-  ['near authored', 128, true], ['far authored', 615, false], ['implicit', undefined, true],
+  ['near authored', 128, true], ['far authored', 615, false], ['implicit near', undefined, true], ['implicit far', undefined, false],
 ]) {
   test(`palette avoids existing ${kind} flow lettering, not its line`, async ({ page }) => {
     const breakPoint = { x: 165, y: 120 };
     const edgeLabel = labelX === undefined ? '' :
       `<bpmndi:BPMNLabel><dc:Bounds x="${labelX}" y="100" width="100" height="28"/></bpmndi:BPMNLabel>`;
-    const edge = `<bpmndi:BPMNEdge id="Flow_di" bpmnElement="Flow"><di:waypoint x="390" y="182.5"/><di:waypoint x="${breakPoint.x}" y="${breakPoint.y}"/><di:waypoint x="570" y="182.5"/>${edgeLabel}</bpmndi:BPMNEdge>`;
+    // Balance the two path lengths at the candidate for the near case.
+    // With no detour the same bend lies well before the label anchor.
+    const detour = kind === 'implicit near' ? '<di:waypoint x="390" y="303"/>' : '';
+    const edge = `<bpmndi:BPMNEdge id="Flow_di" bpmnElement="Flow"><di:waypoint x="390" y="182.5"/>${detour}<di:waypoint x="${breakPoint.x}" y="${breakPoint.y}"/><di:waypoint x="570" y="182.5"/>${edgeLabel}</bpmndi:BPMNEdge>`;
     const next = shape('Next', [570, 145, 120, 75]);
     const input = name => fixture({ extra: next + edge }).replace('targetNamespace="urn:placement"',
       'xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:placement"')

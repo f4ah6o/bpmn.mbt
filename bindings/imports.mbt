@@ -23,6 +23,9 @@ fn import_snapshot(doc : @bpmn.Document) -> Json {
     references.push(
       Json::object({
         "owner": json(owner.id().unwrap_or("")),
+        "ownerIndex": json(owner.index),
+        "locationIndex": json(location.index),
+        "parentIndex": json(owner.parent.unwrap_or(-1)),
         "property": json(property),
         "value": json(value),
         "uri": json(uri.unwrap_or("")),
@@ -102,73 +105,38 @@ fn import_snapshot(doc : @bpmn.Document) -> Json {
 }
 
 ///|
-/// Index public declarations only. Do not interpret schema contents as BPMN
-/// or fetch any locations. Foreign schema validation is separate from linking.
+/// Preserve scoped namespace declarations, including rebindings on QName
+/// attributes below a WSDL types element. The caller resolves include/import
+/// locations solely against its explicit catalog.
+fn external_node(node : @tree.Element) -> Json {
+  let attributes : Map[String, String] = Map([])
+  for attr in node.attributes {
+    if attr.uri == "" {
+      attributes[attr.name_part] = attr.value
+    }
+  }
+  Json::object({
+    "tag": json(node.name_part),
+    "uri": json(node.uri),
+    "attrs": json(attributes),
+    "xmlns": json(node.declarations),
+    "children": json(node.children().map(external_node)),
+  })
+}
+
+///|
 fn external_snapshot(xml : String) -> Json raise @model.Failure {
   let root = (@tree.parse(xml) catch {
       _ => raise issue("invalid-xml", "Invalid imported XML")
     }).root
-  let xsd = "http://www.w3.org/2001/XMLSchema"
-  let wsdl = "http://www.w3.org/ns/wsdl"
-  let wtype = "http://www.w3.org/TR/wsdl20/"
-  guard (root.uri == xsd && root.name_part == "schema") ||
-    (root.uri == wsdl && root.name_part == "description") else {
-    raise issue(
-      "invalid-root", "Expected an XML Schema or WSDL 2.0 description",
-    )
-  }
-  let imports : Array[Json] = []
-  let ids : Array[Json] = []
-  let target_ns = root.get("targetNamespace").unwrap_or("")
-  let add = fn(e : @tree.Element, kind : String) {
-    if e.get("name") is Some(name) {
-      ids.push(json([name, kind]))
-    }
-  }
-  for child in root.children() {
-    if child.uri != root.uri {
-      continue
-    }
-    if child.name_part == "import" || child.name_part == "include" {
-      let included = child.name_part == "include"
-      let uri = if included {
-        target_ns
-      } else {
-        child.get("namespace").unwrap_or("")
-      }
-      let attr = if root.uri == xsd { "schemaLocation" } else { "location" }
-      imports.push(
-        Json::object({
-          "namespace": json(uri),
-          "location": json(child.get(attr).unwrap_or("")),
-          "type": json(if root.uri == xsd { xsd } else { wtype }),
-        }),
+  let language = match (root.uri, root.name_part) {
+    ("http://www.w3.org/2001/XMLSchema", "schema") => root.uri
+    ("http://www.w3.org/ns/wsdl", "description") =>
+      "http://www.w3.org/TR/wsdl20/"
+    _ =>
+      raise issue(
+        "invalid-root", "Expected an XML Schema or WSDL 2.0 description",
       )
-    } else if root.uri == xsd {
-      if ["simpleType", "complexType", "element"].contains(child.name_part) {
-        add(child, "xsd:structure")
-      }
-    } else if child.name_part == "interface" {
-      add(child, "wsdl:interface")
-      for op in child.children() {
-        if op.uri == wsdl && op.name_part == "operation" {
-          add(op, "wsdl:operation")
-        }
-      }
-    } else if child.name_part == "service" {
-      for endpoint in child.children() {
-        if endpoint.uri == wsdl && endpoint.name_part == "endpoint" {
-          add(endpoint, "wsdl:endpoint")
-        }
-      }
-    }
   }
-  Json::object({
-    "namespace": json(target_ns),
-    "type": json(if root.uri == xsd { xsd } else { wtype }),
-    "imports": json(imports),
-    "ids": json(ids),
-    "types": Json::object({}),
-    "references": Json::array([]),
-  })
+  Json::object({ "type": json(language), "tree": external_node(root) })
 }

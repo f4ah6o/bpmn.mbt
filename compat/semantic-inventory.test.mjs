@@ -74,7 +74,7 @@ const typed = send([1]).replace(message, '<itemDefinition id="I"/><itemDefinitio
   .replace('id="D1"', 'id="D1" itemSubjectRef="I"');
 pair('10.3.3', 'task-message-type', typed, typed.replace('itemRef="I"', 'itemRef="J"'));
 
-const resources = '<resource id="R"><resourceParameter id="Param" name="region"/></resource><resource id="Other"/>';
+const resources = '<resource id="R" name="R"><resourceParameter id="Param" name="region"/></resource><resource id="Other" name="Other"/>';
 const role = body => doc(`<userTask id="Work"><performer id="Owner">${body}</performer></userTask>`, resources);
 const assignment = '<resourceAssignmentExpression><expression>owner</expression></resourceAssignmentExpression>';
 const ref = '<resourceRef>R</resourceRef>';
@@ -183,7 +183,7 @@ const broadcast = doc(start + `<endEvent id="E">${definition}<messageEventDefini
 pair('10.5.3', 'end-message-multiple', broadcast, broadcast.replace('<messageEventDefinition messageRef="N"/>', ''));
 const lanes = doc(`<laneSet id="Set"><lane id="First" partitionElementRef="R1"><flowNodeRef>A</flowNodeRef></lane>
   <lane id="Second" partitionElementRef="R2"><flowNodeRef>B</flowNodeRef></lane></laneSet>${a}${b}`,
-  '<resource id="R1"/><resource id="R2"/><process id="Other"><task id="Foreign"/></process>');
+  '<resource id="R1" name="R1"/><resource id="R2" name="R2"/><process id="Other"><task id="Foreign"/></process>');
 pair('10.8', 'lane-scope', lanes, lanes.replace('>B</flowNodeRef>', '>Foreign</flowNodeRef>'));
 pair('10.8', 'lane-partition-type', lanes, lanes.replace('partitionElementRef="R2"', 'partitionElementRef="Other"'));
 const gateway = doc(`<eventBasedGateway id="G" instantiate="true" eventGatewayType="Parallel"/>
@@ -196,7 +196,7 @@ const payloads = '<itemDefinition id="I"/><itemDefinition id="J" isCollection="t
   '<message id="M" itemRef="I"/><signal id="Y" structureRef="J"/>';
 for (const input of [true, false]) {
   const direction = input ? 'Input' : 'Output';
-  const port = i => `<data${direction} id="Port${i}" itemSubjectRef="${i}"/>`;
+  const port = i => `<data${direction} id="Port${i}" itemSubjectRef="${i}" isCollection="${i === 'J'}"/>`;
   const body = port('I') + port('J') + definition + '<signalEventDefinition signalRef="Y"/>';
   const graph = input ? start + `<endEvent id="E">${body}</endEvent>` : `<startEvent id="S">${body}</startEvent>` + end;
   const many = doc(graph + flow('S', 'E'), payloads);
@@ -221,6 +221,69 @@ pair('10.6.6', 'event-gateway-join', bypass, bypass.replace(flow('A', 'E'), flow
 pair('10.6.6', 'event-gateway-mixed', mixed, branch(receive('R1'), caught('R2', definition)));
 pair('10.6.6', 'event-gateway-trigger', mixed, branch(caught('R1', ''), caught('R2', timer)));
 
+const scriptTask = (format, script = '<script>run()</script>') => doc(start + `<scriptTask id="A" scriptFormat="${format}">${script}</scriptTask>` + end + flow('S', 'A') + flow('A', 'E'));
+const ports = (content, inputSet = '<inputSet/>', outputSet = '<outputSet/>') => doc(`<task id="A"><ioSpecification>${content}${inputSet}${outputSet}</ioSpecification></task>`);
+const emptyIo = (inputSet, outputSet) => ports('', inputSet, outputSet);
+const item = '<itemDefinition id="Items" isCollection="true"/>';
+const port = (direction, collection) => {
+  const input = direction === 'Input';
+  const declaration = `<data${direction} id="D" itemSubjectRef="Items" isCollection="${collection}"/>`;
+  const inputSet = input ? '<inputSet><dataInputRefs>D</dataInputRefs></inputSet>' : '<inputSet/>';
+  const outputSet = input ? '<outputSet/>' : '<outputSet><dataOutputRefs>D</dataOutputRefs></outputSet>';
+  return doc(`<task id="A"><ioSpecification>${declaration}${inputSet}${outputSet}</ioSpecification></task>`, item, executable);
+};
+
+const extraFixtures = [
+  ['10.3.3', 'script-format', scriptTask('text/javascript'), scriptTask('text/javascript/garbage')],
+  ['10.3.3', 'script-format', scriptTask('text/javascript', ''), scriptTask('garbage', '')],
+  ['10.4.1', 'io-required', emptyIo('<inputSet/>', '<outputSet/>'), emptyIo('', '<outputSet/>')],
+  ['10.4.1', 'io-required', emptyIo('<inputSet/>', '<outputSet/>'), emptyIo('<inputSet/>', '')],
+  ['10.4.1', 'port-collection', port('Input', 'true'), port('Input', 'false')],
+  ['10.4.1', 'port-collection', port('Output', 'true'), port('Output', 'false')],
+];
+for (const fixture of extraFixtures) pair(...fixture);
+pair('10.4.1', 'port-collection', port('Input', 'true').replace(executable, ''), port('Input', 'false').replace(executable, ''), 'warning');
+pair('10.4.1', 'embedded-io', send([1]), send([1]).replaceAll('sendTask', 'subProcess').replace(' messageRef="M"', ''));
+pair('10.3.3', 'task-message-type', typed, typed.replace(' itemSubjectRef="I"', ''));
+
+// Bindings belong to a callable element's I/O specification and supported interface.
+const binding = doc(`<supportedInterfaceRef>API</supportedInterfaceRef>
+  <ioSpecification><inputSet id="In"/><outputSet id="Out"/></ioSpecification>
+  <ioBinding operationRef="Op" inputDataRef="In" outputDataRef="Out"/>`, message + `
+  <interface id="API" name="API"><operation id="Op" name="Place"><inMessageRef>M</inMessageRef></operation></interface>
+  <interface id="OtherAPI" name="OtherAPI"><operation id="OtherOp" name="OtherPlace"><inMessageRef>M</inMessageRef></operation></interface>
+  <process id="Q"><ioSpecification><inputSet id="Wrong"/><outputSet/></ioSpecification></process>`);
+pair('10.3.6', 'binding-io', binding, binding.replace('inputDataRef="In"', 'inputDataRef="Wrong"'));
+pair('10.3.6', 'binding-interface', binding, binding.replace('>API</supportedInterfaceRef>', '>OtherAPI</supportedInterfaceRef>'));
+
+const scalar = list.replace('<definitions ', '<definitions xmlns:xs="http://www.w3.org/2001/XMLSchema" ')
+  .replace('<process ', '<itemDefinition id="Many" isCollection="true" structureRef="xs:int"/><itemDefinition id="One" structureRef="xs:int"/><process ')
+  .replace('id="I1"', 'id="I1" itemSubjectRef="Many"').replace('id="Single"', 'id="Single" itemSubjectRef="One"');
+pair('10.3.8', 'multi-instance-item-type', scalar, scalar.replace('id="One" structureRef="xs:int"', 'id="One" structureRef="xs:date"'));
+
+// BPMN XPath extensions. Quoted examples and foreign languages are opaque.
+const xpath = (value, attrs = '') => `<conditionExpression xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="m:tFormalExpression" ${attrs}>${value}</conditionExpression>`;
+const decision = expr => doc(a + b + task('C') + flow('A', 'B', expr) + flow('A', 'C'));
+const dynamic = 'm:getActivityProperty("Review", $dynamic)';
+pair('10.4.3', 'xpath-arguments', decision(xpath('m:getActivityProperty("Review","status")')), decision(xpath(dynamic)));
+pair('10.4.3', 'xpath-arguments', decision(xpath(dynamic, 'language="urn:custom"')), decision(xpath('m:getProcessProperty("X","Y","Z")')));
+pair('10.4.3', 'xpath-arguments', decision(xpath(`'${dynamic}'`)), decision(xpath('m:getDataObject(concat("obj","ect"))')));
+const parentData = expr => doc(`<dataObject id="ParentObject" name="Invoice"/><subProcess id="Sub">
+  ${a}${b}${task('C')}${flow('A','B',xpath(expr))}${flow('A','C')}</subProcess>`, '', 'name="Outer"');
+pair('10.4.3', 'xpath-process', parentData('m:getDataObject("Outer", "Invoice")'), parentData('m:getDataObject("Invoice")'));
+pair('10.4.3', 'xpath-process', decision(xpath('getProcessInstanceAttribute("id")')), decision(xpath('getProcessInstanceAttribute("P","id")')));
+const conditional = expr => doc(`<startEvent id="S"><conditionalEventDefinition><condition>${expr}</condition></conditionalEventDefinition></startEvent>${end}${flow('S','E')}`);
+pair('10.5.2', 'start-instance-data', conditional('other:getDataObject("external")'), conditional('getDataObject("Invoice")'));
+
+pair('10.3.3', 'script-format', scriptTask('text/javascript; charset=utf-8'), scriptTask('text/javascript; charset'));
+pair('10.3.3', 'script-format', scriptTask('text/javascript; charset=&quot;utf-8&quot;'), scriptTask('text/javascript; charset=&quot;unterminated'));
+pair('10.3.8', 'multi-instance-integer', loop(mi('<loopCardinality>2.0</loopCardinality>')), loop(mi('<loopCardinality>2.5</loopCardinality>')));
+pair('10.3.8', 'multi-instance-integer', loop(mi('<loopCardinality>2.5 * 2</loopCardinality>')), loop(mi('<loopCardinality>.25</loopCardinality>')));
+const formal = conditional('true()').replace('<process id="P" ', '<process id="P" isExecutable="true" ')
+  .replace('<condition>', '<condition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL" xsi:type="m:tFormalExpression">');
+pair('10.5.5', 'conditional-formal', formal, formal.replace(' xsi:type="m:tFormalExpression"', ''));
+pair('10.5.5', 'conditional-formal', formal, formal.replace('true()', ''));
+
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   for (const [i, { clause, code, control, violation, severity }] of rows.entries()) {
@@ -233,7 +296,7 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
 }
 
 test('every process diagnostic has a clause and paired cases', () => {
-  const names = ['advanced', 'semantics', 'process_references'];
+  const names = ['advanced', 'semantics', 'process_references', 'process_expressions'];
   const codes = new Set();
   for (const name of names) {
     const source = readFileSync(new URL(`../internal/lint/${name}.mbt`, import.meta.url), 'utf8');

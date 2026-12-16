@@ -4,6 +4,8 @@
 
 ### Added
 
+- Validate linked BPMN contracts, scoped XSD and WSDL references, process expressions and collaboration mappings.
+- Add optional diagram appearance diagnostics, revise call markers and participant bands and compare notation sheets in Chromium.
 - Edit model opens a schema-driven inspector with attributes, child insertion, same-tag ordering and reference-aware removal.
 - Resolve external BPMN, XSD and WSDL declarations offline. Inspect diagram scope and process, interaction and resource diagnostics.
 - Protect vendor attributes and audit expected renames on exchange. Exercise marker combinations in Chromium and distinguish called global tasks and event subprocess triggers.

@@ -40,9 +40,13 @@ pub fn resolve_diagram(@bpmn_moddle.Document, String) -> AddressedDiagram raise 
 
 pub fn route_points(Bounds, Bounds, Bool) -> Array[Point]
 
+pub fn sequence_endpoint(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bpmn_moddle.Entry) -> Bool
+
 pub fn set_bounds(@moddle_xml.Element, Bounds) -> Unit
 
 pub fn shape_is_expanded(@bpmn_moddle.Entry) -> Bool
+
+pub fn validate_appearance(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn validate_diagram(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
 

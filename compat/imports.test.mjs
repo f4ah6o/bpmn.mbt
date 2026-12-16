@@ -152,3 +152,78 @@ test('XML Schema includes expose same-namespace declarations only once', () => {
   assert.ok(codes(order, { ...files, 'shared/shapes.xsd': types.replace('urn:types', 'urn:wrong') })
     .includes('import-namespace'));
 });
+
+test('the same included XSD can adopt different namespaces without replacing the original declarations', () => {
+  const body = xml('urn:root',
+    include('urn:a', 'a.xsd', xsd) + include('urn:b', 'b.xsd', xsd) + `
+      <itemDefinition id="A" xmlns:t="urn:a" structureRef="t:Envelope"/>
+      <itemDefinition id="B" xmlns:t="urn:b" structureRef="t:Envelope"/>`);
+  const files = {
+    'a.xsd': `<xs:schema xmlns:xs="${xsd}" targetNamespace="urn:a">
+      <xs:include schemaLocation="shared.xsd"/><xs:simpleType name="Key"><xs:restriction base="xs:ID"/></xs:simpleType>
+    </xs:schema>`,
+    'b.xsd': `<xs:schema xmlns:xs="${xsd}" targetNamespace="urn:b">
+      <xs:include schemaLocation="shared.xsd"/><xs:simpleType name="Key"><xs:restriction base="xs:integer"/></xs:simpleType>
+    </xs:schema>`,
+    'shared.xsd': `<xs:schema xmlns:xs="${xsd}">
+      <xs:complexType name="Envelope"><xs:sequence><xs:element name="key" type="Key"/>
+        <xs:element name="nested" type="Envelope" minOccurs="0"/></xs:sequence></xs:complexType>
+    </xs:schema>`,
+  };
+  assert.deepEqual(codes(body, files), []);
+  const broken = { ...files, 'b.xsd': files['b.xsd'].replace('name="Key"', 'name="Other"') };
+  assert.deepEqual(validateImports(body, broken).map(d => [d.code, d.namespace]), [['xsd-reference', 'urn:b']]);
+});
+
+test('XML Schema checks symbol spaces, declaration categories, list/union and QName rebinding', () => {
+  const schema = `<xs:schema xmlns:xs="${xsd}" targetNamespace="urn:types" xmlns:t="urn:types">
+    <xs:element name="Envelope" type="t:Envelope"/>
+    <xs:complexType name="Envelope"><xs:attribute name="key" type="xs:ID"/></xs:complexType>
+    <xs:simpleType name="Keys"><xs:list itemType="xs:positiveInteger"/></xs:simpleType>
+    <xs:simpleType name="Either"><xs:union memberTypes="xs:string t:Keys"/></xs:simpleType>
+  </xs:schema>`;
+  const check = text => codes(order, { ...contracts, 'types.xsd': text });
+  assert.deepEqual(check(schema), []);
+  assert.ok(check(schema.replace('itemType="xs:positiveInteger"', 'itemType="t:Envelope"')).includes('xsd-type'));
+  assert.ok(check(schema.replace('xs:string t:Keys', 'xs:string t:Missing')).includes('xsd-reference'));
+  assert.ok(check(schema.replace('type="xs:ID"', 'xmlns:t="urn:other" type="t:Keys"')).includes('xsd-reference'));
+  assert.ok(check(schema.replace('type="xs:ID"', 'type="t:Envelope"')).includes('xsd-type'));
+  assert.ok(check(schema.replace('name="Keys"', 'name="Either"')).includes('xsd-duplicate'));
+});
+
+test('interface operation identity is scoped to the BPMN implementation and inherited WSDL ports', () => {
+  const description = service.replace('<interface name="Mail">', `
+    <interface name="Mail" extends="tns:Parent" xmlns:tns="urn:service"/>
+    <interface name="Parent">`);
+  assert.deepEqual(codes(order, { ...contracts, 'mail.wsdl': description }), []);
+  const orphan = description.replace('extends="tns:Parent"', '');
+  assert.ok(codes(order, { ...contracts, 'mail.wsdl': orphan }).includes('wsdl-interface'));
+  const cycle = description.replace('extends="tns:Parent"', 'extends="tns:Mail"');
+  assert.ok(codes(order, { ...contracts, 'mail.wsdl': cycle }).includes('wsdl-cycle'));
+});
+
+test('WSDL bindings select message labels of inherited operations and obey service interfaces', () => {
+  const description = `<description xmlns="http://www.w3.org/ns/wsdl" targetNamespace="urn:service"
+    xmlns:s="urn:service" xmlns:m="urn:messages">
+    <types><xs:schema xmlns:xs="${xsd}" targetNamespace="urn:messages">
+      <xs:element name="Mail" type="xs:string"/>
+    </xs:schema></types>
+    <interface name="Base">
+      <operation name="Notify" pattern="http://www.w3.org/ns/wsdl/in-only"><input element="m:Mail"/></operation>
+    </interface>
+    <interface name="Mail" extends="s:Base"/>
+    <binding name="Bound" interface="s:Mail" type="http://www.w3.org/ns/wsdl/soap">
+      <operation ref="s:Notify"><input messageLabel="In"/></operation>
+    </binding>
+    <service name="Server" interface="s:Mail">
+      <endpoint name="Public" binding="s:Bound" address="https://example.invalid/"/>
+    </service>
+  </description>`;
+  const check = text => codes(order, { ...contracts, 'mail.wsdl': text });
+  assert.deepEqual(check(description), []);
+  assert.ok(check(description.replace('messageLabel="In"', 'messageLabel="Invalid"')).includes('wsdl-reference'));
+  assert.ok(check(description.replace('element="m:Mail"', 'element="m:Missing"')).includes('wsdl-reference'));
+  assert.ok(check(description.replace('binding="s:Bound"', 'binding="s:Unknown"')).includes('wsdl-reference'));
+  assert.ok(check(description.replace('name="Server" interface="s:Mail"', 'name="Server" interface="s:Base"')).includes('wsdl-interface'));
+  assert.ok(check(description.replace('<input messageLabel="In"/>', '<input/><input/>')).includes('wsdl-duplicate'));
+});

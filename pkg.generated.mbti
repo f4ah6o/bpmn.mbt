@@ -46,6 +46,8 @@ pub fn template_compatible(@bpmn_moddle.Document, String, @json.Json) -> Bool ra
 
 pub fn template_fields(@bpmn_moddle.Document, String, @json.Json) -> Array[@extensions.TemplateField] raise @bpmn_moddle.Failure
 
+pub fn validate_appearance(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
+
 pub fn validate_diagram(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn validate_semantics(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
@@ -278,6 +280,9 @@ pub struct Shape {
   horizontal : Bool
   marked : Bool
   pool_with_process : Bool
+  di_id : String
+  band_kind : String
+  band_owner : String
   band_message : String
   throwing : Bool
   dashed : Bool

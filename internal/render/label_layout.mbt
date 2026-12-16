@@ -265,12 +265,32 @@ fn shape_label(shape : Shape) -> LabelLayout {
     let x = if shape.kind == "pool" && !shape.pool_with_process {
       cx
     } else {
-      b.x + 17.0
+      b.x + pool_header(shape) / 2.0 + 3.0
     }
     place_label(shape.label, 0.0, 0.0, b.height - 16.0, style, rotation={
       x,
       y: cy,
     })
+  } else if (shape.kind == "pool" && shape.pool_with_process) ||
+    shape.kind == "lane" {
+    place_label(
+      shape.label,
+      cx,
+      b.y + pool_header(shape) / 2.0 + size / 3.0,
+      b.width - 16.0,
+      style,
+      center_lines=true,
+    )
+  } else if shape.kind == "participant-band" &&
+    shape.markers.contains("parallel") {
+    place_label(
+      shape.label,
+      cx,
+      b.y + (b.height - 16.0).max(size) / 2.0 + size / 3.0,
+      b.width - 16.0,
+      style,
+      center_lines=true,
+    )
   } else if shape.kind == "annotation" {
     place_label(
       shape.label,
@@ -281,9 +301,7 @@ fn shape_label(shape : Shape) -> LabelLayout {
       anchor="start",
     )
   } else {
-    let center_lines = !(shape.expanded ||
-      shape.pool_with_process ||
-      shape.kind == "lane")
+    let center_lines = !shape.expanded
     let baseline = if center_lines { cy + size / 3.0 } else { b.y + 21.0 }
     place_label(shape.label, cx, baseline, b.width - 16.0, style, center_lines~)
   }
@@ -301,7 +319,41 @@ fn edge_label(edge : Edge) -> LabelLayout {
       style,
     )
   } else {
-    let midpoint = edge.points[edge.points.length() / 2]
-    place_label(edge.label, midpoint.x, midpoint.y - 8.0, 144.0, style)
+    if edge.label == "" {
+      return place_label("", 0.0, 0.0, 144.0, style)
+    }
+    // Anchor by distance along the polyline, independently of how many
+    // waypoints an editor inserted. Reserve room for message envelopes.
+    let (center, vertical) = polyline_midpoint(edge.points).unwrap_or(
+      ({ x: 0.0, y: 0.0, }, false),
+    )
+    let envelope = edge.kind == "message" && edge.marker != ""
+    if vertical {
+      place_label(
+        edge.label,
+        center.x + (if envelope { 16.0 } else { 8.0 }),
+        center.y + label_font_size(style) / 3.0,
+        144.0,
+        style,
+        anchor="start",
+        center_lines=true,
+      )
+    } else {
+      let layout = place_label(
+        edge.label,
+        center.x,
+        center.y - (if envelope { 14.0 } else { 8.0 }),
+        144.0,
+        style,
+      )
+      let shift = (layout.lines.length() - 1).to_double() * layout.size * 1.25
+      {
+        ..layout,
+        lines: layout.lines.map(line => {
+          ..line,
+          baseline: line.baseline - shift,
+        }),
+      }
+    }
   }
 }

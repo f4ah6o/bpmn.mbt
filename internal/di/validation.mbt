@@ -196,7 +196,7 @@ fn endpoint_consistent(
 ///|
 // §12.2.3.5 permits an edge without bpmnElement for a graphical data
 // association joining a sequence flow to a data symbol.
-fn sequence_endpoint(
+pub fn sequence_endpoint(
   doc : Document,
   plane : @model.Entry,
   edge : @model.Entry,

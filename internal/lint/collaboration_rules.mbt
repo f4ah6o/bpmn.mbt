@@ -111,7 +111,7 @@ fn check_collaboration_rules(
       )
     }
   }
-  check_interactions(doc, active, grouped, report)
+  check_interactions(doc, active, grouped, report, warn)
   for e in doc.entries {
     if !active.contains(e.index) {
       continue
@@ -282,6 +282,20 @@ fn check_data_association(
 }
 
 ///|
+/// An empty side represents an unbound role. Retain role pairs together
+/// when the same collaboration is called with different participants.
+priv struct ExchangeRoles {
+  senders : Set[Int32]
+  receivers : Set[Int32]
+}
+
+///|
+fn ExchangeRoles::accepts(self : ExchangeRoles, a : Int32, b : Int32) -> Bool {
+  (self.senders.is_empty() || self.senders.contains(a)) &&
+  (self.receivers.is_empty() || self.receivers.contains(b))
+}
+
+///|
 /// BPMN 2.0.2 tables 8.45 and 9.1. Semantic.xsd uses a single flowElement
 /// substitution group and shares the collaboration content model.
 fn check_interactions(
@@ -289,7 +303,10 @@ fn check_interactions(
   active : Map[Int32, Bool],
   grouped : Map[Int32, Array[@model.Reference]],
   report : Report,
+  warn : Report,
 ) -> Unit {
+  let restrictions : Map[(Int32, String), Array[Set[Int32]]] = Map([])
+  let calls : Map[Int32, Array[Array[ExchangeRoles]]] = Map([])
   let peers : Map[Int32, Array[(Entry, Entry?)]] = Map([])
   for link in doc.entries {
     guard active.contains(link.index) && kind(link, "ConversationLink") else {
@@ -350,7 +367,7 @@ fn check_interactions(
           )
         }
       }
-      check_mappings(doc, e, links, grouped, report)
+      check_mappings(doc, e, links, grouped, restrictions, calls, report)
     } else if is_a(doc, e, "ConversationNode") {
       if doc.parent(e) is Some(parent) && kind(parent, "GlobalConversation") {
         report(
@@ -362,12 +379,47 @@ fn check_interactions(
         e,
         grouped,
         peers.get(e.index).unwrap_or([]),
+        restrictions,
         report,
       )
     } else if kind(e, "Lane") &&
       endpoint(doc, e, "partitionElementRef") is Some(topic) &&
       is_a(doc, topic, "ConversationNode") {
-      check_conversation_lane(doc, e, topic, grouped, report)
+      check_conversation_lane(doc, e, topic, grouped, report, warn)
+    } else if kind(e, "CorrelationPropertyBinding") &&
+      endpoint(doc, e, "correlationPropertyRef") is Some(property) &&
+      doc.parent(e) is Some(subscription) &&
+      endpoint(doc, subscription, "correlationKeyRef") is Some(key) &&
+      kind(key, "CorrelationKey") {
+      // Tables 8.31, 8.34 and 8.35. A subscription binds partial keys
+      // of its own key. Unresolved key members may come from imports.
+      if !grouped
+        .get(key.index)
+        .unwrap_or([])
+        .any(r => {
+          r.property == "correlationPropertyRef" &&
+          (
+            r.target is None ||
+            r.target.map(t => t.index) == Some(property.index)
+          )
+        }) {
+        report(
+          "correlation-binding", e, "The property must belong to the correlation key referenced by the subscription",
+        )
+      }
+    }
+  }
+  // Conversations and participant associations may follow their flows.
+  for flow in doc.entries {
+    if active.contains(flow.index) && kind(flow, "MessageFlow") {
+      check_exchange(
+        doc,
+        flow,
+        restrictions,
+        calls.get(flow.index).unwrap_or([]),
+        report,
+        warn,
+      )
     }
   }
 }
@@ -404,11 +456,29 @@ fn check_mappings(
   outer : Entry,
   links : Array[@model.Reference],
   grouped : Map[Int32, Array[@model.Reference]],
+  restrictions : Map[(Int32, String), Array[Set[Int32]]],
+  calls : Map[Int32, Array[Array[ExchangeRoles]]],
   report : Report,
 ) -> Unit {
+  let by_owner : Map[Int32, Array[Entry]] = Map([])
   let mappings : Map[Int32, Set[Int32]] = Map([])
   let pairs : Array[(Entry, Entry, Entry)] = []
-  for association in doc.children(outer) {
+  // A message-flow association on the outer collaboration can reference
+  // a called collaboration whose participant mappings live on the call.
+  let pending = doc.children(outer)
+  while pending.pop() is Some(association) {
+    if is_a(doc, association, "ConversationNode") {
+      if kind(association, "CallConversation") &&
+        endpoint(doc, association, "calledCollaborationRef") is Some(called) {
+        by_owner.get_or_init(called.index, fn() { [] }).push(association)
+      }
+      for child in doc.children(association) {
+        if is_a(doc, child, "ConversationNode") {
+          pending.push(child)
+        }
+      }
+      continue
+    }
     if !kind(association, "ParticipantAssociation") &&
       !kind(association, "ConversationAssociation") &&
       !kind(association, "MessageFlowAssociation") {
@@ -448,10 +518,39 @@ fn check_mappings(
   }
   for pair in pairs {
     let (association, inner, mapped_outer) = pair
+    if doc.parent(inner) is Some(owner) &&
+      by_owner.get(owner.index) is Some(sites) {
+      let alternatives = sites.map(site => call_roles(doc, site, inner, grouped))
+      calls.get_or_init(mapped_outer.index, fn() { [] }).push(alternatives)
+      if endpoint(doc, mapped_outer, "sourceRef") is Some(a) &&
+        endpoint(doc, mapped_outer, "targetRef") is Some(b) &&
+        interaction_owners(doc, outer, a) is [sender] &&
+        interaction_owners(doc, outer, b) is [receiver] &&
+        !alternatives.any(role => role.accepts(sender.index, receiver.index)) {
+        report(
+          "message-flow-mapping", association, "Both endpoints must agree with the participant mapping of a single call",
+        )
+      }
+    }
     for role in ["sourceRef", "targetRef"] {
       if endpoint(doc, inner, role) is Some(p) &&
-        mappings.get(p.index) is Some(mapped) &&
+        doc.parent(inner) is Some(called) &&
         endpoint(doc, mapped_outer, role) is Some(target) {
+        let owners = interaction_owners(doc, called, p)
+        if owners.is_empty() || owners.any(o => !mappings.contains(o.index)) {
+          continue
+        }
+        let mapped : Set[Int32] = Set([])
+        for participant in owners {
+          if mappings.get(participant.index) is Some(candidates) {
+            for candidate in candidates {
+              mapped.insert(candidate)
+            }
+          }
+        }
+        restrictions
+        .get_or_init((mapped_outer.index, role), fn() { [] })
+        .push(mapped)
         let candidates = interaction_owners(doc, outer, target)
         if !candidates.is_empty() &&
           !candidates.any(c => mapped.contains(c.index)) {
@@ -466,6 +565,45 @@ fn check_mappings(
 }
 
 ///|
+fn call_roles(
+  doc : Document,
+  site : Entry,
+  flow : Entry,
+  grouped : Map[Int32, Array[@model.Reference]],
+) -> ExchangeRoles {
+  let map : Map[Int32, Set[Int32]] = Map([])
+  for association in children_of(doc, site, "ParticipantAssociation") {
+    let refs = grouped.get(association.index).unwrap_or([])
+    if refs
+      .iter()
+      .find_first(r => r.property == "innerParticipantRef")
+      .bind(r => r.target)
+      is Some(inner) &&
+      refs
+      .iter()
+      .find_first(r => r.property == "outerParticipantRef")
+      .bind(r => r.target)
+      is Some(outer) {
+      map.get_or_init(inner.index, fn() { Set([]) }).insert(outer.index)
+    }
+  }
+  let role = fn(name : String) {
+    let allowed : Set[Int32] = Set([])
+    if doc.parent(flow) is Some(owner) &&
+      endpoint(doc, flow, name) is Some(node) {
+      for participant in interaction_owners(doc, owner, node) {
+        guard map.get(participant.index) is Some(mapped) else { return Set([]) }
+        for party in mapped {
+          allowed.insert(party)
+        }
+      }
+    }
+    allowed
+  }
+  { senders: role("sourceRef"), receivers: role("targetRef"), }
+}
+
+///|
 /// Table 9.10 and §9.5.4. Some serializations only supply conversation links
 /// or message flows. Do not interpret an omitted participant list as empty.
 fn check_conversation_members(
@@ -473,6 +611,7 @@ fn check_conversation_members(
   topic : Entry,
   grouped : Map[Int32, Array[@model.Reference]],
   peers : Array[(Entry, Entry?)],
+  restrictions : Map[(Int32, String), Array[Set[Int32]]],
   report : Report,
 ) -> Unit {
   guard ancestor_of_type(doc, topic, "Collaboration") is Some(owner) else {
@@ -486,37 +625,86 @@ fn check_conversation_members(
     )
   }
   let members = refs.filter(r => r.property == "participantRef")
-  if members.any(r => r.target is None) {
-    return
-  }
-  if members.is_empty() {
-    if kind(topic, "Conversation") && flows.is_empty() {
-      let implied : Set[Int32] = Set([])
-      for pair in peers {
-        guard pair.1 is Some(peer) else { return }
-        let candidates = interaction_owners(doc, doc.entries[owner], peer)
-        guard candidates is [participant] else { return }
-        implied.insert(participant.index)
+  let listed : Set[Int32] = Set([])
+  let mut cursor = Some(topic)
+  while cursor is Some(node) && is_a(doc, node, "ConversationNode") {
+    let parties = grouped
+      .get(node.index)
+      .unwrap_or([])
+      .filter(r => r.property == "participantRef")
+    if !parties.is_empty() && !parties.any(r => r.target is None) {
+      let allowed : Set[Int32] = Set([])
+      for r in parties {
+        if r.target is Some(p) {
+          allowed.insert(p.index)
+        }
       }
-      if implied.length() < 2 {
+      if node.index == topic.index && allowed.length() < 2 {
         report(
           "conversation-participants", topic, "A conversation must involve at least two distinct participants",
         )
+        return
+      }
+      for party in listed {
+        if !allowed.contains(party) {
+          report(
+            "conversation-membership", topic, "A nested conversation can only involve participants of its parent",
+          )
+          return
+        }
+      }
+      if listed.is_empty() {
+        for party in allowed {
+          listed.insert(party)
+        }
       }
     }
-    return
+    cursor = doc.parent(node)
   }
-  let listed : Set[Int32] = Set([])
-  for r in members {
-    if r.target is Some(p) {
-      listed.insert(p.index)
+  if members.is_empty() &&
+    !kind(topic, "CallConversation") &&
+    flows.is_empty() &&
+    children_of(doc, topic, "ConversationNode").is_empty() {
+    let implied : Set[Int32] = Set([])
+    let mut complete = true
+    for pair in peers {
+      guard pair.1 is Some(peer) else {
+        complete = false
+        break
+      }
+      let candidates = interaction_owners(doc, doc.entries[owner], peer).filter(p => {
+          listed.is_empty() || listed.contains(p.index)
+        },
+      )
+      guard candidates is [participant] else {
+        complete = false
+        break
+      }
+      implied.insert(participant.index)
+    }
+    if complete && implied.length() < 2 {
+      report(
+        "conversation-participants", topic, "A conversation must involve at least two distinct participants",
+      )
+      return
     }
   }
-  if listed.length() < 2 {
-    report(
-      "conversation-participants", topic, "A conversation must involve at least two distinct participants",
-    )
+  if listed.is_empty() {
     return
+  }
+  if kind(topic, "CallConversation") {
+    for mapping in children_of(doc, topic, "ParticipantAssociation") {
+      for r in grouped.get(mapping.index).unwrap_or([]) {
+        if r.property == "outerParticipantRef" &&
+          r.target is Some(p) &&
+          p.parent == Some(owner) &&
+          !listed.contains(p.index) {
+          report(
+            "conversation-membership", mapping, "The mapped participant is outside the calling conversation",
+          )
+        }
+      }
+    }
   }
   for pair in peers {
     guard pair is (link, Some(peer)) else { continue }
@@ -531,6 +719,7 @@ fn check_conversation_members(
     guard flow.target is Some(f) && f.parent == Some(owner) else { continue }
     for role in ["sourceRef", "targetRef"] {
       guard endpoint(doc, f, role) is Some(node) else { continue }
+      restrictions.get_or_init((f.index, role), fn() { [] }).push(listed)
       let parties = interaction_owners(doc, doc.entries[owner], node)
       if !parties.is_empty() && !parties.any(p => listed.contains(p.index)) {
         report(
@@ -551,6 +740,7 @@ fn check_conversation_lane(
   topic : Entry,
   grouped : Map[Int32, Array[@model.Reference]],
   report : Report,
+  warn : Report,
 ) -> Unit {
   guard ancestor_of_type(doc, topic, "Collaboration") is Some(owner) else {
     return
@@ -587,13 +777,53 @@ fn check_conversation_lane(
   }
   let messages : Set[Int32] = Set([])
   let topics = [topic]
+  let mut incomplete = false
   while topics.pop() is Some(current) {
     if kind(current, "CallConversation") {
-      return
+      // §9.4.2: the inner flows of a called collaboration use the
+      // enclosing collaboration's message flow associations.
+      guard endpoint(doc, current, "calledCollaborationRef") is Some(called) &&
+        is_a(doc, called, "Collaboration") else {
+        incomplete = true
+        continue
+      }
+      let covered : Set[Int32] = Set([])
+      for
+        binding in children_of(
+          doc,
+          doc.entries[owner],
+          "MessageFlowAssociation",
+        ) {
+        if endpoint(doc, binding, "innerMessageFlowRef") is Some(inner) &&
+          inner.parent == Some(called.index) &&
+          endpoint(doc, binding, "outerMessageFlowRef") is Some(outer) &&
+          outer.parent == Some(owner) {
+          let roles = call_roles(doc, current, inner, grouped)
+          if endpoint(doc, outer, "sourceRef") is Some(a) &&
+            endpoint(doc, outer, "targetRef") is Some(b) &&
+            interaction_owners(doc, doc.entries[owner], a) is [sender] &&
+            interaction_owners(doc, doc.entries[owner], b) is [receiver] &&
+            !roles.accepts(sender.index, receiver.index) {
+            continue
+          }
+          covered.insert(inner.index)
+          messages.insert(outer.index)
+        }
+      }
+      // Partial or missing mappings cannot exclude another exchange.
+      if covered.is_empty() ||
+        children_of(doc, called, "MessageFlow").any(f => {
+          !covered.contains(f.index)
+        }) {
+        incomplete = true
+      }
     }
     for reference in grouped.get(current.index).unwrap_or([]) {
       if reference.property == "messageFlowRefs" {
-        guard reference.target is Some(flow) else { return }
+        guard reference.target is Some(flow) else {
+          incomplete = true
+          continue
+        }
         messages.insert(flow.index)
       }
     }
@@ -608,9 +838,111 @@ fn check_conversation_lane(
         .map(n => nodes.contains(n.index))
         .unwrap_or(false)
       }) {
-      report(
-        "conversation-lane", flow, "Messages exchanged by nodes of a conversation lane must belong to its conversation",
-      )
+      if incomplete {
+        warn(
+          "conversation-lane-unresolved", flow, "Incomplete conversation references or mappings prevent checking this lane exchange",
+        )
+      } else {
+        report(
+          "conversation-lane", flow, "Messages exchanged by nodes of a conversation lane must belong to its conversation",
+        )
+      }
     }
+  }
+}
+
+///|
+/// §7.6.2 and §9.4. Only a concrete message declaration can contradict an
+/// explicit MessageFlow. Multiple message events can select any of their
+/// results. Omitted or unresolved definitions are not negative evidence.
+fn exchange_messages(doc : Document, node : Entry) -> Array[Entry] {
+  let declarations = if kind(node, "SendTask") || kind(node, "ReceiveTask") {
+    [node]
+  } else if is_a(doc, node, "Event") && !has_unknown_definition(doc, node) {
+    event_defs(doc, node).filter(d => kind(d, "MessageEventDefinition"))
+  } else {
+    []
+  }
+  let result = []
+  for decl in declarations {
+    guard endpoint(doc, decl, "messageRef") is Some(m) && kind(m, "Message") else {
+      return []
+    }
+    result.push(m)
+  }
+  result
+}
+
+///|
+/// Multiple pools can use the same process. Intersect all known constraints
+/// before choosing distinct sender/receiver pairs. No diagram proximity or
+/// declaration order is used as an ownership tie-breaker.
+fn check_exchange(
+  doc : Document,
+  flow : Entry,
+  restrictions : Map[(Int32, String), Array[Set[Int32]]],
+  calls : Array[Array[ExchangeRoles]],
+  report : Report,
+  warn : Report,
+) -> Unit {
+  guard doc.parent(flow) is Some(collab) &&
+    endpoint(doc, flow, "sourceRef") is Some(source) &&
+    endpoint(doc, flow, "targetRef") is Some(target) else {
+    return
+  }
+  let sent = exchange_messages(doc, source)
+  let received = exchange_messages(doc, target)
+  let mismatch = if endpoint(doc, flow, "messageRef") is Some(message) &&
+    kind(message, "Message") {
+    [sent, received].any(options => {
+      !options.is_empty() && !options.any(m => m.index == message.index)
+    })
+  } else {
+    attr(flow, "messageRef") == "" &&
+    !sent.is_empty() &&
+    !received.is_empty() &&
+    !sent.any(a => received.any(b => a.index == b.index))
+  }
+  if mismatch {
+    report(
+      "message-flow-contract", flow, "The sender, message flow and receiver have no common message",
+    )
+  }
+  let senders = interaction_owners(doc, collab, source)
+  let receivers = interaction_owners(doc, collab, target)
+  // check_message already handles sole owners and the one implicit process.
+  if senders.is_empty() ||
+    receivers.is_empty() ||
+    (senders.length() == 1 && receivers.length() == 1) {
+    return
+  }
+  let possible = fn(choices : Array[Entry], role : String) {
+    let constraints = restrictions.get((flow.index, role)).unwrap_or([])
+    choices.filter(candidate => {
+      !constraints.any(s => !s.contains(candidate.index))
+    })
+  }
+  let from = possible(senders, "sourceRef")
+  let to = possible(receivers, "targetRef")
+  let mut found = false
+  for a in from {
+    for b in to {
+      if a.index == b.index ||
+        calls.any(group => !group.any(roles => roles.accepts(a.index, b.index))) {
+        continue
+      }
+      if found {
+        warn(
+          "message-ownership-ambiguous", flow, "Multiple participant pairs can carry this exchange",
+        )
+        return
+      }
+      found = true
+    }
+  }
+  if !found {
+    report(
+      "message-ownership-conflict", flow, "No distinct participant pair satisfies the conversation and mapping constraints",
+    )
   }
 }

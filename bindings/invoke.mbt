@@ -495,6 +495,7 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
         json(@bpmn.stringify_interoperable(doc))
       }
     }
+    "validateAppearance" => json(@bpmn.validate_appearance(document(args)))
     "validateDiagram" => json(@bpmn.validate_diagram(document(args)))
     "validateSemantics" => json(@bpmn.validate_semantics(document(args)))
     "lint" => {
