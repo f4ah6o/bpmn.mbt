@@ -83,6 +83,30 @@ pair('9.4.2', 'message-ownership-ambiguous', repeated.replace('id="C"', 'id="C" 
   '<process id="Q"><task id="Read"/></process>', ['id="D"', 'id="D" processRef="Q"'], 'warning');
 pair('10.8', 'lane-duplicate', lane, ['</lane>', '<flowNodeRef>Work</flowNodeRef></lane>']);
 
+const delegated = dance + `<choreography id="Delivery">
+  <participant id="A"/><participant id="B"/><participant id="C"/>
+  <callChoreography id="Deliver" initiatingParticipantRef="A" calledChoreographyRef="Dance">
+    ${members}${maps}
+  </callChoreography></choreography>`;
+pair('9.3.1', 'participant-mapping', delegated, ['>B</outerParticipantRef>', '>C</outerParticipantRef>']);
+const service = `${messages}<error id="Fault"/><interface name="API" id="API">
+  <operation id="ProcessOrder" name="ProcessOrder">
+    <inMessageRef>Order</inMessageRef><outMessageRef>Reply</outMessageRef><errorRef>Fault</errorRef>
+  </operation></interface>
+  <collaboration id="Service"><participant id="Provider"><interfaceRef>API</interfaceRef></participant></collaboration>`;
+pair('8.5.3', 'message-reference', service, ['>Order</inMessageRef>', '>Fault</inMessageRef>']);
+pair('8.5.3', 'message-reference', service, ['>Reply</outMessageRef>', '>API</outMessageRef>']);
+pair('8.5.3', 'reference-type', service, ['>Fault</errorRef>', '>Order</errorRef>']);
+pair('9.3.1', 'reference-type', service, ['>API</interfaceRef>', '>ProcessOrder</interfaceRef>']);
+const hidden = service.replace('<participant id="Provider">', `<participant id="Provider">
+  <extensionElements><ext:data xmlns:ext="urn:opaque"><interface id="Hidden" name="Hidden">
+    <operation name="Internal"><inMessageRef>Order</inMessageRef></operation>
+  </interface></ext:data></extensionElements>`);
+pair('8.3.3', 'reference-type', hidden, ['>API</interfaceRef>', '>Hidden</interfaceRef>']);
+const linkOwner = order.replace(flow, '').replace('<messageFlowRef>F</messageFlowRef>', '')
+  .replace('id="C"', 'id="C" processRef="P"').replace('sourceRef="A"', 'sourceRef="Work"');
+pair('9.5.6', 'conversation-ownership-ambiguous', linkOwner, [members, members + '<participantRef>C</participantRef>'], 'warning');
+
 // Table 7.4 and §9.4. Different pools can share one process definition.
 // A conversation or an explicit participant mapping can narrow the candidates.
 const shared = order.replace('id="C"', 'id="C" processRef="P"');

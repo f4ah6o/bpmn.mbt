@@ -50,6 +50,19 @@ fn xpath_accessors(
   guard text.contains("get") else { return [] }
   let tokens = xpath_tokens(text)
   let result = []
+  // A computed I/O name need not be a literal. Count only separators
+  // directly inside its call, leaving nested functions and strings intact.
+  let opens = []
+  let multiple : Map[Int32, Bool] = Map([])
+  for i, token in tokens {
+    if token == "(" {
+      opens.push(i)
+    } else if token == ")" {
+      ignore(opens.pop())
+    } else if token == "," && opens.last() is Some(open) {
+      multiple[open] = true
+    }
+  }
   for i, token in tokens {
     guard tokens.get(i + 1) == Some("(") else { continue }
     let name = match token.split_once(":") {
@@ -81,6 +94,10 @@ fn xpath_accessors(
     }
     if tokens.get(j) == Some(")") && tokens.get(j - 1) != Some(",") {
       result.push((name, Some(args)))
+    } else if (name == "getDataInput" || name == "getDataOutput") &&
+      multiple.contains(i + 1) {
+      // An empty list also fails the one-argument signature.
+      result.push((name, Some([])))
     } else {
       result.push((name, None))
     }
@@ -114,7 +131,7 @@ fn check_xpath(doc : Document, expression : Entry, report : Report) -> Unit {
       report(
         "xpath-arguments",
         expression,
-        name + " requires literal names with the BPMN XPath signature",
+        name + " does not match the BPMN XPath argument signature",
       )
       continue
     }
@@ -124,8 +141,19 @@ fn check_xpath(doc : Document, expression : Entry, report : Report) -> Unit {
     }
     let scope = doc.entries[index]
     if values.length() == 2 {
-      if kind(scope, "Process") ||
-        (attr(scope, "name") == values[0] && values[0] != "") {
+      let mut possible = false
+      for current = doc.parent(scope) {
+        guard current is Some(owner) &&
+          is_a(doc, owner, "FlowElementsContainer") else {
+          break
+        }
+        if attr(owner, "name") == "" || attr(owner, "name") == values[0] {
+          possible = true
+          break
+        }
+        continue doc.parent(owner)
+      }
+      if !possible {
         report(
           "xpath-process", expression, "Specify a process name only when reading from an enclosing scope",
         )

@@ -114,7 +114,7 @@ for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
 const xsd = 'http://www.w3.org/2001/XMLSchema';
 const wsdl = 'http://www.w3.org/TR/wsdl20/';
 const service = `<description xmlns="http://www.w3.org/ns/wsdl" targetNamespace="urn:service">
-  <interface name="Mail"><operation name="Notify" pattern="http://www.w3.org/ns/wsdl/in-only"/></interface>
+  <interface name="Mail"><operation name="Notify" pattern="http://www.w3.org/ns/wsdl/in-only"><input element="#any"/></operation></interface>
 </description>`;
 const types = `<xs:schema xmlns:xs="${xsd}" targetNamespace="urn:types">
   <xs:complexType name="Envelope"/><xs:element name="Letter" type="xs:string"/>
@@ -212,7 +212,7 @@ test('WSDL bindings select message labels of inherited operations and obey servi
       <operation name="Notify" pattern="http://www.w3.org/ns/wsdl/in-only"><input element="m:Mail"/></operation>
     </interface>
     <interface name="Mail" extends="s:Base"/>
-    <binding name="Bound" interface="s:Mail" type="http://www.w3.org/ns/wsdl/soap">
+    <binding name="Bound" wsoap:mepDefault="http://www.w3.org/2006/08/soap/mep/one-way/" interface="s:Mail" type="http://www.w3.org/ns/wsdl/soap" xmlns:wsoap="http://www.w3.org/ns/wsdl/soap" wsoap:protocol="http://www.w3.org/2003/05/soap/bindings/HTTP/">
       <operation ref="s:Notify"><input messageLabel="In"/></operation>
     </binding>
     <service name="Server" interface="s:Mail">

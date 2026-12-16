@@ -17,7 +17,7 @@ export interface ImportGraph {
   resolved: Set<string>;
 }
 /**
- * Link BPMN definitions, XML Schema 1.0 and WSDL 2.0 declarations.
+ * Link BPMN definitions, XML Schema 1.0 and WSDL 1.1 and 2.0 declarations.
  * No URI is fetched. Import cycles produce warnings. Type derivation and
  * interface inheritance cycles produce errors. Includes, declaration kinds,
  * message elements, bindings and endpoint references are checked. This is

@@ -118,7 +118,9 @@ const receiver = ref => doc(`<startEvent id="S"><eventDefinitionRef>${ref}</even
   ${end}${flow('S','E')}`, message + `<messageEventDefinition id="Def" messageRef="M"/>`);
 pair('10.5', 'event-definition-ref', receiver('Def'), receiver('A'));
 pair('10.5', 'event-definition-external', receiver('Def'), receiver('other:Def'), 'warning');
-const messages = doc(`<startEvent id="S">${definition}</startEvent>${end}${flow('S', 'E')}`, message, executable);
+const messageOperation = '<operationRef>EventOp</operationRef>';
+const messages = doc(`<startEvent id="S"><messageEventDefinition messageRef="M">${messageOperation}</messageEventDefinition></startEvent>${end}${flow('S', 'E')}`,
+  message + '<message id="N"/><interface id="I" name="I"><operation id="EventOp" name="Receive"><inMessageRef>M</inMessageRef></operation></interface>', executable);
 pair('10.5', 'executable-message', messages, messages.replace(' messageRef="M"', ''), 'warning');
 const signalPair = doc(`<startEvent id="S" parallelMultiple="true">
   <signalEventDefinition signalRef="X"/><signalEventDefinition signalRef="Y"/></startEvent>
@@ -233,6 +235,21 @@ const port = (direction, collection) => {
   return doc(`<task id="A"><ioSpecification>${declaration}${inputSet}${outputSet}</ioSpecification></task>`, item, executable);
 };
 
+const objectState = '<dataState name="approved"/>';
+pair('10.4.1', 'data-object-state',
+  doc(`<dataObject id="Object"/><dataObjectReference id="Reference" dataObjectRef="Object">${objectState}</dataObjectReference>`),
+  doc(`<dataObject id="Object">${objectState}</dataObject><dataObjectReference id="Reference" dataObjectRef="Object"/>`));
+const objectType = '<itemDefinition id="Type"/>';
+pair('10.4.1', 'object-reference-type',
+  doc('<dataObject id="Object" itemSubjectRef="Type"/><dataObjectReference id="Reference" dataObjectRef="Object"/>', objectType),
+  doc('<dataObject id="Object"/><dataObjectReference id="Reference" dataObjectRef="Object" itemSubjectRef="Type"/>', objectType));
+const serviceTech = tech => doc(`<serviceTask id="Task" implementation="${tech}"/>`);
+pair('10.3.3', 'task-implementation', serviceTech('urn:tech:abc'), serviceTech('##Unknown'));
+pair('10.3.3', 'task-implementation', serviceTech('##WebService'), serviceTech('webService'), 'warning');
+const callEmpty = ports => doc(`<callActivity id="Call" calledElement="Callee">${ports}</callActivity>`, '<process id="Callee"/>');
+pair('10.3.6', 'call-io', callEmpty(''),
+  callEmpty('<ioSpecification><dataInput id="Input"/><inputSet><dataInputRefs>Input</dataInputRefs></inputSet><outputSet/></ioSpecification>'), 'warning');
+
 const extraFixtures = [
   ['10.3.3', 'script-format', scriptTask('text/javascript'), scriptTask('text/javascript/garbage')],
   ['10.3.3', 'script-format', scriptTask('text/javascript', ''), scriptTask('garbage', '')],
@@ -257,9 +274,17 @@ pair('10.3.6', 'binding-io', binding, binding.replace('inputDataRef="In"', 'inpu
 pair('10.3.6', 'binding-interface', binding, binding.replace('>API</supportedInterfaceRef>', '>OtherAPI</supportedInterfaceRef>'));
 
 const scalar = list.replace('<definitions ', '<definitions xmlns:xs="http://www.w3.org/2001/XMLSchema" ')
-  .replace('<process ', '<itemDefinition id="Many" isCollection="true" structureRef="xs:int"/><itemDefinition id="One" structureRef="xs:int"/><process ')
+  .replace('<process ', '<itemDefinition id="Many" isCollection="true" structureRef="xs:IDREFS"/><itemDefinition id="One" structureRef="xs:IDREF"/><process ')
   .replace('id="I1"', 'id="I1" itemSubjectRef="Many"').replace('id="Single"', 'id="Single" itemSubjectRef="One"');
-pair('10.3.8', 'multi-instance-item-type', scalar, scalar.replace('id="One" structureRef="xs:int"', 'id="One" structureRef="xs:date"'));
+pair('10.3.8', 'multi-instance-item-type', scalar, scalar.replace('id="One" structureRef="xs:IDREF"', 'id="One" structureRef="xs:date"'));
+
+pair('10.3.6', 'callable-binding', binding, binding.replace('<ioBinding operationRef="Op" inputDataRef="In" outputDataRef="Out"/>', ''), 'warning');
+const store = doc('', '<dataStore id="Files" name="Files" capacity="10" isUnlimited="false"/>');
+pair('10.4.1', 'store-capacity', store, store.replace('isUnlimited="false"', 'isUnlimited="true"'), 'warning');
+for (const [collection, member] of [['NMTOKENS','NMTOKEN'], ['ENTITIES','ENTITY']]) {
+  const valid = scalar.replace('xs:IDREFS', 'xs:' + collection).replace('xs:IDREF', 'xs:' + member);
+  pair('10.3.8', 'multi-instance-item-type', valid, valid.replace('xs:' + member + '"', 'xs:date"'));
+}
 
 // BPMN XPath extensions. Quoted examples and foreign languages are opaque.
 const xpath = (value, attrs = '') => `<conditionExpression xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="m:tFormalExpression" ${attrs}>${value}</conditionExpression>`;
@@ -272,6 +297,12 @@ const parentData = expr => doc(`<dataObject id="ParentObject" name="Invoice"/><s
   ${a}${b}${task('C')}${flow('A','B',xpath(expr))}${flow('A','C')}</subProcess>`, '', 'name="Outer"');
 pair('10.4.3', 'xpath-process', parentData('m:getDataObject("Outer", "Invoice")'), parentData('m:getDataObject("Invoice")'));
 pair('10.4.3', 'xpath-process', decision(xpath('getProcessInstanceAttribute("id")')), decision(xpath('getProcessInstanceAttribute("P","id")')));
+pair('10.4.3', 'xpath-process', parentData('getProcessInstanceAttribute("Outer","id")'), parentData('getProcessInstanceAttribute("Other","id")'));
+pair('10.4.3', 'xpath-arguments', decision(xpath('getDataInput(concat("a,", $suffix))')), decision(xpath('getDataInput(concat("a,", $suffix), $extra)')));
+pair('10.4.3', 'xpath-arguments', decision(xpath('getDataOutput($name)')), decision(xpath('getDataOutput($name, "extra")')));
+const typedCall = validCall.replace('<process id="Q"', '<itemDefinition id="Payload"/><process id="Q"')
+  .replace('id="A1"', 'id="A1" itemSubjectRef="Payload"').replace('id="Q1"', 'id="Q1" itemSubjectRef="Payload"');
+pair('10.3.6', 'call-io', typedCall, typedCall.replace(' itemSubjectRef="Payload"', ''), 'warning');
 const conditional = expr => doc(`<startEvent id="S"><conditionalEventDefinition><condition>${expr}</condition></conditionalEventDefinition></startEvent>${end}${flow('S','E')}`);
 pair('10.5.2', 'start-instance-data', conditional('other:getDataObject("external")'), conditional('getDataObject("Invoice")'));
 
@@ -283,6 +314,27 @@ const formal = conditional('true()').replace('<process id="P" ', '<process id="P
   .replace('<condition>', '<condition xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL" xsi:type="m:tFormalExpression">');
 pair('10.5.5', 'conditional-formal', formal, formal.replace(' xsi:type="m:tFormalExpression"', ''));
 pair('10.5.5', 'conditional-formal', formal, formal.replace('true()', ''));
+
+// §§10.5–10.8. Keep executable contracts separate from interchange warnings.
+pair('10.5.2', 'start-interruption', simple, simple.replace(start, '<startEvent id="S" isInterrupting="false"/>'), 'warning');
+pair('10.5.4', 'intermediate-catch-trigger', waiting, waiting.replace(timer, ''));
+pair('10.5.5', 'executable-event-operation', messages, messages.replace(messageOperation, ''), 'warning');
+pair('10.5.5', 'event-operation-message', messages, messages.replace('messageRef="M"', 'messageRef="N"'));
+const signals = signalPair.replace('<process id="P"', '<process id="P" isExecutable="true"');
+pair('10.5.5', 'executable-event-signal', signals, signals.replace(' signalRef="X"', ''), 'warning');
+const timed = waiting.replace('<process id="P"', '<process id="P" isExecutable="true"');
+pair('10.5.5', 'timer-expression', timed, timed.replace(timer, '<timerEventDefinition/>'), 'warning');
+pair('10.5.5', 'timer-literal', timed, timed.replace('PT1M', 'PT1Y'));
+pair('10.5.5', 'timer-choice', timed, timed.replace('</timeDuration>', '</timeDuration><timeDuration>PT2M</timeDuration>'));
+const complexJoin = split.replace('<exclusiveGateway id="G" default="FGC"/>',
+  '<complexGateway id="G" default="FGC">' + xpath('true()', 'evaluatesToTypeRef="Result"').replaceAll('conditionExpression', 'activationCondition') + '</complexGateway>')
+  .replace('<process ', '<itemDefinition id="Result" xmlns:xs="http://www.w3.org/2001/XMLSchema" structureRef="xs:boolean"/><process ');
+pair('10.6.5', 'activation-boolean', complexJoin, complexJoin.replace('xs:boolean','xs:integer'));
+pair('10.7.1', 'compensation-interruption', compensation, compensation.replace('attachedToRef="A"', 'attachedToRef="A" cancelActivity="false"'), 'warning');
+pair('10.7.1', 'compensation-association-scope', compensation, compensation.replace(association, '<subProcess id="Wrong">' + association + '</subProcess>'));
+pair('10.8', 'lane-partition-incomplete', lanes, lanes.replace(' partitionElementRef="R1"', ''));
+pair('10.8', 'lane-partition-instance', lanes, lanes.replace('partitionElementRef="R1"', 'partitionElementRef="R2"'), 'warning');
+pair('10.8', 'lane-partition-source', lanes, lanes.replace('<flowNodeRef>A', '<partitionElement id="part"/><flowNodeRef>A'), 'warning');
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
@@ -304,3 +356,41 @@ test('every process diagnostic has a clause and paired cases', () => {
   }
   assert.deepEqual(new Set(rows.map(row => row.code)), codes);
 });
+
+// §10.4.2 allows a callable process's message start to fill its inputs
+// and message end to consume its outputs. A different process has no access.
+const exchangePorts = prefix => `<ioSpecification>
+  <dataInput id="${prefix}In"/><dataOutput id="${prefix}Out"/>
+  <inputSet><dataInputRefs>${prefix}In</dataInputRefs></inputSet>
+  <outputSet><dataOutputRefs>${prefix}Out</dataOutputRefs></outputSet>
+</ioSpecification>`;
+const processPorts = doc(`${exchangePorts('P')}
+  <startEvent id="S"><dataOutput id="Caught"/>
+    <dataOutputAssociation id="Fill"><sourceRef>Caught</sourceRef><targetRef>PIn</targetRef></dataOutputAssociation>
+    ${definition}</startEvent>
+  <endEvent id="E"><dataInput id="Thrown"/>
+    <dataInputAssociation id="Send"><sourceRef>POut</sourceRef><targetRef>Thrown</targetRef></dataInputAssociation>
+    ${definition}</endEvent>${flow('S','E')}`, message + `<process id="Q">${exchangePorts('Q')}</process>`);
+for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  test(`§10.4.2 · data-port exceptions are local to the owning process · ${backend}`, () => {
+    assert.deepEqual(api.validateSemantics({ xml: processPorts }), []);
+    const invalidTask = doc(`${exchangePorts('P')}
+      <task id="Work">${exchangePorts('Work')}
+        <dataInputAssociation id="Read"><sourceRef>POut</sourceRef><targetRef>WorkIn</targetRef></dataInputAssociation>
+        <dataOutputAssociation id="Write"><sourceRef>WorkOut</sourceRef><targetRef>PIn</targetRef></dataOutputAssociation>
+      </task>`);
+    const nested = processPorts.replace('<startEvent', '<subProcess id="Nested"><startEvent')
+      .replace('</sequenceFlow></process>', '</sequenceFlow></subProcess></process>');
+    for (const [xml, expected] of [[invalidTask, ['Read', 'Write']], [nested, ['Fill', 'Send']]]) {
+      assert.deepEqual(api.validateSemantics({ xml }).filter(d => d.code === 'data-port')
+        .map(d => d.element_id).sort(), expected);
+    }
+    for (const [id, before, after] of [
+      ['Fill', '<targetRef>PIn', '<targetRef>QIn'],
+      ['Send', '<sourceRef>POut', '<sourceRef>QOut'],
+    ]) {
+      const issues = api.validateSemantics({ xml: processPorts.replace(before, after) });
+      assert.deepEqual(issues.map(d => [d.code, d.element_id]), [['data-port', id]]);
+    }
+  });
+}

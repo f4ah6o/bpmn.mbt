@@ -114,6 +114,17 @@ fn incompatible_structure(a : Entry, b : Entry) -> Bool {
     b.scope.get(q.to_owned()) == Some(xsd) else {
     return false
   }
+  if ["true", "1"].contains(attr(a, "isCollection")) &&
+    !["true", "1"].contains(attr(b, "isCollection")) {
+    // §10.3.8 compares the scalar item with its collection. Built-in
+    // XML Schema list types have distinct names for their member types.
+    match x.to_owned() {
+      "IDREFS" => return y != "IDREF"
+      "ENTITIES" => return y != "ENTITY"
+      "NMTOKENS" => return y != "NMTOKEN"
+      _ => ()
+    }
+  }
   x != y
 }
 
@@ -133,6 +144,12 @@ fn check_task_contract(
       return
     }
     if !has_child(called, "ioSpecification") {
+      if has_child(task, "ioSpecification") {
+        let issue = if in_executable_process(doc, task) { report } else { warn }
+        issue(
+          "call-io", task, "The call declares I/O but the called element has no matching specification",
+        )
+      }
       return
     }
     for name in ["DataInput", "DataOutput", "InputSet", "OutputSet"] {
@@ -154,7 +171,9 @@ fn check_task_contract(
           )
           return
         }
-        if is_true(doc, element, "isCollection") !=
+        if (attr(element, "itemSubjectRef") == "") !=
+          (attr(required[i], "itemSubjectRef") == "") ||
+          is_true(doc, element, "isCollection") !=
           is_true(doc, required[i], "isCollection") ||
           (
             endpoint(doc, element, "itemSubjectRef") is Some(a) &&
@@ -589,4 +608,56 @@ fn media_token(c : Char) -> Bool {
   !['(', ')', '<', '>', '@', ',', ';', ':', '\\', '"', '/', '[', ']', '?', '='].contains(
     c,
   )
+}
+
+///|
+/// §10.3.3 / §10.3.7. The model vocabulary provides two reserved
+/// implementation values; other technologies are identified by URI.
+fn check_process_declaration(
+  doc : Document,
+  e : Entry,
+  report : Report,
+  warn : Report,
+) -> Unit {
+  if (is_a(doc, e, "Task") || is_a(doc, e, "GlobalTask")) &&
+    e.node.get("implementation") is Some(technology) &&
+    !["##unspecified", "##WebService"].contains(technology) &&
+    !language_uri(technology) {
+    let issue = if ["webService", "WebService", "##webService"].contains(
+        technology,
+      ) {
+      warn
+    } else {
+      report
+    }
+    issue(
+      "task-implementation", e, "Specify ##WebService, ##unspecified or a technology URI",
+    )
+  }
+  // §10.3.6. External behavior can be documented without exposing
+  // the callable element as an actual service. Flag the missing binding
+  // for review instead of assuming deployment intent.
+  if is_a(doc, e, "CallableElement") &&
+    has_child(e, "supportedInterfaceRef") &&
+    !has_child(e, "ioBinding") {
+    warn(
+      "callable-binding", e, "A callable element exposed as a service needs an I/O binding",
+    )
+  }
+  // §10.4.1. The type is owned by the object. Each visual reference
+  // may carry its own state, including in different enclosing scopes.
+  if kind(e, "DataObject") && has_child(e, "dataState") {
+    report(
+      "data-object-state", e, "Declare the data state on a data object reference",
+    )
+  } else if kind(e, "DataObjectReference") &&
+    e.node.get("itemSubjectRef") is Some(_) {
+    report(
+      "object-reference-type", e, "Declare the item definition on the referenced data object",
+    )
+  } else if kind(e, "DataStore") &&
+    is_true(doc, e, "isUnlimited") &&
+    e.node.get("capacity") is Some(_) {
+    warn("store-capacity", e, "An unlimited data store ignores its capacity")
+  }
 }

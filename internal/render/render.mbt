@@ -482,6 +482,19 @@ fn global_task(doc : Document, e : @model.Entry) -> @model.Entry? {
 }
 
 ///|
+/// §9.3.1. An absent maximum is unbounded, even though the moddle
+/// descriptor supplies 1 as a default. Read the explicit XML value.
+fn multiple_participant(e : @model.Entry) -> Bool {
+  guard kind(e, "Participant") &&
+    own_child(e.node, @model.bpmn, "participantMultiplicity") is Some(count) else {
+    return false
+  }
+  guard count.get("maximum") is Some(raw) else { return true }
+  @model.typed_value("Integer", raw.trim().to_owned()) is Number(n, ..) &&
+  n >= 2.0
+}
+
+///|
 fn activity_markers(
   doc : Document,
   e : @model.Entry,
@@ -493,7 +506,7 @@ fn activity_markers(
     .resolve(e, attr(e, "dataObjectRef"))
     .map(fn(d) { is_true(doc, d, "isCollection") })
     .unwrap_or(false) ||
-    own_child(e.node, @model.bpmn, "participantMultiplicity") is Some(_) {
+    multiple_participant(e) {
     marks.push("parallel")
   }
   if kind(e, "SubConversation") ||

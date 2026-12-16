@@ -31,10 +31,10 @@ const contract = `<description xmlns="${wsdlNs}" xmlns:tns="urn:service" xmlns:m
   <interface name="Other">
     <operation name="Elsewhere" pattern="${wsdlNs}/in-only"><input element="m:Input"/></operation>
   </interface>
-  <binding name="MailBinding" interface="tns:Mail" type="${wsdlNs}/soap">
+  <binding name="MailBinding" interface="tns:Mail" type="${wsdlNs}/soap" xmlns:wsoap="http://www.w3.org/ns/wsdl/soap" wsoap:protocol="http://www.w3.org/2003/05/soap/bindings/HTTP/">
     <operation ref="tns:Notify"/>
   </binding>
-  <binding name="OtherBinding" interface="tns:Other" type="${wsdlNs}/soap">
+  <binding name="OtherBinding" wsoap:mepDefault="http://www.w3.org/2006/08/soap/mep/one-way/" interface="tns:Other" type="${wsdlNs}/soap" xmlns:wsoap="http://www.w3.org/ns/wsdl/soap" wsoap:protocol="http://www.w3.org/2003/05/soap/bindings/HTTP/">
     <operation ref="tns:Elsewhere"/>
   </binding>
   <service name="MailService" interface="tns:Mail">

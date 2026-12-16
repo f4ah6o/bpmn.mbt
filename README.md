@@ -142,7 +142,9 @@ if (!report.checked) console.log(report.schema.errors);
 else console.log(report.valid, report.diagnostics);
 ```
 
-Use `await validateModel(bpmn, { xml }, { imports, appearance: true })` for offline validation including reachable BPMN documents and advisory diagram checks. Diagnostics can include `location`, `targetLocation` and `targetId`. Use `bpmn.validateAppearance(doc)` for those diagram warnings alone.
+Use `await validateModel(bpmn, { xml }, { imports, appearance: true })` for offline validation including reachable BPMN documents and advisory diagram checks. Diagnostics can include `location`, `targetLocation` and `targetId`. Provide an object keyed by relative location or namespace, with XML strings as values. The async check compiles reachable XML Schema 1.0 declarations in memory, including embedded schemas in WSDL 1.1 and 2.0. XML Base on schema and WSDL declarations affects catalog lookup only. SOAP, HTTP and message patterns receive static checks. No endpoints are called and no policy or runtime payload checks are performed. See the [paired rule index](compat/paired-evidence.md).
+
+Use `bpmn.validateAppearance(doc)` for those diagram warnings alone.
 
 `validateDiagram(doc)` also works independently without the schema peer. It checks authored DI and accepts documents without diagrams. See [process modeling evidence and limits](compat/process-modeling.md) and the [semantic command inventory](compat/model-schema.md).
 

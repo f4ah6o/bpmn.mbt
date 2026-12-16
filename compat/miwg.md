@@ -9,6 +9,11 @@ Credit to the BPMN Model Interchange Working Group contributors,
 Both paths verify each file against the SHA-256 digests in `miwg.json`.
 The six ISO-8859-1 declarations are converted to UTF-8 for the string APIs.
 
+C.8.1 declares an executable process with 16 explicitly deferred sequence
+flows. BPMN §10.9 forbids that combination. The test requires one error per
+affected ID and no other errors. A separate in-memory control sets the flags
+to true and must validate cleanly. Interchange always uses the original XML.
+
 The test checks parser errors, semantic diagnostics, schema validity, diagram
 IDs, detailed semantic and geometric differences, and serialization stability.
 Each model passes through a fresh bpmn-js Modeler in Chromium twice, directly

@@ -330,6 +330,10 @@ function locallyUnavailable(d, model) {
 export async function validateLinked(api, root, options, validateSchema) {
   const graph = validateImportGraph(root, options.imports, options);
   const diagnostics = [...graph.diagnostics];
+  if (graph.models.some(model => model.imports.some(entry => entry.target && entry.target.type !== MODEL))) {
+    const { compileSchemas } = await import('./schema-compile.mjs');
+    diagnostics.push(...await compileSchemas(graph.models));
+  }
   const models = new Map();
   for (const [index, source] of graph.models.entries()) {
     const { location, namespace } = source;

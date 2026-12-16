@@ -13,7 +13,7 @@
     "generate:coverage": "node scripts/coverage.mjs",
     "generate:model-schema": "node scripts/model-schema.mjs",
     "test:model-schema": "node scripts/model-schema.mjs --check",
-    "test:coverage": "node scripts/coverage.mjs --check && npm run test:model-schema",
+    "test:coverage": "node scripts/coverage.mjs --check && npm run test:model-schema && node scripts/process-evidence.mjs --check",
     "build:cli": "moon build cmd --target native --release && mkdir -p dist/bin && cp _build/native/release/build/cmd/cmd.exe dist/bin/bpmn",
     "build": "npm run build:bindings && npm run build:cli && npm run typecheck && npm run build:site",
     "test:core": "moon test --target native && moon test --target js && moon test --target wasm-gc",
