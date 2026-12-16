@@ -146,6 +146,26 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         _ => raise issue("invalid-lane", "Expected a lane ID")
       }
     }
+    "createChoreographyActivity" =>
+      CreateChoreographyActivity(
+        id~,
+        parent=string(args, "parent"),
+        type_name=optional(args, "elementType").unwrap_or("ChoreographyTask"),
+        initiator=string(args, "initiator"),
+        receiver=string(args, "receiver"),
+        name=string(args, "name"),
+        x=number(args, "x"),
+        y=number(args, "y"),
+      )
+    "createPool" =>
+      CreatePool(
+        id~,
+        parent=string(args, "parent"),
+        process_id=string(args, "processId"),
+        name=string(args, "name"),
+        x=number(args, "x"),
+        y=number(args, "y"),
+      )
     "createDataObjectReference" =>
       CreateDataObjectReference(
         id~,
@@ -174,6 +194,14 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
         flow_id=string(args, "flowId"),
         type_name=optional(args, "elementType").unwrap_or("Task"),
         name=string(args, "name"),
+      )
+    "replaceElement" =>
+      ReplaceElement(id~, type_name=string(args, "elementType"))
+    "setEventDefinition" =>
+      SetEventDefinition(
+        id~,
+        definition_type=string(args, "definitionType"),
+        value=string(args, "value"),
       )
     "replaceTask" => ReplaceTask(id~, type_name=string(args, "elementType"))
     "bindMessage" => BindMessage(id~, binding=message_binding(args))
@@ -373,6 +401,7 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
         json(@bpmn.stringify_interoperable(doc))
       }
     }
+    "validateSemantics" => json(@bpmn.validate_semantics(document(args)))
     "lint" => {
       let overrides = match @schema.get(args, "rules") {
         Object(fields) => fields

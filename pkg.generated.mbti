@@ -46,6 +46,8 @@ pub fn template_compatible(@bpmn_moddle.Document, String, @json.Json) -> Bool ra
 
 pub fn template_fields(@bpmn_moddle.Document, String, @json.Json) -> Array[@extensions.TemplateField] raise @bpmn_moddle.Failure
 
+pub fn validate_semantics(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
+
 pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
@@ -92,12 +94,16 @@ pub struct Change {
 
 pub(all) enum Command {
   Create(parent~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
+  CreatePool(parent~ : String, id~ : String, process_id~ : String, name~ : String, x~ : Double, y~ : Double)
   CreateInLane(parent~ : String, lane_id~ : String, type_name~ : String, id~ : String, name~ : String, x~ : Double, y~ : Double, attached_to~ : String?)
+  CreateChoreographyActivity(parent~ : String, id~ : String, type_name~ : String, initiator~ : String, receiver~ : String, name~ : String, x~ : Double, y~ : Double)
   CreateDataObjectReference(parent~ : String, id~ : String, data_object_id~ : String, name~ : String, x~ : Double, y~ : Double)
   BindDataObject(id~ : String, data_object_id~ : String)
   Append(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String, x~ : Double, y~ : Double)
   AppendAuto(source~ : String, id~ : String, flow_id~ : String, type_name~ : String, name~ : String)
   ReplaceTask(id~ : String, type_name~ : String)
+  ReplaceElement(id~ : String, type_name~ : String)
+  SetEventDefinition(id~ : String, definition_type~ : String, value~ : String)
   BindMessage(id~ : String, binding~ : @modeling.MessageBinding)
   RebindMessage(id~ : String, binding~ : @modeling.MessageBinding)
   AddBoundaryTimer(id~ : String, minutes~ : String)

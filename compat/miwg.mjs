@@ -1,0 +1,116 @@
+// Reference models © BPMN MIWG contributors, CC BY 3.0.
+// https://github.com/bpmn-miwg/bpmn-miwg-test-suite/blob/4d7d9ffd33387613bf865d791c84c0c67ced03a3/LICENSE.txt
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { join } from 'node:path';
+import { chromium } from '@playwright/test';
+import { bpmn } from '../dist/bindings/js.mjs';
+import { validateSchema } from '../dist/bindings/schema.mjs';
+import { prepareModeler, modelerRoundtrip } from './miwg-browser.mjs';
+
+const manifest = JSON.parse(await readFile(new URL('./miwg.json', import.meta.url)));
+const base = 'https://raw.githubusercontent.com/bpmn-miwg/bpmn-miwg-test-suite/' + manifest.commit + '/Reference/';
+
+async function download(file) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(base + file, { signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error(file + ': HTTP ' + response.status);
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      if (attempt >= 2) throw error;
+      await delay(1000 * (2 ** attempt));
+    }
+  }
+}
+
+async function reference(file, hash) {
+  const directory = process.env.MIWG_REFERENCE_DIR;
+  const bytes = directory ? await readFile(join(directory, file)) : await download(file);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), hash, file + ' checksum');
+  // Both APIs consume Unicode strings. Transcode the six Latin-1 originals
+  // and update their declaration before either tool processes them.
+  if (/^<\?xml[^?]+encoding="ISO-8859-1"/i.test(bytes.toString('ascii', 0, 128))) {
+    return bytes.toString('latin1').replace(/encoding="ISO-8859-1"/i, 'encoding="UTF-8"');
+  }
+  return bytes.toString('utf8');
+}
+
+function changes(a, b) {
+  const { added, removed, semantic, geometry } = bpmn.diffDetailed(a, b);
+  return [added, removed, semantic, geometry].reduce((n, group) => n + group.length, 0);
+}
+
+function stable(doc) {
+  const xml = bpmn.stringify(doc);
+  const next = bpmn.parse(xml);
+  assert.deepEqual(next.diagramIds, doc.diagramIds);
+  assert.equal(changes(doc, next), 0);
+  assert.equal(bpmn.stringify(next), xml);
+  return xml;
+}
+
+async function check(page, source) {
+  const doc = bpmn.parse(source);
+  const xml = stable(doc);
+  const sourceSchema = await validateSchema({ xml: source });
+  const outputSchema = await validateSchema({ xml });
+  assert.ok(sourceSchema.valid, 'unexpected schema errors in reference');
+  assert.ok(outputSchema.valid, 'lost schema validity');
+  const errors = doc.diagnostics.filter(d => d.severity === 'error');
+  assert.equal(errors.length, 0, JSON.stringify(errors.slice(0, 2)));
+  assert.deepEqual(bpmn.validateSemantics(doc).filter(d => d.severity === 'error'), []);
+  const direct = await modelerRoundtrip(page, source);
+  const actual = await modelerRoundtrip(page, xml);
+  const imported = bpmn.parse(actual.xml);
+  stable(imported);
+  const modelerSchema = await validateSchema({ xml: actual.xml });
+  assert.ok(modelerSchema.valid, 'invalid Modeler export');
+  const taskIds = new Set(doc.model.elements
+    .filter(e => e.id && /Task$/.test(e.type_name))
+    .map(e => e.id));
+  const { id } = bpmn.draw(doc).shapes.find(s => taskIds.has(s.id) && direct.visible.includes(s.id));
+  const editor = bpmn.createEditor(doc);
+  try {
+    const changed = editor.apply({ type: 'setName', id, name: 'MIWG library edit' });
+    const edited = await modelerRoundtrip(page, stable(changed), {
+      id, previous: 'MIWG library edit', name: 'MIWG browser edit',
+    });
+    const returned = bpmn.parse(edited.xml);
+    const element = returned.model.elements.find(e => e.id === id);
+    assert.ok(element.attributes.some(a => a.name === 'name' && a.value === 'MIWG browser edit'));
+    assert.ok((await validateSchema({ xml: stable(returned) })).valid, 'invalid edited export');
+  } finally {
+    editor.dispose();
+  }
+  assert.equal(actual.diagrams, direct.diagrams);
+  for (const id of doc.diagramIds) assert.ok(imported.diagramIds.includes(id), 'lost diagram ' + id);
+  assert.deepEqual(actual.warnings, direct.warnings);
+  assert.equal(changes(bpmn.parse(direct.xml), imported), 0, 'changes beyond Modeler baseline');
+  return {
+    diagrams: doc.diagramIds.length, extraDiagrams: actual.diagrams - doc.diagramIds.length, elements: doc.model.elements.length,
+    sourceXsd: sourceSchema.valid, outputXsd: outputSchema.valid,
+    modelerXsd: modelerSchema.valid, modelerWarnings: actual.warnings.length, modelerChanges: changes(doc, imported),
+  };
+}
+
+const browser = await chromium.launch();
+const rows = [];
+try {
+  const page = await browser.newPage();
+  await prepareModeler(page);
+  for (const [file, hash] of Object.entries(manifest.files)) {
+    const xml = await reference(file, hash);
+    try {
+      rows.push({ file, ...await check(page, xml) });
+    } catch (error) {
+      console.error(file, error.message.slice(0, 450));
+      process.exitCode = 1;
+    }
+  }
+} finally {
+  await browser.close();
+}
+console.table(rows);

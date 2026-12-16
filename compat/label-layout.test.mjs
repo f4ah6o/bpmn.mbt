@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
@@ -22,7 +23,7 @@ test('line wrapping preserves graphemes and differentiates half-width kana acros
     const svg = bpmn.renderSvg(doc);
     assert.equal(wasm.renderSvg(doc), svg);
     const cli = new URL('../dist/bin/bpmn', import.meta.url);
-    assert.equal(execFileSync(cli.pathname, ['render', path], { encoding: 'utf8' }), svg + '\n');
+    assert.equal(execFileSync(fileURLToPath(cli), ['render', path], { encoding: 'utf8' }), svg + '\n');
     return lines(svg).map((line) => line.text);
   }
   try {

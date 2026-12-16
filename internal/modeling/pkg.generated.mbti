@@ -26,7 +26,9 @@ pub fn capture_clipboard(@bpmn_moddle.Document, String, Array[String], cut? : Bo
 
 pub fn connect(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, @bpmn_moddle.Entry?) -> Unit raise @bpmn_moddle.Failure
 
-pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?, data_object_id? : String, lane_id? : String) -> Unit raise @bpmn_moddle.Failure
+pub fn create(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, Double, Double, String?, process_id? : String, data_object_id? : String, lane_id? : String) -> Unit raise @bpmn_moddle.Failure
+
+pub fn create_choreography_activity(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String, String, String, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure
 
 pub fn delete(@bpmn_moddle.Document, String) -> Unit raise @bpmn_moddle.Failure
 
@@ -58,9 +60,11 @@ pub fn reconnect_data_association(@bpmn_moddle.Document, @bpmn_moddle.Entry, @bp
 
 pub fn set_data_source(@bpmn_moddle.Document, @bpmn_moddle.Entry, Int32, String) -> Unit raise @bpmn_moddle.Failure
 
+pub fn set_event_definition(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, String) -> Unit raise @bpmn_moddle.Failure
+
 pub fn set_gateway_default(@bpmn_moddle.Document, String, String?) -> Unit raise @bpmn_moddle.Failure
 
-pub fn set_name(@bpmn_moddle.Entry, String) -> Unit
+pub fn set_name(@bpmn_moddle.Document, @bpmn_moddle.Entry, String) -> Unit
 
 pub fn set_user_task_default(@bpmn_moddle.Document, String, String?) -> Unit raise @bpmn_moddle.Failure
 

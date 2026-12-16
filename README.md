@@ -117,15 +117,34 @@ See [pkg.generated.mbti](pkg.generated.mbti) for the full MoonBit API (`parse`, 
 - **Modeling operations**:
   - Rename (`setName`), append connected tasks (`Append`, `AppendAuto` for non-overlapping placement), replace compatible task types (`ReplaceTask`), delete single or multi-selected elements, and edit waypoints (`UpdateWaypoints`).
   - Create a data object and its displayed reference atomically with `editor.apply({ type: "createDataObjectReference", parent: "Process", id: "FileRef", dataObjectId: "File", name: "Report", x: 100, y: 200 })`. The command reuses a DataObject with the requested ID in the same container. Rebind a reference without moving it with `editor.apply({ type: "bindDataObject", id: "FileRef", dataObjectId: "OtherFile" })`. Rebinding requires an existing DataObject in the same container and leaves the previous object intact.
-  - Pass an optional `laneId` to `create` (`CreateInLane` in MoonBit) to assign a new flow node to a direct leaf lane of its process. The new shape must fit inside that lane in the selected diagram. Omitting `laneId` leaves membership unspecified.
-  - Move tasks across direct leaf lanes (`move_task_to_lane` / `moveTaskToLane`), grow an expanded subprocess when moving a child task (`move_task_growing_subprocess` / `moveTaskGrowingSubprocess`), and align/distribute selections (`arrange_selection` / `arrangeSelection`).
+  - Pass an optional `laneId` to `create` (`CreateInLane` in MoonBit) to assign a new flow node to a leaf lane of its flow container, including a nested lane. The new shape must fit inside that lane in the selected diagram. Omitting `laneId` leaves membership unspecified.
+  - Move activities across leaf lanes (`move_task_to_lane` / `moveTaskToLane`), grow an expanded subprocess when moving a child task (`move_task_growing_subprocess` / `moveTaskGrowingSubprocess`), and align/distribute selections (`arrange_selection` / `arrangeSelection`).
   - Edit Exclusive Gateway default flows (`setGatewayDefault` / `gatewayDefaultOptions`), sequence flow `conditionExpression`, Process `isExecutable` (top-level process or uniquely referenced white-box pool), User Task multiline documentation (**Work instructions**), and interrupting boundary timers (`addBoundaryTimer` / `updateBoundaryTimer`, 1–1440 whole minutes).
   - Target specific DI representations when an element appears multiple times (`MoveDi`, `ResizeDi`, `draw_detailed`, `render_svg_detailed` with `data-di-key`) and edit multi-source data associations (`SetDataSource`, `ReconnectDataSource`).
   - Apply, update, unlink, or remove element templates from a versioned catalog (`ApplyTemplateValues`, `SetTemplateField`).
 - **Known editing boundaries**:
-  - Lane transfer applies to single tasks between direct leaf lanes of the same lane set (not nested lanes, cross-pool moves, subprocesses, or tasks with attached boundary events).
+  - Lane transfer includes nested lanes, attached boundary events and subprocess content. Moving across pools requires a safe change of process ownership. Disconnect references that would become invalid first. Moving into another pool never converts sequence flows into message flows.
+  - A two-party choreography activity needs an existing choreography and two participant IDs. Use `createChoreographyActivity` with `initiator` and `receiver`. Choreography editing is headless and limited to supported operations.
+  - `setEventDefinition` handles one compatible inline definition. It rejects ambiguous or incompatible replacements. `replaceElement` changes compatible elements within supported families.
   - Session clipboard copy/cut/paste supports flow nodes and internal sequence flows in unpartitioned process diagrams where each selected element has one DI representation in the active diagram.
   - Boundary timer editing in the Inspector requires an inline standard timer definition with a plain `timeDuration` (`PT1M`–`PT1440M`) attached to a local User Task.
+
+### Semantic checks and exchange
+
+Use `validateSemantics(doc)` or `editor.validateSemantics()` to check graph constraints after editing. Diagnostics include an element ID when available. A draft may be incomplete, so the editor does not reject every intermediate violation. Check parse diagnostics for unresolved references, `@f12o/bpmn/schema` for XSD constraints, and `lint` for configurable modeling recommendations.
+
+```js
+import { parse, validateSemantics } from '@f12o/bpmn';
+const doc = parse(xml);
+const errors = [...doc.diagnostics, ...validateSemantics(doc)]
+  .filter(d => d.severity === 'error' || d.code === 'unresolved-reference');
+```
+
+Rules cover sequence and message endpoints, scopes, event direction, gateway branches, default flows, boundary attachment, compensation, lane membership and event subprocesses. See [BPMN 2.0.2](https://www.omg.org/spec/BPMN/2.0.2/PDF), clauses 7, 9 and 10. This is a tested subset of the modeling constraints. The project makes no claim of complete OMG conformance.
+
+Use `createPool` with a new `processId` for a participant with a process. Use `create` with `elementType: 'Participant'` for an opaque participant. A `connect` command with `elementType: 'DataInputAssociation'` takes a data item as source and an activity or throw event as target. Reverse the direction with `DataOutputAssociation` for an activity or catch event. The editor creates missing IO ports and sets, reuses a single unambiguous port and rejects ambiguous choices. Undo restores the entire edit.
+
+After `npm ci`, `npm run build:bindings` and `npx playwright install chromium`, run `npm run test:miwg` for the [pinned exchange corpus](compat/miwg.json). Set `MIWG_REFERENCE_DIR` to an offline copy of its Reference directory to avoid network downloads. The suite verifies checksums and compares the independent bpmn-js Modeler round trip against its own direct import of each reference. Differences introduced by the external editor are reported separately.
 
 ### Linting, Diffing & Token Simulation
 

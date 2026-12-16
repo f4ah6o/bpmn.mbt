@@ -20,6 +20,7 @@ test "consumer can construct and inspect public types through one import" {
   let simulator = @bpmn.Simulator::new(doc, "P")
   assert_eq(simulator.state().tokens[0].at, "S")
   ignore(@bpmn.lint(doc, config={ preset: "recommended", rules: {}, }))
+  assert_true(@bpmn.validate_semantics(doc).is_empty())
 }
 
 ///|
@@ -543,4 +544,26 @@ test "consumer rebinds a qualified local message reference in place" {
   assert_false(editor.can_undo())
   assert_true(editor.redo())
   assert_eq(@bpmn.stringify(editor.document()), after)
+}
+
+///|
+test "semantic validation uses actual endpoints even without explicit flow lists" {
+  let (doc, _) = @bpmn.parse(
+    (
+      #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:graph">
+      #|  <process id="P">
+      #|    <task id="A"/><startEvent id="S"/>
+      #|    <sequenceFlow id="F" sourceRef="A" targetRef="S"/>
+      #|  </process>
+      #|</definitions>
+    ),
+  )
+  let diagnostics = @bpmn.validate_semantics(doc)
+  assert_true(
+    diagnostics.any(d => {
+      d.code == "start-incoming" &&
+      d.element_id == Some("S") &&
+      d.severity == "error"
+    }),
+  )
 }

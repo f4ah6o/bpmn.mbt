@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bpmn } from '../dist/bindings/js.mjs';
+import { validateSchema } from '../dist/bindings/schema.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
@@ -125,6 +126,58 @@ for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
       try {
         const before = editor.state();
         assert.throws(() => editor.apply({ ...create, ...changes }, 'Diagram'), hasCode(code));
+        assert.deepEqual(editor.state(), before);
+      } finally { editor.dispose(); }
+    }
+  });
+}
+
+for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  test('creating a nested lane and appending a task preserves the lane chain · ' + name, async () => {
+    const expanded = xml.replace('height="130"', 'height="146"')
+      .replaceAll('y="150"', 'y="166"').replace('height="260"', 'height="300"');
+    const editor = api.createEditor({ xml: expanded });
+    try {
+      editor.apply({ type: 'create', parent: 'Lane_A', id: 'SubLane', elementType: 'Lane', x: 110, y: 24 });
+      editor.apply({ type: 'create', parent: 'Process', laneId: 'SubLane', id: 'NestedTask', elementType: 'Task', x: 115, y: 40 });
+      const after = editor.apply({ type: 'append', source: 'NestedTask', flowId: 'NestedFlow', id: 'NextTask', x: 270, y: 40 });
+      assert.deepEqual(laneMembers(api.parse(after.xml), 'SubLane'), ['NestedTask', 'NextTask']);
+      assert.deepEqual(laneMembers(after, 'Lane_A'), ['Start', 'Task', 'NestedTask', 'NextTask']);
+      const moved = editor.moveTaskToLane({ diagramKey: 'Diagram', diKey: 'NextTask_di' }, 'Lane_B', { x: 250, y: 190 });
+      assert.deepEqual(laneMembers(moved, 'Lane_A'), ['Start', 'Task', 'NestedTask']);
+      assert.deepEqual(laneMembers(moved, 'SubLane'), ['NestedTask']);
+      assert.deepEqual(laneMembers(moved, 'Lane_B'), ['End', 'NextTask']);
+      assert.deepEqual((await validateSchema(moved)).errors, []);
+      assert.equal(editor.undo().xml, after.xml);
+    } finally { editor.dispose(); }
+  });
+}
+
+for (const [name, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
+  test('do not turn a message into a same-pool flow or strand data · ' + name, () => {
+    const collaboration = xml
+      .replace('</bpmn:process>', '<bpmn:task id="Detached"/></bpmn:process><bpmn:process id="Other"><bpmn:laneSet><bpmn:lane id="Lane_C"/></bpmn:laneSet></bpmn:process>')
+      .replace('</bpmn:collaboration>', '<bpmn:participant id="OtherPool" processRef="Other"/></bpmn:collaboration>')
+      .replace('<bpmn:flowNodeRef>Start', '<bpmn:flowNodeRef>Detached</bpmn:flowNodeRef><bpmn:flowNodeRef>Start')
+      .replace('</bpmndi:BPMNPlane>', `
+        <bpmndi:BPMNShape id="Detached_di" bpmnElement="Detached"><dc:Bounds x="390" y="42" width="100" height="62"/></bpmndi:BPMNShape>
+        <bpmndi:BPMNShape id="C_di" bpmnElement="Lane_C"><dc:Bounds x="50" y="340" width="570" height="200"/></bpmndi:BPMNShape>
+        <bpmndi:BPMNShape id="OtherPool_di" bpmnElement="OtherPool"><dc:Bounds x="20" y="340" width="600" height="200"/></bpmndi:BPMNShape>
+      </bpmndi:BPMNPlane>`);
+    for (const source of [
+      collaboration.replace('</bpmn:collaboration>', '<bpmn:messageFlow id="M" sourceRef="Detached" targetRef="OtherPool"/></bpmn:collaboration>'),
+      collaboration.replace('<bpmn:task id="Detached"/>', `
+        <bpmn:dataObject id="Data"/>
+        <bpmn:task id="Detached">
+          <bpmn:property id="Port"/>
+          <bpmn:dataInputAssociation id="Read"><bpmn:sourceRef>Data</bpmn:sourceRef><bpmn:targetRef>Port</bpmn:targetRef></bpmn:dataInputAssociation>
+        </bpmn:task>`),
+    ]) {
+      const editor = api.createEditor({ xml: source });
+      try {
+        const before = editor.state();
+        assert.throws(() => editor.moveTaskToLane({ diagramKey: 'Diagram', diKey: 'Detached_di' },
+          'Lane_C', { x: 360, y: 390 }), hasCode('invalid-lane-transfer'));
         assert.deepEqual(editor.state(), before);
       } finally { editor.dispose(); }
     }

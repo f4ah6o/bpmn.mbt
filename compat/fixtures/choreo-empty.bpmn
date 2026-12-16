@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  id="Definitions"
+                  targetNamespace="http://example.com/bpmn">
+  <bpmn:choreography id="Dance">
+    <bpmn:participant id="Buyer" />
+    <bpmn:participant id="Seller" />
+  </bpmn:choreography>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Dance" />
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -70,7 +70,14 @@ fn rank_nodes(
     ranks[id(node)] = 0
   }
   for edge in edges {
+    // Boundary events occupy their host rank. Their exception paths should
+    // start after the host rather than in the first column.
     let source = node_ref(doc, edge, "sourceRef")
+    let source = match doc.lookup(source) {
+      Some(event) if kind(event, "BoundaryEvent") =>
+        node_ref(doc, event, "attachedToRef")
+      _ => source
+    }
     let target = node_ref(doc, edge, "targetRef")
     if successors.get(source) is Some(next) &&
       waiting.get(target) is Some(degree) &&
@@ -195,7 +202,22 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
     )
   })
   let ranks = rank_nodes(doc, nodes, edges_of(doc, scope))
-  let blocks = nodes.map(fn(e) { dimensions(doc, e, axis) })
+  let totals : Map[String, Int32] = Map([])
+  for event in boundaries {
+    let host = node_ref(doc, event, "attachedToRef")
+    totals[host] = totals.get(host).unwrap_or(0) + 1
+  }
+  let blocks = nodes.map(fn(e) {
+    let block = dimensions(doc, e, axis)
+    let count = totals.get(id(e)).unwrap_or(0)
+    // Reserve one strip per boundary event along the flow coordinate.
+    // A 36px circle must not overlap its neighbours even on vertical tasks.
+    if count >= 2 {
+      { ..block, width: block.width.max((count + 1).to_double() * 42.0), }
+    } else {
+      block
+    }
+  })
   let widths : Map[Int32, Double] = Map([])
   let mut last = -1
   for i, node in nodes {
@@ -298,11 +320,6 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
       expanded: false,
     })
   }
-  let totals : Map[String, Int32] = Map([])
-  for event in boundaries {
-    let host = node_ref(doc, event, "attachedToRef")
-    totals[host] = totals.get(host).unwrap_or(0) + 1
-  }
   let attached : Map[String, Int32] = Map([])
   for event in boundaries {
     let activity = node_ref(doc, event, "attachedToRef")
@@ -352,7 +369,18 @@ fn collaboration_block(
         expanded: false,
       })
     }
-    result.append(shifted(block.placements, 62.0, y))
+    // Pools share their trailing edge. Extend all process lanes, including
+    // child lanes, but never stretch the lanes of an embedded subprocess.
+    for placed in shifted(block.placements, 62.0, y) {
+      let b = placed.bounds
+      if doc.lookup(placed.id) is Some(lane) &&
+        kind(lane, "Lane") &&
+        (b.x + b.width - 62.0 - block.width).abs() < 0.000001 {
+        result.push({ ..placed, bounds: { ..b, width: 26.0 + width - b.x, }, })
+      } else {
+        result.push(placed)
+      }
+    }
     y += block.height + 62.0
   }
   for annotation in children_of(doc, root, "TextAnnotation") {
@@ -376,14 +404,37 @@ fn layout_root(
   used : Map[String, Bool],
   diagnostics : Array[Diagnostic],
   axis : Direction,
+  previous : @model.Entry?,
 ) -> Unit {
   let root_id = id(root)
-  let result = diagram_node("BPMNDiagram")
-  let plane = diagram_node("BPMNPlane")
-  result.set("id", fresh_id(doc, used, root_id + "_diagram"))
-  plane.set("id", fresh_id(doc, used, root_id + "_plane"))
-  plane.set("bpmnElement", root_id)
-  result.append(plane)
+  // Regenerate each authored plane in place. Never drop sibling diagrams,
+  // extension elements, label styles or DI addresses when changing direction.
+  let shapes : Map[String, @tree.Element] = Map([])
+  let edges : Map[String, @tree.Element] = Map([])
+  let plane = match previous {
+    Some(p) => {
+      for geometry in doc.children(p) {
+        let target_id = node_ref(doc, geometry, "bpmnElement")
+        if geometry.kind == "bpmndi:BPMNShape" && !shapes.contains(target_id) {
+          shapes[target_id] = geometry.node
+        } else if geometry.kind == "bpmndi:BPMNEdge" &&
+          !edges.contains(target_id) {
+          edges[target_id] = geometry.node
+        }
+      }
+      p.node
+    }
+    None => {
+      let result = diagram_node("BPMNDiagram")
+      let plane = diagram_node("BPMNPlane")
+      result.set("id", fresh_id(doc, used, root_id + "_diagram"))
+      plane.set("id", fresh_id(doc, used, root_id + "_plane"))
+      plane.set("bpmnElement", root_id)
+      result.append(plane)
+      doc.tree.root.append(result)
+      plane
+    }
+  }
   let placements = if kind(root, "Collaboration") {
     collaboration_block(doc, root, axis)
   } else {
@@ -398,21 +449,44 @@ fn layout_root(
       continue
     }
     bounds[p.id] = p.bounds
-    let shape = make_shape(
-      p.id,
-      fresh_id(doc, used, p.id + "_di"),
-      if axis.vertical {
-        {
-          x: p.bounds.y,
-          y: p.bounds.x,
-          width: p.bounds.height,
-          height: p.bounds.width,
+    let box : Bounds = if axis.vertical {
+      {
+        x: p.bounds.y,
+        y: p.bounds.x,
+        width: p.bounds.height,
+        height: p.bounds.width,
+      }
+    } else {
+      p.bounds
+    }
+    let shape = match shapes.get(p.id) {
+      Some(node) => {
+        if @model_ops.own_child(node, @model.dc, "Bounds") is Some(b) {
+          if @di.read_bounds(b) is Some(old) {
+            translate_label(node, box.x - old.x, box.y - old.y)
+          }
+          @di.set_bounds(b, box)
+        } else {
+          let b = @tree.Element::new("Bounds", @model.dc, "dc")
+          @di.set_bounds(b, box)
+          node.content.insert(0, @tree.Child(b))
         }
-      } else {
-        p.bounds
-      },
-      p.expanded,
-    )
+        if p.expanded {
+          node.set("isExpanded", "true")
+        }
+        node
+      }
+      None => {
+        let node = make_shape(
+          p.id,
+          fresh_id(doc, used, p.id + "_di"),
+          box,
+          p.expanded,
+        )
+        plane.append(node)
+        node
+      }
+    }
     if doc.lookup(p.id) is Some(entry) &&
       (kind(entry, "Participant") || kind(entry, "Lane")) {
       shape.set("isHorizontal", if axis.vertical { "false" } else { "true" })
@@ -429,7 +503,6 @@ fn layout_root(
       .unwrap_or(false) {
       obstacles.push(p.bounds)
     }
-    plane.append(shape)
   }
   let scopes = Map([])
   scopes[root_id] = true
@@ -450,23 +523,34 @@ fn layout_root(
       continue
     }
     included[entry.index] = true
-    if is_edge(entry) {
-      let source = node_ref(doc, entry, "sourceRef")
-      let target = node_ref(doc, entry, "targetRef")
+    if is_edge(entry) || @graph.data_association(entry) {
+      let (from, to) = @graph.edge_endpoints(doc, entry)
+      let source = from.map(id).unwrap_or("")
+      let target = to.map(id).unwrap_or("")
       if id(entry) != "" &&
         bounds.get(source) is Some(a) &&
         bounds.get(target) is Some(b) {
-        let edge = diagram_node("BPMNEdge")
-        edge.set("id", fresh_id(doc, used, id(entry) + "_di"))
-        edge.set("bpmnElement", id(entry))
-        let scope = doc
-          .parent(entry)
-          .bind(owner => {
-            @model_ops.first_some(
-              bounds.get(id(owner)),
-              pool_bounds.get(id(owner)),
-            )
-          })
+        let edge = match edges.get(id(entry)) {
+          Some(edge) => edge
+          None => {
+            let edge = diagram_node("BPMNEdge")
+            edge.set("id", fresh_id(doc, used, id(entry) + "_di"))
+            edge.set("bpmnElement", id(entry))
+            plane.append(edge)
+            edge
+          }
+        }
+        let container = if @graph.data_association(entry) {
+          doc.parent(entry).bind(owner => doc.parent(owner))
+        } else {
+          doc.parent(entry)
+        }
+        let scope = container.bind(owner => {
+          @model_ops.first_some(
+            bounds.get(id(owner)),
+            pool_bounds.get(id(owner)),
+          )
+        })
         routes.push({
           node: edge,
           source: a,
@@ -496,17 +580,36 @@ fn layout_root(
   }
   reduce_crossings(routes, obstacles, pool_boxes)
   for edge in routes {
-    @di.replace_waypoints(
-      edge.node,
-      if axis.vertical {
-        edge.points.map(p => { x: p.y, y: p.x, })
-      } else {
-        edge.points
-      },
-    )
-    plane.append(edge.node)
+    let points : Array[@di.Point] = if axis.vertical {
+      edge.points.map(p => { x: p.y, y: p.x, })
+    } else {
+      edge.points
+    }
+    if @di.label_bounds(edge.node) is Some(_) {
+      let old = edge.node.children().filter_map(@di.waypoint)
+      if old.length() >= 2 && points.length() >= 2 {
+        let a = old[0]
+        let b = old[old.length() - 1]
+        let c = points[0]
+        let d = points[points.length() - 1]
+        translate_label(
+          edge.node,
+          (c.x + d.x - a.x - b.x) / 2.0,
+          (c.y + d.y - a.y - b.y) / 2.0,
+        )
+      }
+    }
+    @di.replace_waypoints(edge.node, points)
   }
-  doc.tree.root.append(result)
+}
+
+///|
+fn translate_label(node : @tree.Element, dx : Double, dy : Double) -> Unit {
+  if @model_ops.own_child(node, @model.bpmndi, "BPMNLabel") is Some(label) &&
+    @model_ops.own_child(label, @model.dc, "Bounds") is Some(bounds) &&
+    @di.read_bounds(bounds) is Some(b) {
+    @di.set_bounds(bounds, { ..b, x: b.x + dx, y: b.y + dy, })
+  }
 }
 
 ///|
@@ -549,7 +652,7 @@ pub fn layout(
     )
   }
   let existing : Map[String, Bool] = Map([])
-  let replacements : Array[@tree.Element] = []
+  let replacements : Array[@model.Entry] = []
   for entry in diagrams(result) {
     if result
       .children(entry)
@@ -559,21 +662,9 @@ pub fn layout(
       let root_id = node_ref(result, plane, "bpmnElement")
       existing[root_id] = true
       if options.regenerate && options.root_id == Some(root_id) {
-        replacements.push(entry.node)
+        replacements.push(plane)
       }
     }
-  }
-  let content = result.tree.root.content
-  if !replacements.is_empty() {
-    for index = content.length() - 1; index >= 0; index = index - 1 {
-      if content[index] is @tree.Child(element) &&
-        replacements.any(fn(node) {
-          physical_equal(node.content, element.content)
-        }) {
-        ignore(content.remove(index))
-      }
-    }
-    result.reindex()
   }
   for entry in doc.entries {
     if entry.parent == Some(0) &&
@@ -596,7 +687,13 @@ pub fn layout(
       )
     } else if (options.regenerate || !existing.contains(id(root))) &&
       result.lookup(id(root)) is Some(root) {
-      layout_root(result, root, used, diagnostics, axis)
+      if replacements.is_empty() {
+        layout_root(result, root, used, diagnostics, axis, None)
+      } else {
+        for plane in replacements {
+          layout_root(result, root, used, diagnostics, axis, Some(plane))
+        }
+      }
     }
   }
   result.reindex()

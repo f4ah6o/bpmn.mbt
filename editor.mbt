@@ -31,6 +31,14 @@ pub(all) enum Command {
     y~ : Double,
     attached_to~ : String?,
   )
+  CreatePool(
+    parent~ : String,
+    id~ : String,
+    process_id~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
+  )
   CreateInLane(
     parent~ : String,
     lane_id~ : String,
@@ -40,6 +48,16 @@ pub(all) enum Command {
     x~ : Double,
     y~ : Double,
     attached_to~ : String?,
+  )
+  CreateChoreographyActivity(
+    parent~ : String,
+    id~ : String,
+    type_name~ : String,
+    initiator~ : String,
+    receiver~ : String,
+    name~ : String,
+    x~ : Double,
+    y~ : Double,
   )
   CreateDataObjectReference(
     parent~ : String,
@@ -67,6 +85,8 @@ pub(all) enum Command {
     name~ : String,
   )
   ReplaceTask(id~ : String, type_name~ : String)
+  ReplaceElement(id~ : String, type_name~ : String)
+  SetEventDefinition(id~ : String, definition_type~ : String, value~ : String)
   BindMessage(id~ : String, binding~ : MessageBinding)
   RebindMessage(id~ : String, binding~ : MessageBinding)
   AddBoundaryTimer(id~ : String, minutes~ : String)
@@ -394,7 +414,7 @@ pub fn Editor::move_task_growing_subprocess(
 }
 
 ///|
-/// Move one task to a different leaf lane in the same process as one edit.
+/// Move an activity and its attachments between leaf lanes, including independent activities across pools.
 pub fn Editor::move_task_to_lane(
   self : Editor,
   address : DiAddress,
@@ -475,7 +495,9 @@ fn edit_candidate(
   let mut diagnostics = []
   let geometry = match command {
     Create(..)
+    | CreatePool(..)
     | CreateInLane(..)
+    | CreateChoreographyActivity(..)
     | CreateDataObjectReference(..)
     | Move(..)
     | Resize(..)
@@ -510,6 +532,19 @@ fn edit_candidate(
     }
   }
   match command {
+    CreatePool(parent~, id~, process_id~, name~, x~, y~) =>
+      create(
+        candidate,
+        plane(candidate),
+        parent,
+        "Participant",
+        id,
+        name,
+        x,
+        y,
+        None,
+        process_id~,
+      )
     Create(parent~, type_name~, id~, name~, x~, y~, attached_to~) =>
       create(
         candidate,
@@ -543,6 +578,28 @@ fn edit_candidate(
         y,
         attached_to,
         lane_id~,
+      )
+    CreateChoreographyActivity(
+      parent~,
+      id~,
+      type_name~,
+      initiator~,
+      receiver~,
+      name~,
+      x~,
+      y~,
+    ) =>
+      @modeling.create_choreography_activity(
+        candidate,
+        plane(candidate),
+        parent,
+        id,
+        type_name,
+        initiator,
+        receiver,
+        name,
+        x,
+        y,
       )
     CreateDataObjectReference(parent~, id~, data_object_id~, name~, x~, y~) =>
       create(
@@ -586,6 +643,15 @@ fn edit_candidate(
         type_name,
         name,
         None,
+      )
+    ReplaceElement(id~, type_name~) =>
+      @extensions.replace_element(candidate, required(candidate, id), type_name)
+    SetEventDefinition(id~, definition_type~, value~) =>
+      @modeling.set_event_definition(
+        candidate,
+        required(candidate, id),
+        definition_type,
+        value,
       )
     ReplaceTask(id~, type_name~) =>
       @extensions.replace_task(candidate, required(candidate, id), type_name)
@@ -676,7 +742,7 @@ fn edit_candidate(
         required(candidate, target),
         source_occurrence=occurrence,
       )
-    SetName(id, name) => set_name(required(candidate, id), name)
+    SetName(id, name) => set_name(candidate, required(candidate, id), name)
     RenameId(before, after) => candidate.rename_id(before, after)
     SetGatewayDefault(id~, flow_id~) =>
       @modeling.set_gateway_default(candidate, id, flow_id)

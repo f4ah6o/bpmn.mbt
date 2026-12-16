@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { bpmn } from '../dist/bindings/js.mjs';
 
-const fixture = new URL('./fixtures/message-binding.bpmn', import.meta.url).pathname;
+const fixture = fileURLToPath(new URL('./fixtures/message-binding.bpmn', import.meta.url));
 const boundFixture = new URL('./fixtures/message-rebinding.bpmn', import.meta.url);
 const waitId = 'WaitForNotification';
 

@@ -717,7 +717,7 @@
         ]
       },
       "local": {
-        "behavior": "The generated router compares horizontal, vertical and back-edge corridors on bounded planes. It accepts only fewer proper crossings and favors fewer bends, then shorter paths. It preserves authored DI.",
+        "behavior": "The router tries obstacle-free corridors twice on planes of up to 128 edges and 192 obstacles. It prioritizes legal paths, fewer proper crossings and fewer collinear overlaps. Larger planes use the initial orthogonal router.",
         "paths": [
           "../internal/layout/layout.mbt",
           "../internal/layout/crossings.mbt"
@@ -743,12 +743,12 @@
         ]
       },
       "local": {
-        "behavior": "Local layout places pool, lane and subprocess contents with message flows and annotations in the tested inputs.",
+        "behavior": "Local layout aligns nested process lanes across pools in all four directions, reserves space for boundary events and routes data associations. Explicit regeneration updates each matching plane in place and preserves DI identifiers. When a plane contains duplicate representations, only the first per semantic element is updated.",
         "paths": [
           "../internal/layout/layout.mbt"
         ]
       },
-      "evidence": "“layout coverage, CLI and deterministic JS/Wasm GC” for `collaboration.bpmn` and `parallel.bpmn` in [differential.test.mjs](differential.test.mjs).",
+      "evidence": "“layout coverage, CLI and deterministic JS/Wasm GC” for `collaboration.bpmn` and `parallel.bpmn` in [differential.test.mjs](differential.test.mjs). [Nested pool and regeneration tests](layout-pools.test.mjs).",
       "issues": []
     },
     {
@@ -1802,7 +1802,7 @@
         ]
       },
       "local": {
-        "behavior": "Explicitly move one task between direct leaf lanes of the same process lane set. Update lane membership and reroute affected DI as one edit without changing sequence flows. Plain Move stays within the original lane. Nested lanes, other pools and subprocesses remain out of scope.",
+        "behavior": "Transfer an activity between leaf lanes, including nested lanes, with its attached events and enclosed subprocess contents. Cross-pool transfer rejects links that would cross process boundaries. Plain Move stays within the original lane.",
         "paths": [
           "../editor.mbt",
           "../internal/modeling/lane_transfer.mbt",

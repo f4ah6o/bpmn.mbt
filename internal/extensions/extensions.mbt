@@ -760,16 +760,19 @@ fn edit_binding(
 }
 
 ///|
-fn morph_task(
+fn morph_element(
   doc : Document,
   entry : @model.Entry,
   target_type : String,
+  allow_family~ : Bool = false,
 ) -> @model.Entry raise Failure {
   if target_type == "" || entry.kind == target_type {
     return entry
   }
-  guard is_a(doc, entry, "Task") &&
-    doc.registry.is_a(target_type, "bpmn:Task") &&
+  guard (
+      allow_family ||
+      (is_a(doc, entry, "Task") && doc.registry.is_a(target_type, "bpmn:Task"))
+    ) &&
     doc.registry.type_by_name(target_type) is Some(schema) &&
     doc.parent(entry) is Some(parent) else {
     raise fail(
@@ -802,10 +805,11 @@ fn morph_task(
 }
 
 ///|
-fn validate_task_replacement(
+fn validate_replacement(
   doc : Document,
   entry : @model.Entry,
   target : String,
+  task~ : Bool = true,
 ) -> Unit raise Failure {
   if target == "" || entry.kind == target {
     return
@@ -813,8 +817,16 @@ fn validate_task_replacement(
   if entry.node.get("type", uri="http://www.w3.org/2001/XMLSchema-instance")
     is Some(_) {
     raise fail(
-      "incompatible-task-data",
-      "The task has an authored xsi:type override",
+      if task {
+        "incompatible-task-data"
+      } else {
+        "incompatible-element-data"
+      },
+      if task {
+        "The task has an authored xsi:type override"
+      } else {
+        "The element has an authored xsi:type override"
+      },
       id=id(entry),
     )
   }
@@ -842,8 +854,17 @@ fn validate_task_replacement(
     }
     if retained {
       raise fail(
-        "incompatible-task-data",
-        "The new task type cannot retain " + property.name,
+        if task {
+          "incompatible-task-data"
+        } else {
+          "incompatible-element-data"
+        },
+        (if task {
+          "The new task type cannot retain "
+        } else {
+          "The new element type cannot retain "
+        }) +
+        property.name,
         id=id(entry),
       )
     }
@@ -867,8 +888,8 @@ pub fn replace_task(
   if entry.kind == target {
     return
   }
-  validate_task_replacement(doc, entry, target)
-  ignore(morph_task(doc, entry, target))
+  validate_replacement(doc, entry, target)
+  ignore(morph_element(doc, entry, target))
 }
 
 ///|
@@ -947,7 +968,7 @@ pub fn apply_template_values(
     }
   }
   let target = get_text(@schema.get(template, "elementType"), "value")
-  validate_task_replacement(doc, entry, target)
+  validate_replacement(doc, entry, target)
   let next = assigned_fields(graph, retained, generated)
   for field in owned {
     if !next.any(new => {
@@ -956,7 +977,7 @@ pub fn apply_template_values(
       edit_binding(doc, entry, field.binding, true)
     }
   }
-  let entry = morph_task(doc, entry, target)
+  let entry = morph_element(doc, entry, target)
   for field in next {
     edit_binding(doc, entry, field.binding, false)
   }
@@ -973,4 +994,117 @@ pub fn apply_template_values(
   } else {
     entry.node.unset("modelerTemplateVersion", uri=zeebe_uri)
   }
+}
+
+///|
+/// Change the concrete tag while keeping the identity, extension tree and DI.
+/// An incompatible authored field must be explicitly removed by the caller.
+pub fn replace_element(
+  doc : Document,
+  entry : @model.Entry,
+  type_name : String,
+) -> Unit raise Failure {
+  if is_a(doc, entry, "Task") {
+    replace_task(doc, entry, type_name)
+    return
+  }
+  let target = "bpmn:" + type_name
+  let families = [
+    [
+      "ExclusiveGateway", "ParallelGateway", "InclusiveGateway", "ComplexGateway",
+      "EventBasedGateway",
+    ],
+    ["SubProcess", "Transaction", "AdHocSubProcess"],
+    ["Conversation", "SubConversation", "CallConversation"],
+    ["StartEvent", "IntermediateCatchEvent"],
+    ["EndEvent", "IntermediateThrowEvent"],
+  ]
+  guard families.any(types => {
+    types.contains(type_name) && types.any(name => kind(entry, name))
+  }) else {
+    raise fail(
+      "unsupported-element-replacement",
+      "Expected compatible elements of the same family",
+      id=id(entry),
+    )
+  }
+  if entry.kind == target {
+    return
+  }
+  validate_replacement(doc, entry, target, task=false)
+  if is_a(doc, entry, "Event") {
+    let needs_start = type_name == "StartEvent"
+    let needs_end = type_name == "EndEvent"
+    let forbidden_ref = if needs_start { "targetRef" } else { "sourceRef" }
+    let illegal_flow = (needs_start || needs_end) &&
+      doc.entries.any(e => {
+        kind(e, "SequenceFlow") &&
+        doc
+        .resolve(e, e.node.get(forbidden_ref).unwrap_or(""))
+        .map(t => t.index) ==
+        Some(entry.index)
+      })
+    let incompatible_trigger = doc
+      .children(entry)
+      .any(e => {
+        is_a(doc, e, "EventDefinition") &&
+        (
+          kind(e, "LinkEventDefinition") ||
+          kind(e, "CancelEventDefinition") ||
+          kind(e, "ErrorEventDefinition") ||
+          kind(e, "TerminateEventDefinition")
+        )
+      })
+    let subprocess = doc
+      .parent(entry)
+      .map(e => is_a(doc, e, "SubProcess"))
+      .unwrap_or(false)
+    if illegal_flow ||
+      incompatible_trigger ||
+      own_child(entry.node, @model.bpmn, "eventDefinitionRef") is Some(_) ||
+      ((needs_start || kind(entry, "StartEvent")) && subprocess) {
+      raise fail(
+        "incompatible-element-data",
+        "Event references or trigger require the original event type",
+        id=id(entry),
+      )
+    }
+  }
+  if type_name == "ParallelGateway" || type_name == "EventBasedGateway" {
+    for edge in doc.entries {
+      if kind(edge, "SequenceFlow") &&
+        doc
+        .resolve(edge, edge.node.get("sourceRef").unwrap_or(""))
+        .map(e => e.index) ==
+        Some(entry.index) &&
+        own_child(edge.node, @model.bpmn, "conditionExpression") is Some(_) {
+        raise fail(
+          "incompatible-element-data",
+          "The target gateway does not permit conditional outgoing flows",
+          id=id(entry),
+        )
+      }
+    }
+  }
+  if kind(entry, "Transaction") &&
+    doc.entries.any(e => {
+      kind(e, "CancelEventDefinition") &&
+      doc
+      .parent(e)
+      .map(event => {
+        event.parent == Some(entry.index) ||
+        doc
+        .resolve(event, event.node.get("attachedToRef").unwrap_or(""))
+        .map(host => host.index) ==
+        Some(entry.index)
+      })
+      .unwrap_or(false)
+    }) {
+    raise fail(
+      "incompatible-element-data",
+      "A cancel event requires its transaction",
+      id=id(entry),
+    )
+  }
+  ignore(morph_element(doc, entry, target, allow_family=true))
 }
