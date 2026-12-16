@@ -44,6 +44,8 @@ pub fn diagram_plane(@bpmn_moddle.Document, String?) -> @bpmn_moddle.Entry raise
 
 pub fn edit_event_definition(@bpmn_moddle.Document, @bpmn_moddle.Entry, String, Int32, String, String, String, String, Bool?) -> Unit raise @bpmn_moddle.Failure
 
+pub fn edit_sibling(@bpmn_moddle.Document, Array[(String, Int32)], Int32?) -> Unit raise @bpmn_moddle.Failure
+
 pub fn gateway_default_options(@bpmn_moddle.Document, String) -> GatewayDefaultOptions?
 
 pub fn insert_clipboard(@bpmn_moddle.Document, String, String, Double, Double) -> Unit raise @bpmn_moddle.Failure

@@ -370,7 +370,8 @@ fn command(args : Json) -> @bpmn.Command raise @model.Failure {
       }
     }
     "createModelElement" => model_element_command(args, true)
-    "updateModelElement" => model_element_command(args, false)
+    "moveModelElement" | "removeModelElement" | "updateModelElement" =>
+      model_element_command(args, false)
     "setProperty" => {
       let property = string(args, "property")
       if property == "documentation" && optional(args, "value") is None {
@@ -479,6 +480,8 @@ fn editor_state(
 ///|
 fn dispatch(args : Json) -> Json raise @model.Failure {
   match string(args, "op") {
+    "importSnapshot" => import_snapshot(parse_document(args))
+    "externalSnapshot" => external_snapshot(string(args, "xml"))
     "parse" => {
       let doc = parse_document(args)
       result(doc, doc.diagnostics)

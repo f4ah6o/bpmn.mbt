@@ -12,10 +12,14 @@ cat > smoke.mjs <<'JS'
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { bpmn } from '@f12o/bpmn';
+import { modelType } from '@f12o/bpmn/catalog';
+import { validateImports } from '@f12o/bpmn/imports';
 import { loadBpmn } from '@f12o/bpmn/wasm';
 
 const bytes = await readFile(new URL(import.meta.resolve('@f12o/bpmn/core.wasm')));
 const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><process id="P"/></definitions>';
+assert.equal(modelType("process").kind, "tProcess");
+assert.deepEqual(validateImports(xml), []);
 for (const api of [bpmn, await loadBpmn(bytes)]) {
   const invalid = xml.replace('<process id="P"/>', '<process id="P"><task id="T"/><startEvent id="S"/><sequenceFlow id="F" sourceRef="T" targetRef="S"/></process>');
   assert.ok(api.validateSemantics(api.parse(invalid)).some(d => d.code === 'start-incoming'));

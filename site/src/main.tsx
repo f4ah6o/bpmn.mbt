@@ -10,6 +10,7 @@ import { readBpmnFile } from './bpmn-file';
 import { poolPalettePosition, poolPaletteSize } from './pool-placement';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
+import { ModelEditor } from './model-editor';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI';
@@ -1925,6 +1926,7 @@ function App() {
             }
           }}>Save BPMN with preview layout</button>}
           <button onClick={() => download(filename + '.svg', svg, 'image/svg+xml')}>SVG ↓</button>
+          {editable && <ModelEditor key={generation} elements={elements} selected={selected} apply={apply} error={error?.text}/>}
         </div>
       </div>
       {errorNotice}

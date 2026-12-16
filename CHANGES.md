@@ -4,6 +4,10 @@
 
 ### Added
 
+- Edit model opens a schema-driven inspector with attributes, child insertion, same-tag ordering and reference-aware removal.
+- Resolve external BPMN, XSD and WSDL declarations offline. Inspect diagram scope and process, interaction and resource diagnostics.
+- Protect vendor attributes and audit expected renames on exchange. Exercise marker combinations in Chromium and distinguish called global tasks and event subprocess triggers.
+
 - Inspect model and diagram diagnostics together with validateModel. See [coverage by modeling clause](compat/process-modeling.md).
 - Create and update semantic elements by XML path, edit event definitions, bind data stores, and configure multi-party choreography activities.
 - Protect vendor extension subtrees during a browser editing session with [prepareModelerExchange](compat/miwg.md).

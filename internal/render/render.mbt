@@ -453,7 +453,37 @@ fn group_caption(doc : Document, group : @model.Entry) -> String {
 }
 
 ///|
-fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
+fn event_symbol(doc : Document, event : @model.Entry) -> String {
+  let defs = event_defs(doc, event)
+  if defs.length() > 1 {
+    if is_true(doc, event, "parallelMultiple") {
+      "ParallelMultiple"
+    } else {
+      "Multiple"
+    }
+  } else if defs.get(0) is Some(definition) {
+    @schema.name_part(definition.kind)
+  } else {
+    @schema.name_part(event.kind)
+  }
+}
+
+///|
+fn global_task(doc : Document, e : @model.Entry) -> @model.Entry? {
+  guard kind(e, "CallActivity") &&
+    doc.resolve(e, attr(e, "calledElement")) is Some(called) &&
+    is_a(doc, called, "GlobalTask") else {
+    return None
+  }
+  Some(called)
+}
+
+///|
+fn activity_markers(
+  doc : Document,
+  e : @model.Entry,
+  expanded : Bool,
+) -> Array[String] {
   let marks = []
   if is_true(doc, e, "isCollection") ||
     doc
@@ -494,8 +524,25 @@ fn activity_markers(doc : Document, e : @model.Entry) -> Array[String] {
   if kind(e, "AdHocSubProcess") {
     marks.push("adhoc")
   }
-  // Call activities show the collapsed marker regardless of DI expansion.
-  if is_a(doc, e, "CallActivity") {
+  if !expanded &&
+    kind(e, "SubProcess") &&
+    is_true(doc, e, "triggeredByEvent") &&
+    @model_ops.children_of(doc, e, "StartEvent") is [start] {
+    // A collapsed event subprocess carries a miniature of its own trigger.
+    let prefix = if is_true(doc, start, "isInterrupting") {
+      "start:"
+    } else {
+      "dashed-start:"
+    }
+    marks.push(prefix + event_symbol(doc, start))
+  }
+  if !expanded &&
+    kind(e, "CallChoreography") &&
+    doc.resolve(e, attr(e, "calledChoreographyRef")) is Some(called) &&
+    kind(called, "Choreography") {
+    marks.push("collapsed")
+  }
+  if is_a(doc, e, "CallActivity") && global_task(doc, e) is None {
     marks.push("collapsed")
   }
   marks
@@ -613,13 +660,8 @@ pub fn draw_detailed(
               ),
             )
           }
-          let defs = event_defs(active, target)
-          let symbol = if defs.length() > 1 {
-            if is_true(active, target, "parallelMultiple") {
-              "ParallelMultiple"
-            } else {
-              "Multiple"
-            }
+          let symbol = if global_task(active, target) is Some(called) {
+            @schema.name_part(called.kind)
           } else if kind(target, "EventBasedGateway") &&
             attr(target, "eventGatewayType") == "Parallel" {
             "ParallelEventGateway"
@@ -629,10 +671,8 @@ pub fn draw_detailed(
           } else if kind(target, "ReceiveTask") &&
             is_true(active, target, "instantiate") {
             "InstantiatingReceiveTask"
-          } else if defs.get(0) is Some(definition) {
-            @schema.name_part(definition.kind)
           } else {
-            @schema.name_part(target.kind)
+            event_symbol(active, target)
           }
           shape_keys.push(item.key)
           shapes.push({
@@ -669,7 +709,11 @@ pub fn draw_detailed(
               !is_true(active, target, "isInterrupting")
             ) ||
             is_true(active, target, "triggeredByEvent"),
-            markers: activity_markers(active, target),
+            markers: activity_markers(
+              active,
+              target,
+              @di.shape_is_expanded(element),
+            ),
             label_style: label_style(active, element),
             symbol,
             fill: {
@@ -892,6 +936,8 @@ fn svg_symbol(
     "SignalEventDefinition" => "<path d=\"M0-8L8 7H-8Z\"/>"
     "ErrorEventDefinition" => "<path d=\"M-8 5L-1-7 1 3 8-5 2 8-1-2Z\"/>"
     "EscalationEventDefinition" => "<path d=\"M0-8L8 7 0 2-8 7Z\"/>"
+    "CancelEventDefinition" if !shape.throwing =>
+      "<path d=\"M-8-5L-5-8 0-3 5-8 8-5 3 0 8 5 5 8 0 3-5 8-8 5-3 0Z\"/>"
     "CancelEventDefinition" =>
       "<path d=\"M-6-6L6 6M6-6L-6 6\" stroke-width=\"3\"/>"
     "CompensateEventDefinition" => "<path d=\"M-8 0L0-6V6ZM0 0L8-6V6Z\"/>"
@@ -899,13 +945,15 @@ fn svg_symbol(
       "<path d=\"M-5-8H5V8H-5ZM-3-4H3M-3 0H3M-3 4H3\"/>"
     "TerminateEventDefinition" => "<circle r=\"9\" fill=\"currentColor\"/>"
     "LinkEventDefinition" => "<path d=\"M-8-3H1V-7L8 0 1 7V3H-8Z\"/>"
-    "UserTask" =>
+    "UserTask" | "GlobalUserTask" =>
       "<circle cy=\"-5\" r=\"3\"/><path d=\"M-6 7V4a6 6 0 0 1 12 0v3ZM-3 4v3m6-3v3\"/>"
     "ServiceTask" =>
       "<path d=\"M-2-8H2L3-5 6-6 8-2 6 0 8 2 6 6 3 5 2 8H-2L-3 5-6 6-8 2-6 0-8-2-6-6-3-5Z\"/><circle r=\"2.5\"/>"
-    "BusinessRuleTask" => "<path d=\"M-8-6H8V7H-8ZM-8-2H8M-3-2V7\"/>"
-    "ScriptTask" => "<path d=\"M-6-7H6V7H-6ZM-3-3H3M-3 0H3M-3 3H3\"/>"
-    "ManualTask" =>
+    "BusinessRuleTask" | "GlobalBusinessRuleTask" =>
+      "<path d=\"M-8-6H8V7H-8ZM-8-2H8M-3-2V7\"/>"
+    "ScriptTask" | "GlobalScriptTask" =>
+      "<path d=\"M-6-7H6V7H-6ZM-3-3H3M-3 0H3M-3 3H3\"/>"
+    "ManualTask" | "GlobalManualTask" =>
       "<path d=\"M-7 1L-4 3V-5Q-1-9 0-4V-1L2-4 4-2 6-2 7 1 4 7H-3Z\"/>"
     _ => ""
   }
@@ -947,6 +995,7 @@ fn svg_shape(
   shape : Shape,
   label : LabelLayout,
   key : String?,
+  shapes : Array[Shape],
 ) -> Unit {
   let b = shape.bounds
   let x = b.x.to_string()
@@ -1075,7 +1124,10 @@ fn svg_shape(
         b,
         " rx=\"8\"" +
         (if shape.dashed { " stroke-dasharray=\"5 3\"" } else { "" }) +
-        (if ["CallActivity", "CallChoreography"].contains(shape.symbol) {
+        (if [
+            "CallActivity", "CallChoreography", "GlobalTask", "GlobalUserTask", "GlobalManualTask",
+            "GlobalBusinessRuleTask", "GlobalScriptTask",
+          ].contains(shape.symbol) {
           " stroke-width=\"3\""
         } else {
           ""
@@ -1192,10 +1244,43 @@ fn svg_shape(
     }
     _ => svg_rect(out, b, " stroke-dasharray=\"4 4\"")
   }
-  let marks = shape.markers.copy()
+  let marks = []
+  for marker in shape.markers {
+    if marker.has_prefix("start:") || marker.has_prefix("dashed-start:") {
+      let dashed = marker.has_prefix("dashed-start:")
+      let symbol = marker.split(":").to_array()[1].to_owned()
+      out.write_string(
+        "<g data-marker=\"event-start\" transform=\"translate(" +
+        (b.x + 15.0).to_string() +
+        " " +
+        (b.y + 15.0).to_string() +
+        ") scale(0.65)\"><circle r=\"15\" fill=\"none\"" +
+        (if dashed { " stroke-dasharray=\"5 3\"" } else { "" }) +
+        "/>",
+      )
+      svg_symbol(out, { ..shape, symbol, throwing: false, }, 0.0, 0.0)
+      out.write_string("</g>")
+    } else {
+      marks.push(marker)
+    }
+  }
   if (shape.kind == "subprocess" || shape.symbol == "SubChoreography") &&
-    !shape.expanded && !marks.contains("collapsed") {
+    !shape.expanded &&
+    !marks.contains("collapsed") {
     marks.push("collapsed")
+  }
+  let mut marker_bottom = b.y + b.height
+  // Reserve the bottom participant bands. They are painted after the body.
+  if shape.kind == "choreography" && !marks.is_empty() {
+    for band in shapes {
+      if band.kind == "participant-band" &&
+        band.bounds.x == b.x &&
+        band.bounds.width == b.width &&
+        band.bounds.y > cy &&
+        band.bounds.y + band.bounds.height <= b.y + b.height {
+        marker_bottom = @cmp.minimum(marker_bottom, band.bounds.y)
+      }
+    }
   }
   for i, mark in marks {
     let path = match mark {
@@ -1213,7 +1298,7 @@ fn svg_shape(
       "\" transform=\"translate(" +
       x.to_string() +
       " " +
-      (b.y + b.height - 10.0).to_string() +
+      (marker_bottom - 10.0).to_string() +
       ")\" fill=\"none\" d=\"" +
       path +
       "\"/>",
@@ -1395,6 +1480,7 @@ fn emit_drawing(
         shape,
         labels.shapes[i],
         shape_keys.bind(keys => keys.get(i)),
+        drawing.shapes,
       )
     }
   }
@@ -1408,6 +1494,7 @@ fn emit_drawing(
         shape,
         labels.shapes[i],
         shape_keys.bind(keys => keys.get(i)),
+        drawing.shapes,
       )
     }
   }

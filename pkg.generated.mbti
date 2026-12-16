@@ -130,6 +130,8 @@ pub(all) enum Command {
   SetName(String, String)
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
+  RemoveModelElement(path~ : Array[(String, Int32)])
+  MoveModelElement(path~ : Array[(String, Int32)], index~ : Int32)
   CreateModelElement(parent~ : String?, path~ : Array[(String, Int32)], element~ : @modeling.ModelElement)
   UpdateModelElement(id~ : String?, path~ : Array[(String, Int32)], attributes~ : Map[String, String?], text~ : String?)
   SetProperty(id~ : String, property~ : String, value~ : String)

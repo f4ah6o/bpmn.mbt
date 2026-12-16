@@ -68,6 +68,14 @@
       "import": "./dist/bindings/wasm.mjs"
     },
     "./core.wasm": "./dist/bindings/core.wasm",
+    "./catalog": {
+      "types": "./dist/bindings/catalog.d.mts",
+      "import": "./dist/bindings/catalog.mjs"
+    },
+    "./imports": {
+      "types": "./dist/bindings/imports.d.mts",
+      "import": "./dist/bindings/imports.mjs"
+    },
     "./exchange": {
       "types": "./dist/bindings/exchange.d.mts",
       "import": "./dist/bindings/exchange.mjs"

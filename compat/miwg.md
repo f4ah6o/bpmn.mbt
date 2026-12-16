@@ -44,37 +44,67 @@ appropriate extension descriptor in the external editor.
 
 ### Browser exchange with opaque vendor data
 
-When no matching descriptor is available, protect foreign child elements of
-BPMN `extensionElements` for the duration of a browser editing session.
+Use the exchange API when a third-party editor has no descriptor for your
+vendor data. It works with XML strings in a browser with Web Crypto. The
+library itself does not load an external editor.
 
 ```js
 import { prepareModelerExchange } from '@f12o/bpmn/exchange';
 
 const session = prepareModelerExchange(originalXml);
 await modeler.importXML(session.xml);
-// Edit standard BPMN elements in the external modeler.
+// Rename Task_A to Approval in the editor.
 const { xml } = await modeler.saveXML({ format: true });
-const restoredXml = session.restore(xml);
+const restoredXml = session.restore(xml, {
+  expectedRenames: { Task_A: 'Approval' },
+});
 ```
 
-Keep the original and the session until restoration succeeds. Only persist
-the restored result. The transient XML contains random placeholders, so
-sharing or saving it alone will lose the protected data. The vendor subtrees
-are opaque to the external editor. Keep owner IDs stable and unique. Anonymous owners receive temporary
-IDs during exchange. Restoration removes them and rejects new references to them. Deleting, renumbering or duplicating a protected owner, changing
-its type, or moving or reordering placeholders can cause restoration to
-throw. The exchange namespace `urn:f12o:bpmn:exchange:1` is reserved.
+Keep the original XML and session until restoration and validation succeed.
+Only persist the restored result. The transient XML contains random markers
+and cannot recover the protected content on its own. If restoration throws,
+keep the original and review the editor's changes. The session can be reused.
 
-The session uses the browser XML DOM and Web Crypto. It preserves namespace
-bindings and XML content within protected subtrees, including qualified
-attributes. It does not preserve byte formatting, guard foreign attributes
-directly on BPMN nodes, update references inside opaque data, or validate
-the rest of a third-party edit. Validate restored XML before accepting it.
-Run `npx playwright test compat/miwg-exchange.spec.mjs` to exercise this path.
+- `protectedCount` counts foreign subtrees directly inside BPMN
+  `extensionElements`. The session preserves their XML content and ancestor
+  namespace bindings, including qualified attributes.
+- `protectedAttributeCount` counts foreign namespaced attributes on standard
+  BPMN, BPMNDI, DI and DC elements outside those subtrees. The session hides
+  these attributes by default, including vendor colors. Namespace declarations,
+  XML and XML Schema instance attributes remain available to the editor.
+  `prepareModelerExchange(xml, { protectVendorAttributes: false })` exposes
+  attributes to editors that must interpret them and disables this protection.
+- Keep IDs unique and stable. Anonymous subtree owners receive temporary
+  IDs that restoration removes. References to these IDs are rejected.
+  Anonymous attribute owners are matched by expanded element name and
+  sibling position under their nearest ID-bearing ancestor. Missing,
+  duplicated, reordered or moved placeholders, competing attributes with
+  the same expanded name and conflicting prefix bindings can cause rejection.
+  The namespace `urn:f12o:bpmn:exchange:1` is reserved.
 
-The 22 pinned MIWG documents are checked for diagram diagnostics and semantic
-errors. Twelve include foreign extension data (873 protected subtrees).
-The suite additionally edits these twelve through the session, restores
-the XML, validates its schema and checks the edited task name. The local
-three-plane fixture compares extension contents and edits multiple task
-types, including service, script and manual tasks.
+### Checking external edits
+
+Supply `expectedRenames` to require the listed ID-to-name changes and
+reject other changes within `definitions`. An empty mapping checks an
+unchanged round trip. This conservative comparison includes ordered child
+elements, IDs, attribute values, text and DI geometry. It ignores attribute
+order, equivalent element and attribute prefixes, indentation between
+elements, CDATA boundaries and completely empty BPMNLabel elements
+generated on rename. Namespace declarations are compared indirectly through
+expanded names and recognized prefix-qualified values. Equivalent rewrites
+such as changing numeric spellings or reordering children can be rejected.
+
+Omitting `expectedRenames` permits structural edits and checks protected
+content only. An arbitrary editor may still change other BPMN data. The
+session cannot infer intent, determine the meaning of vendor expressions,
+update references inside opaque data, preserve byte formatting or authenticate
+an external editor. Validate restored XML and review changes before saving.
+
+Run `npx playwright test compat/miwg-exchange.spec.mjs` to exercise the
+adapter against a real Modeler and synthetic XML edits. The three-plane
+fixture checks extension content and edits multiple task types. The pinned
+MIWG suite exercises 873 extension subtrees in 12 documents and 2,416 vendor
+attributes in 14 documents. In C.7.0 the pinned Modeler drops a BPMNEdge and
+its BPMNLabel. Both own vendor attributes. The test requires default
+restoration to reject this loss and separately checks the subtree-only
+profile. Applications should never retry automatically with weaker checks.

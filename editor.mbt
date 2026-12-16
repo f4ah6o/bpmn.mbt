@@ -158,6 +158,8 @@ pub(all) enum Command {
   SetName(String, String)
   SetGatewayDefault(id~ : String, flow_id~ : String?)
   SetUserTaskDefault(id~ : String, flow_id~ : String?)
+  RemoveModelElement(path~ : Array[(String, Int32)])
+  MoveModelElement(path~ : Array[(String, Int32)], index~ : Int32)
   CreateModelElement(
     parent~ : String?,
     path~ : Array[(String, Int32)],
@@ -904,6 +906,9 @@ fn edit_candidate(
       @modeling.set_gateway_default(candidate, id, flow_id)
     SetUserTaskDefault(id~, flow_id~) =>
       @modeling.set_user_task_default(candidate, id, flow_id)
+    RemoveModelElement(path~) => @modeling.edit_sibling(candidate, path, None)
+    MoveModelElement(path~, index~) =>
+      @modeling.edit_sibling(candidate, path, Some(index))
     CreateModelElement(parent~, path~, element~) =>
       @modeling.create_model_element(candidate, parent, path, element)
     UpdateModelElement(id~, path~, attributes~, text~) =>
