@@ -1,4 +1,3 @@
-import { validateImportGraph } from './imports.mjs';
 import { validateXML } from 'xmllint-wasm';
 import files from './xsd.mjs';
 
@@ -34,7 +33,7 @@ export async function validateModel(api, document, options = {}) {
   if (!schema.valid) return { valid: false, schema, diagnostics: [], checked: false };
   const doc = api.parse(document.xml, document.extensions);
   const graph = options.imports === undefined ? undefined
-    : validateImportGraph(document, options.imports, options);
+    : (await import('./imports.mjs')).validateImportGraph(document, options.imports, options);
   const diagnostics = [
     ...doc.diagnostics.filter(d => d.code !== 'unresolved-reference' ||
       !graph?.resolved.has(JSON.stringify([d.element_id ?? '', d.message]))),
