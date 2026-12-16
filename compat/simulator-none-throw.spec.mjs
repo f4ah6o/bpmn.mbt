@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const fixture = new URL('./fixtures/simulation/none-milestone.bpmn', import.meta.url);
@@ -8,7 +9,7 @@ for (const mode of ['Modeler', 'Viewer']) {
   test(mode + ' steps across a none intermediate throw without changing BPMN', async ({ page }) => {
     await page.goto('/');
     await button(page, mode).click();
-    await page.getByLabel('Open BPMN', { exact: true }).setInputFiles(fixture.pathname);
+    await page.getByLabel('Open BPMN', { exact: true }).setInputFiles(fileURLToPath(fixture));
     await expect(page.getByRole('heading', { name: 'none-milestone', exact: true })).toBeVisible();
     async function downloadBpmn() {
       const pending = page.waitForEvent('download');

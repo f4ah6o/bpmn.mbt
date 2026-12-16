@@ -384,7 +384,6 @@ fn validate_addressed_containment(
   entry : @model.Entry,
   old : Bounds,
   next : Bounds,
-  transfer_from_lane? : Int32,
 ) -> Unit raise Failure {
   fn check(owners : Set[Int32]) -> Unit raise Failure {
     if !owners.is_empty() &&
@@ -426,7 +425,6 @@ fn validate_addressed_containment(
     .filter_map(r => {
       if r.property == "flowNodeRef" &&
         kind(r.owner, "Lane") &&
-        Some(r.owner.index) != transfer_from_lane &&
         r.target is Some(node) &&
         descendant(doc, entry, node) {
         Some(r.owner)
@@ -500,23 +498,35 @@ fn insert_semantic_node(
         @tree.Child(child) if child.uri == @model.bpmn => {
           let child_type = doc.registry.type_for(child.uri, child.name_part)
           let artifact = doc.registry.is_a(child_type, "bpmn:Artifact")
+          let conversation = doc.registry.is_a(
+            child_type, "bpmn:ConversationNode",
+          )
+          let after_conversation = [
+            "conversationAssociation", "participantAssociation", "messageFlowAssociation",
+            "correlationKey", "choreographyRef", "conversationLink",
+          ].contains(child.name_part)
+          let process_tail = kind(owner, "Process") &&
+            (
+              doc.registry.is_a(child_type, "bpmn:ResourceRole") ||
+              ["correlationSubscription", "supports"].contains(child.name_part)
+            )
           match role {
             "participant" =>
               artifact ||
               child_type == "bpmn:MessageFlow" ||
-              child_type == "bpmn:Conversation"
-            "messageFlow" => artifact
+              conversation ||
+              after_conversation
+            "messageFlow" => artifact || conversation || after_conversation
+            "artifact" =>
+              conversation ||
+              after_conversation ||
+              child.name_part == "completionCondition" ||
+              process_tail
+            "conversationNode" => after_conversation
             "flowElement" =>
               artifact ||
-              (
-                kind(owner, "Process") &&
-                (
-                  doc.registry.is_a(child_type, "bpmn:ResourceRole") ||
-                  ["correlationSubscription", "supports"].contains(
-                    child.name_part,
-                  )
-                )
-              )
+              child.name_part == "completionCondition" ||
+              process_tail
             _ => false
           }
         }
@@ -544,6 +554,7 @@ pub fn create(
   x : Double,
   y : Double,
   attached_to : String?,
+  process_id? : String,
   data_object_id? : String,
   lane_id? : String,
 ) -> Unit raise Failure {
@@ -561,7 +572,9 @@ pub fn create(
     "BoundaryEvent", "Task", "UserTask", "ServiceTask", "ManualTask", "ScriptTask",
     "BusinessRuleTask", "SendTask", "ReceiveTask", "ExclusiveGateway", "ParallelGateway",
     "InclusiveGateway", "EventBasedGateway", "SubProcess", "CallActivity", "TextAnnotation",
-    "DataObjectReference", "DataStoreReference", "Participant", "Lane",
+    "DataObjectReference", "DataStoreReference", "Participant", "Lane", "ComplexGateway",
+    "Transaction", "AdHocSubProcess", "Group", "Conversation", "SubConversation",
+    "CallConversation",
   ]
   if !supported.contains(type_name) {
     raise fail(
@@ -572,13 +585,21 @@ pub fn create(
   }
   let pool = type_name == "Participant"
   let lane = type_name == "Lane"
-  let allowed = if pool {
+  let subprocess = doc.registry.is_a("bpmn:" + type_name, "bpmn:SubProcess")
+  let conversation = doc.registry.is_a(
+    "bpmn:" + type_name,
+    "bpmn:ConversationNode",
+  )
+  let artifact = type_name == "TextAnnotation" || type_name == "Group"
+  let allowed = if conversation {
+    kind(parent, "Collaboration") || kind(parent, "SubConversation")
+  } else if pool {
     kind(parent, "Collaboration")
   } else if lane {
-    is_a(doc, parent, "FlowElementsContainer")
+    kind(parent, "Lane") || is_a(doc, parent, "FlowElementsContainer")
   } else {
     is_a(doc, parent, "FlowElementsContainer") ||
-    (type_name == "TextAnnotation" && kind(parent, "Collaboration"))
+    (artifact && kind(parent, "Collaboration"))
   }
   if !allowed || !in_plane(doc, plane, parent) {
     raise fail(
@@ -590,7 +611,9 @@ pub fn create(
   let node = model_node(schema.tag)
   node.set("id", node_id)
   if name != "" {
-    if type_name == "TextAnnotation" {
+    if type_name == "Group" {
+      group_value(doc, node, node_id, name)
+    } else if type_name == "TextAnnotation" {
       let text = model_node("text")
       text.set_text(name)
       node.append(text)
@@ -598,8 +621,10 @@ pub fn create(
       node.set("name", name)
     }
   }
-  let (width, height) = if type_name == "SubProcess" || pool {
+  let (width, height) = if subprocess || pool || type_name == "Group" {
     (300.0, 210.0)
+  } else if conversation {
+    (56.0, 48.0)
   } else if lane {
     (300.0, 140.0)
   } else if data_object_id is Some(_) {
@@ -654,6 +679,35 @@ pub fn create(
       doc, plane, parent, target_id, type_name, node_id, bounds,
     )
   }
+  if process_id is Some(pid) {
+    guard pool && pid != node_id else {
+      raise fail(
+        "invalid-pool",
+        "A white-box Participant needs a distinct process ID",
+        id=pid,
+      )
+    }
+    available(doc, pid)
+    let process = model_node("process")
+    process.set("id", pid)
+    if name != "" {
+      process.set("name", name)
+    }
+    let root = doc.tree.root
+    let index = root.content
+      .search_by(item => {
+        match item {
+          @tree.Child(child) =>
+            (child.uri == @model.bpmndi && child.name_part == "BPMNDiagram") ||
+            (child.uri == @model.bpmn && child.name_part == "relationship")
+          _ => false
+        }
+      })
+      .unwrap_or(root.content.length())
+    root.content.insert(index, @tree.Child(process))
+    used[pid] = true
+    node.set("processRef", pid)
+  }
   if data_object_id is Some(object_id) {
     if type_name != "DataObjectReference" || node_id == object_id {
       raise fail(
@@ -674,7 +728,16 @@ pub fn create(
     used[object_id] = true
     node.set("dataObjectRef", object_id)
   }
-  if lane {
+  if lane && kind(parent, "Lane") {
+    if own_child(parent.node, @model.bpmn, "childLaneSet") is Some(nested) {
+      nested.append(node)
+    } else {
+      let nested = model_node("childLaneSet")
+      nested.set("id", fresh_id(doc, used, parent_id + "_lanes"))
+      nested.append(node)
+      parent.node.append(nested)
+    }
+  } else if lane {
     if own_child(parent.node, @model.bpmn, "laneSet") is Some(lane_set) {
       lane_set.append(node)
     } else {
@@ -698,8 +761,10 @@ pub fn create(
   } else {
     let role = if pool {
       "participant"
-    } else if type_name == "TextAnnotation" {
+    } else if artifact {
       "artifact"
+    } else if conversation {
+      "conversationNode"
     } else {
       "flowElement"
     }
@@ -709,7 +774,7 @@ pub fn create(
     node_id,
     fresh_id(doc, used, node_id + "_di"),
     bounds,
-    type_name == "SubProcess",
+    subprocess,
   )
   if pool || lane {
     shape.set("isHorizontal", "true")
@@ -999,38 +1064,15 @@ fn reparent_association(
   remove_children(previous.node, fn(node) {
     physical_equal(node.content, edge.node.content)
   })
-  let insertion = owner.node.content
-    .search_by(fn(item) {
-      match item {
-        @tree.Child(child) if child.uri == @model.bpmn =>
-          if is_a(doc, owner, "Activity") {
-            [
-              "resourceRole", "performer", "humanPerformer", "potentialOwner", "standardLoopCharacteristics",
-              "multiInstanceLoopCharacteristics", "loopCharacteristics",
-            ].contains(child.name_part) ||
-            doc.registry.is_a(
-              doc.registry.type_for(child.uri, child.name_part),
-              "bpmn:FlowElement",
-            ) ||
-            doc.registry.is_a(
-              doc.registry.type_for(child.uri, child.name_part),
-              "bpmn:Artifact",
-            ) ||
-            (input && child.name_part == "dataOutputAssociation")
-          } else {
-            ["inputSet", "outputSet", "eventDefinitionRef"].contains(
-              child.name_part,
-            ) ||
-            doc.registry.is_a(
-              doc.registry.type_for(child.uri, child.name_part),
-              "bpmn:EventDefinition",
-            )
-          }
-        _ => false
-      }
-    })
-    .unwrap_or(owner.node.content.length())
-  owner.node.content.insert(insertion, @tree.Child(edge.node))
+  insert_io(
+    owner.node,
+    edge.node,
+    if input {
+      "dataInputAssociation"
+    } else {
+      "dataOutputAssociation"
+    },
+  )
   port_ref.node.set_text(port_id)
 }
 
@@ -1329,6 +1371,21 @@ pub fn connect(
       )
     }
   }
+  if previous is None &&
+    (
+      type_name == "DataInputAssociation" ||
+      type_name == "DataOutputAssociation"
+    ) {
+    create_association(
+      doc,
+      plane,
+      flow_id,
+      source,
+      target,
+      type_name == "DataInputAssociation",
+    )
+    return
+  }
   let owner = validate_connection(doc, plane, type_name, source, target)
   let semantic = match previous {
     Some(entry) => {
@@ -1479,7 +1536,7 @@ fn move_shape(
   addressed~ : Bool,
   preserve_static_children~ : Bool = false,
   translate_internal_routes~ : Bool = false,
-  transfer_from_lane? : Int32,
+  validated_lane_transfer~ : Bool = false,
 ) -> Unit raise Failure {
   let id = self_id(entry)
   guard bounds_node(shape).bind(read_bounds) is Some(old) else {
@@ -1520,14 +1577,10 @@ fn move_shape(
     }
     next = dock(next, host, next.x, next.y)
   } else if addressed {
-    validate_addressed_containment(
-      doc,
-      plane_shapes,
-      entry,
-      old,
-      next,
-      transfer_from_lane?,
-    )
+    // Explicit transfers validate both lane paths and pool geometry before moving.
+    if !validated_lane_transfer {
+      validate_addressed_containment(doc, plane_shapes, entry, old, next)
+    }
   } else if first_some(
       lane_container(doc, plane, entry),
       nearby_container(doc, plane, entry),
@@ -1652,6 +1705,25 @@ fn move_shape(
           b.x + host_bounds.x - original.x,
           b.y + host_bounds.y - original.y,
         )
+      }
+    }
+  }
+  // Participant bands are separate DI shapes, scoped to one activity view.
+  for band in doc.children(plane) {
+    if band.kind == "bpmndi:BPMNShape" &&
+      doc.resolve(band, attr(band, "choreographyActivityShape")) is Some(host) &&
+      moved.get(host.index) is Some(next) &&
+      bounds_node(host).bind(read_bounds) is Some(old) &&
+      old.width > 0.0 &&
+      old.height > 0.0 &&
+      bounds_node(band).bind(read_bounds) is Some(b) {
+      let sx = next.width / old.width
+      let sy = next.height / old.height
+      moved[band.index] = {
+        x: next.x + (b.x - old.x) * sx,
+        y: next.y + (b.y - old.y) * sy,
+        width: b.width * sx,
+        height: b.height * sy,
       }
     }
   }
@@ -1784,7 +1856,10 @@ fn deletion_closure(
             ["sourceRef", "targetRef"].contains(r.property)
           ) ||
           (r.property == "attachedToRef" && kind(r.owner, "BoundaryEvent")) ||
-          (r.property == "bpmnElement" && geometry_entry(r.owner))
+          (
+            ["bpmnElement", "choreographyActivityShape"].contains(r.property) &&
+            geometry_entry(r.owner)
+          )
         ) {
         removed[r.owner.index] = true
       }
@@ -1833,8 +1908,49 @@ pub fn delete(doc : Document, element_id : String) -> Unit raise Failure {
 }
 
 ///|
-pub fn set_name(entry : @model.Entry, name : String) -> Unit {
-  if kind(entry, "TextAnnotation") {
+/// Groups store captions in a referenced CategoryValue, not a name attribute.
+fn group_value(
+  doc : Document,
+  group : @tree.Element,
+  key : String,
+  caption : String,
+) -> Unit {
+  let category = model_node("category")
+  let value = model_node("categoryValue")
+  let value_id = @di.fresh_id(doc, {}, key + "_category_value")
+  value.set("id", value_id)
+  value.set("value", caption)
+  group.set("categoryValueRef", value_id)
+  category.append(value)
+  let content = doc.tree.root.content
+  let pos = content
+    .search_by(item => {
+      match item {
+        @tree.Child(child) =>
+          (child.uri == @model.bpmndi && child.name_part == "BPMNDiagram") ||
+          (child.uri == @model.bpmn && child.name_part == "relationship")
+        _ => false
+      }
+    })
+    .unwrap_or(content.length())
+  content.insert(pos, @tree.Child(category))
+}
+
+///|
+pub fn set_name(doc : Document, entry : @model.Entry, name : String) -> Unit {
+  if kind(entry, "Group") {
+    if doc.resolve(entry, attr(entry, "categoryValueRef")) is Some(value) &&
+      kind(value, "CategoryValue") &&
+      doc
+      .references()
+      .filter(r => r.target.map(t => t.index) == Some(value.index))
+      .length() ==
+      1 {
+      value.node.set("value", name)
+    } else {
+      group_value(doc, entry.node, id(entry), name)
+    }
+  } else if kind(entry, "TextAnnotation") {
     let text = match own_child(entry.node, @model.bpmn, "text") {
       Some(text) => text
       None => {
@@ -1877,7 +1993,7 @@ pub fn append_task(
       id=id(source),
     )
   }
-  let lanes = doc
+  let memberships = doc
     .references()
     .filter(r => {
       r.property == "flowNodeRef" &&
@@ -1885,6 +2001,11 @@ pub fn append_task(
       r.target.map(e => e.index) == Some(source.index)
     })
     .map(r => r.owner)
+  let lanes = memberships.filter(lane => {
+    !memberships.any(other => {
+      other.index != lane.index && descendant(doc, other, lane)
+    })
+  })
   if lanes.any(lane => lane.index != lanes[0].index) {
     raise fail(
       "ambiguous-lane",
@@ -1912,18 +2033,8 @@ pub fn append_task(
         id=node_id,
       )
     }
-    let reference = model_node("flowNodeRef")
-    reference.set_text(node_id)
-    let index = lane.node.content
-      .search_by(item => {
-        match item {
-          @tree.Child(child) =>
-            child.uri == @model.bpmn && child.name_part == "childLaneSet"
-          _ => false
-        }
-      })
-      .unwrap_or(lane.node.content.length())
-    lane.node.content.insert(index, @tree.Child(reference))
+    let (path, _) = lane_path(doc, required(doc, id(lane)))
+    add_lane_membership(path, node_id)
   }
   connect(
     doc,

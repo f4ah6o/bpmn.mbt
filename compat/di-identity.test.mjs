@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { bpmn, diffDetailed } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 
@@ -44,8 +45,8 @@ function compare(before, after, expectedLegacy) {
     const b = join(directory, 'b.bpmn');
     writeFileSync(a, before.xml);
     writeFileSync(b, after.xml);
-    assert.deepEqual(JSON.parse(execFileSync(cli.pathname, ['diff', '--di-identity', a, b], { encoding: 'utf8' })), result);
-    const raw = execFileSync(cli.pathname, ['diff', a, b], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(execFileSync(fileURLToPath(cli), ['diff', '--di-identity', a, b], { encoding: 'utf8' })), result);
+    const raw = execFileSync(fileURLToPath(cli), ['diff', a, b], { encoding: 'utf8' });
     assert.deepEqual(JSON.parse(raw), legacy);
     if (expectedLegacy) {
       assert.equal(JSON.stringify(legacy), expectedLegacy);

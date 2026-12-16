@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 import { layoutMetrics } from './layout-metrics.mjs';
@@ -30,7 +31,7 @@ test('bounded rerouting removes crossings while retaining coverage and docking',
     assert.deepEqual({ shapes, edges, overlaps, outside, undocked, crossings },
       { shapes: 9, edges: 9, overlaps: 0, outside: 0, undocked: 0, crossings: 0 });
     const cli = new URL('../dist/bin/bpmn', import.meta.url);
-    assert.equal(execFileSync(cli.pathname, ['layout', path, '--regenerate', 'P'], { encoding: 'utf8' }), base.xml + '\n');
+    assert.equal(execFileSync(fileURLToPath(cli), ['layout', path, '--regenerate', 'P'], { encoding: 'utf8' }), base.xml + '\n');
     for (const api of [bpmn, wasm]) {
       assert.equal(api.layout({ xml }, { regenerate: true, rootId: 'P' }).xml, base.xml);
       const authored = base.xml.replace(/<di:waypoint /, '<di:waypoint xmlns:extra="urn:edge" extra:preserve="yes" ');

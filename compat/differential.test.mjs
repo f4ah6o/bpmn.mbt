@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import recommended from 'bpmnlint/config/recommended';
 import correctness from 'bpmnlint/config/correctness';
@@ -17,8 +18,8 @@ import { documentation, legacyDocumentation, withDocumentationQNames } from './f
 const fixture = (name) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8');
 const schema = (name) => JSON.parse(readFileSync(new URL('../upstream/schema/' + name + '.json', import.meta.url)));
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
-const cli = new URL('../_build/native/release/build/cmd/cmd.exe', import.meta.url).pathname;
-const fixturePath = (name) => new URL('./fixtures/' + name, import.meta.url).pathname;
+const cli = fileURLToPath(new URL('../_build/native/release/build/cmd/cmd.exe', import.meta.url));
+const fixturePath = (name) => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
 const read = (name) => bpmn.parse(fixture(name));
 const xmlOf = (root) => root.xml;
 const compare = (actual, expected) => assert.deepEqual([...actual].sort(), [...expected].sort());

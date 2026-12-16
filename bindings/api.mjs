@@ -31,6 +31,7 @@ export function createApi(invoke) {
     stringifyInteroperable: (doc, options) => call('stringifyInteroperable', {
       ...document(doc), preserveDocumentation: options?.preserveDocumentation,
     }),
+    validateSemantics: (doc) => call('validateSemantics', document(doc)),
     lint: (doc, options) => call('lint', { ...document(doc), ...options }),
     layout: (doc, options) => ({
       ...call('layout', { ...document(doc), ...options }), extensions: doc.extensions ?? []
@@ -77,6 +78,7 @@ export function createApi(invoke) {
         renderSvg: (diagramId) => op('renderSvg', { diagramId }),
         drawDetailed: (diagramKey) => op('drawDetailed', { diagramKey }),
         renderSvgDetailed: (diagramKey) => op('renderSvgDetailed', { diagramKey }),
+        validateSemantics: () => op('validateSemantics'),
         lint: (options) => op('lint', options),
         templateFields: (id, template) => op('templateFields', { id, template }),
         properties: (id) => op('properties', { id }),

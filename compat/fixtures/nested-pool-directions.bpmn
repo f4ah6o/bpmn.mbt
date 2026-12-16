@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="Definitions_NestedPoolDirections"
+                  targetNamespace="http://example.com/bpmn/synthetic/nested-pool-directions">
+  <bpmn:collaboration id="Collaboration">
+    <bpmn:participant id="PoolOne" name="Process One" processRef="ProcessOne"/>
+    <bpmn:participant id="PoolTwo" name="Process Two" processRef="ProcessTwo"/>
+    <bpmn:messageFlow id="MessageFlow_Task2_Receive" sourceRef="Task2" targetRef="Receive"/>
+  </bpmn:collaboration>
+
+  <bpmn:process id="ProcessOne" name="Process One" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_ProcessOne">
+      <bpmn:lane id="Parent" name="Parent">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Timer1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Timer2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task2</bpmn:flowNodeRef>
+        <bpmn:childLaneSet id="ChildLaneSet_Parent">
+          <bpmn:lane id="A" name="A">
+            <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+            <bpmn:flowNodeRef>Task1</bpmn:flowNodeRef>
+            <bpmn:flowNodeRef>Timer1</bpmn:flowNodeRef>
+            <bpmn:flowNodeRef>Timer2</bpmn:flowNodeRef>
+          </bpmn:lane>
+          <bpmn:lane id="B" name="B">
+            <bpmn:flowNodeRef>Task2</bpmn:flowNodeRef>
+          </bpmn:lane>
+        </bpmn:childLaneSet>
+      </bpmn:lane>
+      <bpmn:lane id="C" name="C">
+        <bpmn:flowNodeRef>End</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="Start" name="Start">
+      <bpmn:outgoing>SequenceFlow_Start_Task1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Task1" name="Task1">
+      <bpmn:incoming>SequenceFlow_Start_Task1</bpmn:incoming>
+      <bpmn:outgoing>SequenceFlow_Task1_Task2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:boundaryEvent id="Timer1" name="Timer1" attachedToRef="Task1">
+      <bpmn:timerEventDefinition id="TimerEventDefinition_Timer1">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">PT5M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="Timer2" name="Timer2" attachedToRef="Task1">
+      <bpmn:timerEventDefinition id="TimerEventDefinition_Timer2">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">PT10M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Task2" name="Task2">
+      <bpmn:incoming>SequenceFlow_Task1_Task2</bpmn:incoming>
+      <bpmn:outgoing>SequenceFlow_Task2_End</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End" name="End">
+      <bpmn:incoming>SequenceFlow_Task2_End</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="SequenceFlow_Start_Task1" sourceRef="Start" targetRef="Task1"/>
+    <bpmn:sequenceFlow id="SequenceFlow_Task1_Task2" sourceRef="Task1" targetRef="Task2"/>
+    <bpmn:sequenceFlow id="SequenceFlow_Task2_End" sourceRef="Task2" targetRef="End"/>
+  </bpmn:process>
+
+  <bpmn:process id="ProcessTwo" name="Process Two" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_ProcessTwo">
+      <bpmn:lane id="D" name="D">
+        <bpmn:flowNodeRef>Receive</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:receiveTask id="Receive" name="Receive"/>
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { paddedReference, paddedExpansion } from './fixtures/subprocess-di-whitespace.mjs';
 
-const fixture = (name) => new URL('./fixtures/' + name, import.meta.url).pathname;
+const fixture = (name) => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
 const svg = (page) => page.getByTestId('diagram').locator('svg');
 const item = (page, id) => svg(page).locator(`[data-element="${id}"]`);
 const open = async (page, name) => {

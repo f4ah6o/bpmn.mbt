@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -12,7 +13,7 @@ for (const [name, routes, history] of [
   test(`task default simulation routes and resets · ${name}`, async ({ page }) => {
     await page.goto('/');
     const fixture = new URL(`./fixtures/task-default/${name}.bpmn`, import.meta.url);
-    await page.getByLabel('Open BPMN', { exact: true }).setInputFiles(fixture.pathname);
+    await page.getByLabel('Open BPMN', { exact: true }).setInputFiles(fileURLToPath(fixture));
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
     await button(page, 'Simulate').click();
     await button(page, 'Start simulation').click();
@@ -56,7 +57,7 @@ test('edit the standard User Task default in Modeler, undo and verify routing', 
   }
 
   await page.goto('/');
-  await open.setInputFiles(new URL('./fixtures/task-default/no-default.bpmn', import.meta.url).pathname);
+  await open.setInputFiles(fileURLToPath(new URL('./fixtures/task-default/no-default.bpmn', import.meta.url)));
   await selectReview();
   await expect(current).toHaveText('Current default None');
   await expect(choice.getByRole('option')).toHaveText(['Choose a flow', 'Proceed', 'Fallback']);

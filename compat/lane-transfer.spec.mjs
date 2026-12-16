@@ -1,8 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 test('choose a destination lane, transfer the task and undo or redo once', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Open BPMN').setInputFiles(new URL('./fixtures/lane-transfer.bpmn', import.meta.url).pathname);
+  await page.getByLabel('Open BPMN').setInputFiles(fileURLToPath(new URL('./fixtures/lane-transfer.bpmn', import.meta.url)));
   await expect(page.getByRole('heading', { name: 'lane-transfer', exact: true })).toBeVisible();
   const elements = page.getByRole('complementary', { name: 'Diagram elements' });
   await elements.getByRole('button', { name: /^Handle request/ }).click();

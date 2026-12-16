@@ -17,6 +17,8 @@ import { loadBpmn } from '@f12o/bpmn/wasm';
 const bytes = await readFile(new URL(import.meta.resolve('@f12o/bpmn/core.wasm')));
 const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><process id="P"/></definitions>';
 for (const api of [bpmn, await loadBpmn(bytes)]) {
+  const invalid = xml.replace('<process id="P"/>', '<process id="P"><task id="T"/><startEvent id="S"/><sequenceFlow id="F" sourceRef="T" targetRef="S"/></process>');
+  assert.ok(api.validateSemantics(api.parse(invalid)).some(d => d.code === 'start-incoming'));
   const saved = api.stringify(api.parse(xml));
   const reopened = api.parse(saved);
   assert.ok(reopened.model.elements.some(element => element.id === 'P' && element.tag === 'process'));

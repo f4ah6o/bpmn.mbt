@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 const growthFixture = await readFile(new URL('./fixtures/subprocess-growth.bpmn', import.meta.url), 'utf8');
 
@@ -85,7 +86,7 @@ for (const [label, value, typed] of [
 
 test('explicit nested growth resizes both frames in one undo and redo', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Open BPMN').setInputFiles(new URL('./fixtures/nested-subprocess-growth.bpmn', import.meta.url).pathname);
+  await page.getByLabel('Open BPMN').setInputFiles(fileURLToPath(new URL('./fixtures/nested-subprocess-growth.bpmn', import.meta.url)));
   await expect(page.getByRole('heading', { name: 'nested-subprocess-growth', exact: true })).toBeVisible();
   await page.getByRole('complementary', { name: 'Diagram elements' })
     .getByRole('button', { name: /^Move me/ }).click();

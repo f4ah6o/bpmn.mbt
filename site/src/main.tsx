@@ -1143,21 +1143,28 @@ function App() {
     drawing.shapes.some(shape => shape.id === semanticParent.id && shape.kind === 'subprocess' && shape.expanded));
 
   const laneDestinations = (() => {
-    if (!selectedDi || !selectionShape || semanticParent?.type_name !== 'bpmn:Process' ||
-        !/^bpmn:[A-Za-z]*Task$/.test(entry?.type_name ?? '') || selection.length !== 1 ||
-        representationCounts.get(selected) !== 1) return [];
+    if (!selectedDi || !selectionShape || !semanticParent ||
+        !/^bpmn:([A-Za-z]*Task|CallActivity|SubProcess|Transaction|AdHocSubProcess)$/.test(entry?.type_name ?? '') ||
+        selection.length !== 1 || representationCounts.get(selected) !== 1) return [];
+    const isLeafLane = (e: Element, index: number) => e.type_name === 'bpmn:Lane' &&
+      !elements.some(child => child.parent === index && child.tag === 'childLaneSet');
     const memberships = state.model.references.filter(r =>
-      r.property === 'flowNodeRef' && r.target !== undefined && elements[r.target] === entry);
+      r.property === 'flowNodeRef' && r.target !== undefined && elements[r.target] === entry &&
+      isLeafLane(elements[r.owner], r.owner));
     if (memberships.length !== 1) return [];
     const lane = elements[memberships[0].owner];
-    const laneSet = lane?.parent === undefined ? undefined : elements[lane.parent];
-    const isLeafLane = (e: Element, index: number) => e.type_name === 'bpmn:Lane' &&
-      !elements.some(child => child.parent === index && child.property === 'childLaneSet');
-    if (laneSet?.type_name !== 'bpmn:LaneSet' || laneSet.parent !== entry?.parent ||
-        !isLeafLane(lane, memberships[0].owner) || !lane.id || representationCounts.get(lane.id) !== 1) return [];
+    if (!lane.id || representationCounts.get(lane.id) !== 1) return [];
+    function container(e: Element) {
+      while (e.parent !== undefined && ['bpmn:LaneSet', 'bpmn:Lane'].includes(e.type_name)) {
+        e = elements[e.parent];
+      }
+      return e;
+    }
+    if (container(lane) !== semanticParent) return [];
     return elements.flatMap((e, i) => {
-      if (!e.id || e === lane || e.parent !== lane.parent || !isLeafLane(e, i) ||
-          representationCounts.get(e.id) !== 1) return [];
+      if (!e.id || e === lane || !isLeafLane(e, i) || representationCounts.get(e.id) !== 1) return [];
+      const owner = container(e);
+      if (owner !== semanticParent && (owner.type_name !== 'bpmn:Process' || semanticParent.type_name !== 'bpmn:Process')) return [];
       const shape = drawing.shapes.find(shape => shape.id === e.id);
       return shape ? [{ id: e.id, name: displayName(e), shape }] : [];
     });

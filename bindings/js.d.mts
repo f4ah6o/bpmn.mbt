@@ -5,6 +5,7 @@ export const bpmn: BpmnApi;
 export const parse: BpmnApi['parse'];
 export const stringify: BpmnApi['stringify'];
 export const stringifyInteroperable: BpmnApi['stringifyInteroperable'];
+export const validateSemantics: BpmnApi['validateSemantics'];
 export const lint: BpmnApi['lint'];
 export const layout: BpmnApi['layout'];
 export const draw: BpmnApi['draw'];

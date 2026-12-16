@@ -24,11 +24,23 @@ fn proper_crossing(
 }
 
 ///|
+fn overlap(a : @di.Point, b : @di.Point, c : @di.Point, d : @di.Point) -> Bool {
+  if a.x == b.x && c.x == d.x && a.x == c.x {
+    a.y.max(b.y).min(c.y.max(d.y)) > a.y.min(b.y).max(c.y.min(d.y))
+  } else if a.y == b.y && c.y == d.y && a.y == c.y {
+    a.x.max(b.x).min(c.x.max(d.x)) > a.x.min(b.x).max(c.x.min(d.x))
+  } else {
+    false
+  }
+}
+
+///|
 fn crossings(
   points : Array[@di.Point],
   edges : Array[GeneratedEdge],
   index : Int32,
   limit : Int32,
+  collinear~ : Bool = false,
 ) -> Int32 {
   let mut count = 0
   for j, edge in edges {
@@ -38,7 +50,12 @@ fn crossings(
     let other = edge.points
     for a = 1; a < points.length(); a = a + 1 {
       for b = 1; b < other.length(); b = b + 1 {
-        if proper_crossing(points[a - 1], points[a], other[b - 1], other[b]) {
+        let hits = if collinear {
+          overlap(points[a - 1], points[a], other[b - 1], other[b])
+        } else {
+          proper_crossing(points[a - 1], points[a], other[b - 1], other[b])
+        }
+        if hits {
           count += 1
           if count >= limit {
             return count
@@ -190,7 +207,40 @@ fn corridors(
   let ty = if ay < by { b.y } else { bd }
   result.push([{ x: sx, y: ay, }, { x: bx, y: ay, }, { x: bx, y: ty, }])
   result.push([{ x: ax, y: sy, }, { x: ax, y: by, }, { x: tx, y: by, }])
-  for y in [min_y - 28.0, max_y + 28.0] {
+  // Alternate docking axes are useful when a boundary event occupies
+  // one side of the host, or a long skip edge spans several ranks.
+  let mut above = min_y
+  let mut below = max_y
+  for box in obstacles {
+    if box.x < max_x && box.x + box.width > min_x {
+      above = above.min(box.y)
+      below = below.max(box.y + box.height)
+    }
+  }
+  for y in [min_y - 28.0, max_y + 28.0, above - 18.0, below + 18.0] {
+    let exit = if y > ay { ad } else { a.y }
+    let enter = if y > by { bd } else { b.y }
+    for side in [-1.0, 1.0] {
+      let start = if side > 0.0 { ar } else { a.x }
+      let end = if side > 0.0 { br } else { b.x }
+      let x1 = start + side * 22.0
+      let x2 = end + side * 22.0
+      result.push([
+        { x: start, y: ay, },
+        { x: x1, y: ay, },
+        { x: x1, y, },
+        { x: bx, y, },
+        { x: bx, y: enter, },
+      ])
+      result.push([
+        { x: ax, y: exit, },
+        { x: ax, y, },
+        { x: x2, y, },
+        { x: x2, y: by, },
+        { x: end, y: by, },
+      ])
+    }
+
     let direction = if ax < bx { 1.0 } else { -1.0 }
     let x1 = sx + direction * 18.0
     let x2 = tx - direction * 18.0
@@ -221,50 +271,89 @@ fn reduce_crossings(
   obstacles : Array[Bounds],
   pools : Array[Bounds],
 ) -> Unit {
-  // Large diagrams use the linear initial router. A single bounded pass on
-  // smaller planes gives deterministic choices in their document order.
+  // Large diagrams use the linear initial router. Two bounded passes on
+  // smaller planes give deterministic choices in their document order.
   if edges.length() > 128 || obstacles.length() + pools.length() > 192 {
     return
   }
-  for index, edge in edges {
-    let count = crossings(edge.points, edges, index, 2147483647)
-    if count == 0 || edge.source == edge.target {
-      continue
-    }
-    let barriers = obstacles.filter(box => {
-      !(covers_endpoint(box, edge.source) && covers_endpoint(box, edge.target))
-    })
-    barriers.append(
-      pools.filter(box => {
-        !covers_endpoint(box, edge.source) && !covers_endpoint(box, edge.target)
-      }),
-    )
-    let mut best = edge.points
-    let mut best_count = count
-    let mut best_length = route_length(best)
-    for raw in corridors(edge.source, edge.target, barriers) {
-      let candidate = compact_points(raw)
-      if !valid_corridor(candidate, edge.scope, barriers) {
+  for _ in 0..<2 {
+    for index, edge in edges {
+      let count = crossings(edge.points, edges, index, 2147483647)
+      if edge.source == edge.target {
         continue
       }
-      let next_count = crossings(candidate, edges, index, best_count + 1)
-      if next_count >= count {
+      let barriers = obstacles.filter(box => {
+        !(covers_endpoint(box, edge.source) && covers_endpoint(box, edge.target))
+      })
+      barriers.append(
+        pools.filter(box => {
+          !covers_endpoint(box, edge.source) &&
+          !covers_endpoint(box, edge.target)
+        }),
+      )
+      // Even a diagram without edge crossings can route through a task.
+      // Prefer any legal corridor to one that cuts through a shape.
+      let initial_valid = valid_corridor(edge.points, edge.scope, barriers)
+      let mut best_overlap = crossings(
+        edge.points,
+        edges,
+        index,
+        2147483646,
+        collinear=true,
+      )
+      if initial_valid && count == 0 && best_overlap == 0 {
         continue
       }
-      let next_length = route_length(candidate)
-      if next_count < best_count ||
-        (
-          next_count == best_count &&
+      let mut best = edge.points
+      let mut best_count = if initial_valid { count } else { 2147483646 }
+      let mut best_length = route_length(best)
+      for raw in corridors(edge.source, edge.target, barriers) {
+        let candidate = compact_points(raw)
+        if !valid_corridor(candidate, edge.scope, barriers) {
+          continue
+        }
+        let next_count = crossings(candidate, edges, index, best_count + 1)
+        if next_count > best_count {
+          continue
+        }
+        let next_overlap = crossings(
+          candidate,
+          edges,
+          index,
+          2147483646,
+          collinear=true,
+        )
+        let next_length = route_length(candidate)
+        // Do not exchange a short shared segment for a large detour.
+        if initial_valid &&
+          next_count == count &&
+          next_length > route_length(edge.points) * 1.4 {
+          continue
+        }
+        if next_count < best_count ||
           (
-            candidate.length() < best.length() ||
-            (candidate.length() == best.length() && next_length < best_length)
-          )
-        ) {
-        best = candidate
-        best_count = next_count
-        best_length = next_length
+            next_count == best_count &&
+            (
+              next_overlap < best_overlap ||
+              (
+                next_overlap == best_overlap &&
+                (
+                  candidate.length() < best.length() ||
+                  (
+                    candidate.length() == best.length() &&
+                    next_length < best_length
+                  )
+                )
+              )
+            )
+          ) {
+          best = candidate
+          best_overlap = next_overlap
+          best_count = next_count
+          best_length = next_length
+        }
       }
+      edge.points = best
     }
-    edge.points = best
   }
 }

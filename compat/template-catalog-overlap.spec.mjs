@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
-const fixture = (name) => new URL('./fixtures/' + name, import.meta.url).pathname;
+const fixture = (name) => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
 const base = JSON.parse(await readFile(fixture('vendor-template.json'), 'utf8'));
 const definition = (version, worker, id = base.id) => ({
   ...base,

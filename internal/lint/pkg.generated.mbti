@@ -8,6 +8,8 @@ import {
 // Values
 pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
 
+pub fn validate_semantics(@bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic]
+
 // Errors
 
 // Types and methods
