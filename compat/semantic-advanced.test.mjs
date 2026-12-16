@@ -106,7 +106,10 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
   }
 }
 
-const io = inputs => `<ioSpecification>${inputs}<inputSet/><outputSet/></ioSpecification>`;
+const io = inputs => {
+  const refs = [...inputs.matchAll(/<dataInput id="([^"]+)"/g)].map(([, id]) => `<dataInputRefs>${id}</dataInputRefs>`);
+  return `<ioSpecification>${inputs}<inputSet>${refs.join('')}</inputSet><outputSet/></ioSpecification>`;
+};
 const task = body => process(`<task id="Work">${body}</task>`);
 const instantiation = ref => process(`
   <startEvent id="Start"><eventDefinitionRef xmlns:ext="urn:elsewhere">${ref}</eventDefinitionRef></startEvent>

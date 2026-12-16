@@ -471,3 +471,65 @@ pub fn update_model_element(
   validate_content(entry.node, kind)
   check_model_references(doc, entry.node, false, attributes, text)
 }
+
+///|
+/// Path indexes and destination are relative to siblings with the same tag.
+/// Keep intervening elements, comments and mixed content in place.
+pub fn edit_sibling(
+  doc : Document,
+  path : Array[(String, Int32)],
+  destination : Int32?,
+) -> Unit raise Failure {
+  guard !path.is_empty() else {
+    raise invalid_model("Cannot move or remove definitions")
+  }
+  let (entry, _) = model_address(doc, None, path)
+  guard doc.parent(entry) is Some(parent) else {
+    raise invalid_model("Missing parent")
+  }
+  let kind = entry_model_kind(doc, parent)
+  let slots = []
+  let content = parent.node.content
+  for i, item in content {
+    if item is @tree.Child(node) &&
+      node.uri == @model.bpmn &&
+      node.name_part == entry.node.name_part {
+      slots.push(i)
+    }
+  }
+  let index = path[path.length() - 1].1
+  guard index < slots.length() else { raise invalid_model("Missing sibling") }
+  if destination is Some(to) {
+    guard to >= 0 && to < slots.length() else {
+      raise invalid_model("Invalid destination")
+    }
+    let moved = content[slots[index]]
+    let mut cursor = index
+    while cursor != to {
+      let next = if cursor < to { cursor + 1 } else { cursor - 1 }
+      content[slots[cursor]] = content[slots[next]]
+      cursor = next
+    }
+    content[slots[to]] = moved
+  } else {
+    let removed = Map([])
+    removed[entry.index] = true
+    for child in doc.entries {
+      if child.parent is Some(i) && removed.contains(i) {
+        removed[child.index] = true
+      }
+    }
+    for link in doc.references() {
+      if !removed.contains(link.location.index) &&
+        link.target is Some(t) &&
+        removed.contains(t.index) {
+        raise invalid_model(
+          "Remove dependent references first: " + link.property,
+        )
+      }
+    }
+    ignore(content.remove(slots[index]))
+  }
+  validate_content(parent.node, kind)
+  doc.reindex()
+}

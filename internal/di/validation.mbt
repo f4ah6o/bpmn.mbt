@@ -6,7 +6,7 @@ fn resolve_visual(
   entry : @model.Entry,
   attr : String,
 ) -> @model.Entry? {
-  entry.node.get(attr).bind(key => doc.resolve(entry, key))
+  doc.resolve_ref_attribute(entry, attr)
 }
 
 ///|
@@ -18,22 +18,208 @@ fn visual_connector(doc : Document, e : @model.Entry) -> Bool {
 }
 
 ///|
+// Walk containment plus links that introduce content in another root.
+// Use entry indices so QName aliases, repeated views and call cycles do
+// not introduce accidental membership or an unbounded traversal.
+fn plane_scope(doc : Document, root : @model.Entry) -> Map[Int32, Bool] {
+  let seen = Map([])
+  let queue = [root]
+  while queue.pop() is Some(current) {
+    if seen.contains(current.index) {
+      continue
+    }
+    seen[current.index] = true
+    for child in doc.children(current) {
+      if child.node.uri == @model.bpmn &&
+        child.node.name_part != "extensionElements" {
+        queue.push(child)
+      }
+    }
+    let property = match current.kind {
+      "bpmn:Participant" => "processRef"
+      "bpmn:CallActivity" => "calledElement"
+      "bpmn:CallChoreography" => "calledChoreographyRef"
+      "bpmn:CallConversation" => "calledCollaborationRef"
+      _ => ""
+    }
+    if property != "" &&
+      doc.resolve_ref_attribute(current, property) is Some(link) {
+      queue.push(link)
+    }
+    // A collaboration can show a process without its pool. A message
+    // flow then identifies the process by way of its interaction node.
+    if current.kind == "bpmn:MessageFlow" {
+      for key in ["sourceRef", "targetRef"] {
+        let mut endpoint = doc.resolve_ref_attribute(current, key)
+        while endpoint is Some(e) {
+          if e.kind == "bpmn:Process" {
+            queue.push(e)
+            break
+          }
+          endpoint = doc.parent(e)
+        }
+      }
+    }
+    // Participant bands in a SubChoreography refer to participants
+    // declared on the outer choreography. Messages are also global.
+    if @model_ops.is_a(doc, current, "ChoreographyActivity") ||
+      current.node.get("messageRef") is Some(_) {
+      for link_ref in doc.references_from(current) {
+        if (
+            link_ref.property == "participantRef" ||
+            link_ref.property == "messageRef" ||
+            link_ref.property == "messageFlowRef"
+          ) &&
+          link_ref.target is Some(link) {
+          queue.push(link)
+        }
+      }
+    }
+  }
+  seen
+}
+
+///|
+fn represents_endpoint(
+  doc : Document,
+  actual : @model.Entry,
+  expected : @model.Entry,
+  connector : @model.Entry,
+) -> Bool {
+  if expected.index == actual.index {
+    return true
+  }
+  if connector.kind == "bpmn:SequenceFlow" {
+    return false
+  }
+  // Data associations may use a reference symbol for an object or store.
+  let property = match actual.kind {
+    "bpmn:DataObjectReference" => "dataObjectRef"
+    "bpmn:DataStoreReference" => "dataStoreRef"
+    _ => ""
+  }
+  if property != "" &&
+    doc.resolve_ref_attribute(actual, property).map(e => e.index) ==
+    Some(expected.index) {
+    return true
+  }
+  // Item-aware inputs/outputs, event data and properties often have no
+  // DI of their own. A connector can dock on the enclosing activity or
+  // event. A collapsed pool or subprocess also hides internal endpoints.
+  let pool = if actual.kind == "bpmn:Participant" {
+    doc.resolve_ref_attribute(actual, "processRef").map(e => e.index)
+  } else {
+    None
+  }
+  let mut owner = doc.parent(expected)
+  while owner is Some(ancestor) {
+    if pool == Some(ancestor.index) {
+      return true
+    }
+    if ancestor.index == actual.index &&
+      (
+        @model_ops.is_a(doc, actual, "SubProcess") ||
+        @model_ops.is_a(doc, actual, "SubChoreography") ||
+        @model_ops.is_a(doc, actual, "SubConversation") ||
+        @model_ops.is_a(doc, expected, "ItemAwareElement")
+      ) {
+      return true
+    }
+    owner = doc.parent(ancestor)
+  }
+  false
+}
+
+///|
+// An implicit endpoint is inferred on this plane, never from a shape
+// on another diagram. Associations can point to nonvisual metadata,
+// so only require a carrier for ordinary visible connector ends.
+fn implicit_endpoint_missing(
+  doc : Document,
+  connector : @model.Entry,
+  name : String,
+  represented : Map[Int32, Bool],
+) -> Bool {
+  let key = if name == "sourceElement" { "sourceRef" } else { "targetRef" }
+  guard doc.resolve_ref_attribute(connector, key) is Some(expected) &&
+    !represented.contains(expected.index) else {
+    return false
+  }
+  if connector.kind == "bpmn:SequenceFlow" {
+    return true
+  }
+  if connector.kind != "bpmn:MessageFlow" &&
+    connector.kind != "bpmn:ConversationLink" {
+    return false
+  }
+  let mut owner = doc.parent(expected)
+  while owner is Some(e) {
+    if represented.contains(e.index) {
+      return false
+    }
+    owner = doc.parent(e)
+  }
+  true
+}
+
+///|
+fn endpoint_consistent(
+  doc : Document,
+  connector : @model.Entry,
+  endpoint : @model.Entry,
+  name : String,
+) -> Bool {
+  guard resolve_visual(doc, endpoint, "bpmnElement") is Some(actual) else {
+    // A graphical data association may have no semantic element.
+    return endpoint.kind == "bpmndi:BPMNEdge" &&
+      connector.kind == "bpmn:Association"
+  }
+  let key = if name == "sourceElement" { "sourceRef" } else { "targetRef" }
+  let refs = doc
+    .references_from(connector)
+    .filter(link_ref => link_ref.property == key)
+  // Multiple DataInputAssociation sources are alternatives for a single
+  // visual endpoint. Missing semantic references are checked separately.
+  if refs.is_empty() {
+    if connector.kind == "bpmn:DataOutputAssociation" && key == "sourceRef" {
+      return doc.parent(connector).map(e => e.index) == Some(actual.index)
+    }
+    return true
+  }
+  refs.any(link_ref => {
+    link_ref.target
+    .map(e => represents_endpoint(doc, actual, e, connector))
+    .unwrap_or(true)
+  })
+}
+
+///|
+// §12.2.3.5 permits an edge without bpmnElement for a graphical data
+// association joining a sequence flow to a data symbol.
 fn sequence_endpoint(
   doc : Document,
   plane : @model.Entry,
   edge : @model.Entry,
 ) -> Bool {
-  ["sourceElement", "targetElement"].any(name => {
-    resolve_visual(doc, edge, name)
-    .map(endpoint => {
-      endpoint.parent == Some(plane.index) &&
-      endpoint.kind == "bpmndi:BPMNEdge" &&
-      resolve_visual(doc, endpoint, "bpmnElement")
-      .map(t => t.kind == "bpmn:SequenceFlow")
-      .unwrap_or(false)
-    })
-    .unwrap_or(false)
-  })
+  guard resolve_visual(doc, edge, "sourceElement") is Some(source) &&
+    resolve_visual(doc, edge, "targetElement") is Some(target) &&
+    source.parent == Some(plane.index) &&
+    target.parent == Some(plane.index) else {
+    return false
+  }
+  let (flow, symbol) = if source.kind == "bpmndi:BPMNEdge" {
+    (source, target)
+  } else {
+    (target, source)
+  }
+  flow.kind == "bpmndi:BPMNEdge" &&
+  symbol.kind == "bpmndi:BPMNShape" &&
+  resolve_visual(doc, flow, "bpmnElement")
+  .map(e => e.kind == "bpmn:SequenceFlow")
+  .unwrap_or(false) &&
+  resolve_visual(doc, symbol, "bpmnElement")
+  .map(e => @model_ops.is_a(doc, e, "ItemAwareElement"))
+  .unwrap_or(false)
 }
 
 ///|
@@ -54,8 +240,10 @@ pub fn validate_diagram(doc : Document) -> Array[@model.Diagnostic] {
       error(diagram, "di-plane", "A diagram needs exactly one BPMNPlane")
       continue
     }
+    let root = resolve_visual(doc, plane, "bpmnElement")
+    let mut scope = None
     if plane.node.get("bpmnElement") is Some(_) &&
-      !resolve_visual(doc, plane, "bpmnElement")
+      !root
       .map(e => {
         [
           "bpmn:Process", "bpmn:SubProcess", "bpmn:AdHocSubProcess", "bpmn:Transaction",
@@ -66,9 +254,30 @@ pub fn validate_diagram(doc : Document) -> Array[@model.Diagnostic] {
       error(
         plane, "di-plane-root", "Expected a process, collaboration, choreography or embedded diagram root",
       )
+    } else if root is Some(e) {
+      scope = Some(plane_scope(doc, e))
+    }
+    let represented = Map([])
+    for item in doc.children(plane) {
+      if item.kind == "bpmndi:BPMNShape" &&
+        resolve_visual(doc, item, "bpmnElement") is Some(model) {
+        represented[model.index] = true
+        if model.kind == "bpmn:Participant" &&
+          doc.resolve_ref_attribute(model, "processRef") is Some(process) {
+          represented[process.index] = true
+        }
+      }
     }
     for visual in doc.children(plane) {
       let target = resolve_visual(doc, visual, "bpmnElement")
+      if scope is Some(allowed) &&
+        target is Some(t) &&
+        (visual.kind == "bpmndi:BPMNShape" || visual.kind == "bpmndi:BPMNEdge") &&
+        !allowed.contains(t.index) {
+        error(
+          visual, "di-plane-scope", "The referenced model element is outside this plane’s scope",
+        )
+      }
       let parts = doc.children(visual)
       if visual.kind == "bpmndi:BPMNShape" {
         if !target
@@ -112,7 +321,16 @@ pub fn validate_diagram(doc : Document) -> Array[@model.Diagnostic] {
               a.kind == "bpmndi:BPMNShape" &&
               a.parent == Some(plane.index) &&
               resolve_visual(doc, a, "bpmnElement")
-              .map(t => @model_ops.is_a(doc, t, "ChoreographyActivity"))
+              .map(t => {
+                @model_ops.is_a(doc, t, "ChoreographyActivity") &&
+                target is Some(participant) &&
+                doc
+                .references_from(t)
+                .any(r => {
+                  r.property == "participantRef" &&
+                  r.target.map(e => e.index) == Some(participant.index)
+                })
+              })
               .unwrap_or(false)
             })
             .unwrap_or(false) {
@@ -136,7 +354,15 @@ pub fn validate_diagram(doc : Document) -> Array[@model.Diagnostic] {
           )
         }
         for name in ["sourceElement", "targetElement"] {
-          if visual.node.get(name) is Some(_) &&
+          if visual.node.get(name) is None &&
+            target is Some(connector) &&
+            implicit_endpoint_missing(doc, connector, name, represented) {
+            error(
+              visual,
+              "di-endpoint-missing",
+              name + " has no representation on this plane",
+            )
+          } else if visual.node.get(name) is Some(_) &&
             !resolve_visual(doc, visual, name)
             .map(e => {
               e.index != visual.index &&
@@ -146,6 +372,15 @@ pub fn validate_diagram(doc : Document) -> Array[@model.Diagnostic] {
             .unwrap_or(false) {
             error(
               visual, "di-endpoint", "Explicit edge endpoints must belong to the same plane",
+            )
+          } else if target is Some(connector) &&
+            visual_connector(doc, connector) &&
+            resolve_visual(doc, visual, name) is Some(endpoint) &&
+            !endpoint_consistent(doc, connector, endpoint, name) {
+            error(
+              visual,
+              "di-endpoint-reference",
+              name + " does not depict the connector endpoint",
             )
           }
         }

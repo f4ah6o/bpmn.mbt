@@ -28,15 +28,26 @@ export async function validateSchema({ xml }) {
 
 // Structural checks run only after the document passes XSD validation.
 // Warnings remain visible even when they do not block interchange.
-export async function validateModel(api, document) {
+export async function validateModel(api, document, options = {}) {
   const schema = await validateSchema(document);
   if (!schema.valid) return { valid: false, schema, diagnostics: [], checked: false };
   const doc = api.parse(document.xml, document.extensions);
+  const graph = options.imports === undefined ? undefined
+    : (await import('./imports.mjs')).validateImportGraph(document, options.imports, options);
   const diagnostics = [
-    ...doc.diagnostics,
+    ...doc.diagnostics.filter(d => d.code !== 'unresolved-reference' ||
+      !graph?.resolved.has(JSON.stringify([d.element_id ?? '', d.message]))),
+    ...(graph?.diagnostics ?? []),
     ...api.validateSemantics(doc),
     ...api.validateDiagram(doc),
   ];
+  for (const imported of graph?.documents ?? []) {
+    const result = await validateSchema(imported);
+    for (const error of result.errors) {
+      diagnostics.push({ ...error, code: 'import-schema', severity: 'error',
+        message: imported.location + ' ' + error.message });
+    }
+  }
   const valid = !diagnostics.some(d => d.severity === 'error' || d.code === 'unresolved-reference');
   return { valid, schema, diagnostics, checked: true };
 }

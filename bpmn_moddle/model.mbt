@@ -257,6 +257,16 @@ fn add(doc : Document, node : @tree.Element, parent : Entry?) -> Unit {
     .iter()
     .find_first(fn(p) { p.identifier && p.attribute })
     .map(fn(p) { (p.name, attr_uri(doc.registry, kind, p)) })
+  // Semantic.xsd derives tInputOutputBinding from tBaseElement. The
+  // descriptor omits its inherited ID, but XML references can address it.
+  let id_property = if id_property is None &&
+    node.uri == bpmn &&
+    node.name_part == "ioBinding" &&
+    kind == "bpmn:InputOutputBinding" {
+    Some(("id", ""))
+  } else {
+    id_property
+  }
   let identity = id_property.bind(fn(pair) {
     let (name, uri) = pair
     node.get(name, uri~)

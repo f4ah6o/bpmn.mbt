@@ -9,6 +9,7 @@ const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', i
 
 const inDefinitions = body => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:reference-scope">${body}</definitions>`;
 const referenceCases = [
+  ['data-reference', '<process id="P"><task id="NotData"/><dataObjectReference id="Copy" dataObjectRef="NotData"/></process>'],
   ['participant-mapping', '<collaboration id="C"><participant id="A"/></collaboration><collaboration id="D"><participant id="B"/><callConversation id="Call" calledCollaborationRef="C"><participantAssociation><innerParticipantRef>B</innerParticipantRef><outerParticipantRef>A</outerParticipantRef></participantAssociation></callConversation></collaboration>'],
   ['participant-multiplicity', '<collaboration id="C"><participant id="Buyer"><participantMultiplicity minimum="3" maximum="2"/></participant></collaboration>'],
   ['conversation-scope', '<collaboration id="C"><participant id="A"/><participant id="B"/><messageFlow id="F" sourceRef="A" targetRef="B"/></collaboration><collaboration id="D"><conversation id="Topic"><messageFlowRef>F</messageFlowRef></conversation></collaboration>'],
@@ -167,7 +168,7 @@ const cases = [
           <dataInput id="Input"/>
           <dataOutput id="Output"/>
           <inputSet id="Inputs"><dataInputRefs>Input</dataInputRefs></inputSet>
-          <outputSet id="Outputs"><dataOutputRefs>Input</dataOutputRefs></outputSet>
+          <outputSet id="Outputs"><dataOutputRefs>Output</dataOutputRefs><dataOutputRefs>Input</dataOutputRefs></outputSet>
         </ioSpecification>
       </task>`),
   },
@@ -204,3 +205,40 @@ for (const [backend, api] of [['JS', bpmn], ['Wasm GC', wasm]]) {
     });
   }
 }
+
+for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
+  test('data-item warnings distinguish explicit collection and transformation mismatches · ' + runtime, async () => {
+    const control = inDefinitions(`
+      <itemDefinition id="A" isCollection="true"/>
+      <itemDefinition id="B"/>
+      <process id="P">
+        <dataObject id="Data" itemSubjectRef="A" isCollection="true"/>
+        <task id="Input">
+          <ioSpecification><dataInput id="Port" itemSubjectRef="A"/>
+            <inputSet><dataInputRefs>Port</dataInputRefs></inputSet><outputSet/>
+          </ioSpecification>
+          <dataInputAssociation id="Read"><sourceRef>Data</sourceRef><targetRef>Port</targetRef></dataInputAssociation>
+        </task>
+      </process>`);
+    assert.deepEqual(api.validateSemantics({ xml: control }), []);
+    for (const [code, xml] of [
+      ['data-collection', control.replace('id="A" isCollection="true"', 'id="A" isCollection="false"')],
+      ['data-transformation', control.replace('id="Port" itemSubjectRef="A"', 'id="Port" itemSubjectRef="B"')],
+    ]) {
+      const schema = await validateSchema({ xml });
+      assert.equal(schema.valid, true, JSON.stringify(schema.errors));
+      assert.deepEqual(api.validateSemantics({ xml }).map(d => [d.code, d.severity]), [[code, 'warning']]);
+    }
+  });
+}
+
+test('every collaboration diagnostic has a regression case', () => {
+  const source = readFileSync(new URL('../internal/lint/collaboration_rules.mbt', import.meta.url), 'utf8');
+  const declared = new Set(Array.from(source.matchAll(/(?:=>|(?:report|warn)\()\s*"([a-z]+(?:-[a-z]+)+)"/g), m => m[1]));
+  const tested = new Set(cases.map(row => row.code));
+  for (const file of ['./interaction-semantics.test.mjs', './collaboration-rules.test.mjs']) {
+    const tests = readFileSync(new URL(file, import.meta.url), 'utf8');
+    for (const [, code] of tests.matchAll(/\['([a-z]+(?:-[a-z]+)+)',/g)) tested.add(code);
+  }
+  assert.deepEqual([...declared].filter(code => !tested.has(code)), []);
+});

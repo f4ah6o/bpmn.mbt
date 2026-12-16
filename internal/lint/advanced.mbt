@@ -272,7 +272,23 @@ fn check_handler(
     }
     let declaration = if key != "" && attr(def, key) != "" {
       guard endpoint(doc, def, key) is Some(target) else { return }
-      target.index.to_string()
+      if kind(target, "Error") || kind(target, "Escalation") {
+        let code = attr(
+          target,
+          if kind(target, "Error") {
+            "errorCode"
+          } else {
+            "escalationCode"
+          },
+        )
+        if code == "" {
+          "*"
+        } else {
+          Json::string(code).stringify()
+        }
+      } else {
+        target.index.to_string()
+      }
     } else if kind(def, "CancelEventDefinition") ||
       kind(def, "CompensateEventDefinition") ||
       kind(def, "ErrorEventDefinition") ||
@@ -408,6 +424,20 @@ fn check_advanced(
   }
   for e in doc.entries {
     guard active.contains(e.index) else { continue }
+    if kind(e, "Process") &&
+      attr(e, "processType") == "Public" &&
+      is_true(doc, e, "isExecutable") {
+      report("public-executable", e, "A public process cannot be executable")
+    }
+    if is_a(doc, e, "ResourceRole") {
+      check_resource_assignment(doc, e, report, warn)
+    }
+    if kind(e, "InputOutputSpecification") {
+      check_port_membership(doc, e, report)
+    }
+    if kind(e, "LaneSet") {
+      check_lane_partitions(doc, e, report)
+    }
     if kind(e, "Process") || is_a(doc, e, "SubProcess") {
       check_process_scope(doc, e, report)
     }
@@ -458,8 +488,10 @@ fn check_advanced(
       }
       if !defs.is_empty() && !unresolved {
         check_handler(doc, e, defs, handlers, report)
+        check_event_data(doc, e, defs, report)
       }
       for def in defs {
+        check_throw_code(doc, e, def, report)
         if kind(def, "CompensateEventDefinition") {
           check_compensation(doc, e, def, associations, compensable, report)
         }

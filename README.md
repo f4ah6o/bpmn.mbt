@@ -144,6 +144,37 @@ else console.log(report.valid, report.diagnostics);
 
 `validateDiagram(doc)` also works independently without the schema peer. It checks authored DI and accepts documents without diagrams. See [process modeling evidence and limits](compat/process-modeling.md) and the [semantic command inventory](compat/model-schema.md).
 
+### Inspect and edit a model
+
+In the Workbench, choose **Edit model** to find semantic elements, edit attributes or child content, and reorder or remove siblings. Existing IDs use a rename command to update references. Use the canvas to place shapes.
+
+The `@f12o/bpmn/catalog` entry point exposes `modelType(tag, parentKind, xsiType)` and `availableChildren(parentKind, existingTags)`. Paths start at definitions and count siblings with the same XML tag from zero.
+
+```js
+const editor = bpmn.createEditor(bpmn.parse(xml));
+try {
+  const path = [{ tag: 'process', index: 0 }];
+  const state = editor.apply({
+    type: 'createModelElement', path,
+    element: { tag: 'documentation', text: 'Reviewed by operations' }
+  });
+  console.log(state.xml);
+} finally {
+  editor.dispose();
+}
+```
+
+### Check external references offline
+
+Pass the files you trust to the validator. Locations and namespaces are keys. No URL is fetched. Passing an empty catalog enables missing import diagnostics. Omitting the option retains single-document checks.
+
+```js
+const imports = { 'lib.bpmn': libraryXml, 'items.xsd': schemaXml };
+const report = await validateModel(bpmn, { xml }, { imports, baseURI: 'main.bpmn' });
+```
+
+Use `validateImports` from `@f12o/bpmn/imports` for linking alone. The catalog supports BPMN definitions, XML Schema 1.0 symbols and WSDL 2.0 symbols. Contextual semantic checks run on the root model. Review warnings and validate each external resource in its own environment. See [exchange sessions](compat/miwg.md) for third-party editing and change auditing.
+
 Use `validateSemantics(doc)` or `editor.validateSemantics()` to check graph constraints after editing. Diagnostics include an element ID when available. A draft may be incomplete, so the editor does not reject every intermediate violation. Check parse diagnostics for unresolved references, `@f12o/bpmn/schema` for XSD constraints, and `lint` for configurable modeling recommendations.
 
 ```js

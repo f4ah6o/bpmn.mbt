@@ -52,7 +52,7 @@ function stable(doc) {
   return xml;
 }
 
-async function check(page, source) {
+async function check(page, source, file) {
   const doc = bpmn.parse(source);
   const xml = stable(doc);
   const sourceSchema = await validateSchema({ xml: source });
@@ -74,18 +74,34 @@ async function check(page, source) {
     .map(e => e.id));
   const { id } = bpmn.draw(doc).shapes.find(s => taskIds.has(s.id) && direct.visible.includes(s.id));
   const editor = bpmn.createEditor(doc);
-  let protectedCount;
+  let protectedCount, protectedAttributeCount;
   try {
     const changed = editor.apply({ type: 'setName', id, name: 'MIWG library edit' });
     const libraryXml = stable(changed);
     const edit = { id, previous: 'MIWG library edit', name: 'MIWG browser edit' };
     const edited = await modelerRoundtrip(page, libraryXml, edit);
-    const temporary = await page.evaluate(value => {
-      window.exchange = window.prepareExchange(value);
-      return { xml: window.exchange.xml, count: window.exchange.protectedCount };
-    }, libraryXml);
+    const exchange = protectVendorAttributes => page.evaluate(([value, protectVendorAttributes]) => {
+      window.exchange = window.prepareExchange(value, { protectVendorAttributes });
+      return {
+        xml: window.exchange.xml, count: window.exchange.protectedCount,
+        attributes: window.exchange.protectedAttributeCount,
+      };
+    }, [libraryXml, protectVendorAttributes]);
+    let temporary = await exchange(true);
+    if (file === 'C.7.0.bpmn') {
+      // The pinned Modeler removes this edge and its label on export.
+      // Both own vendor data, so a protected import must fail closed.
+      const external = await modelerRoundtrip(page, temporary.xml, edit);
+      const edge = '_985753e3-a4ce-486b-908a-509d382259ed';
+      assert.ok(temporary.xml.includes(edge) && !external.xml.includes(edge));
+      await assert.rejects(page.evaluate(value => window.exchange.restore(value), external.xml),
+        new RegExp('Missing or ambiguous extension owner: ' + edge));
+      // Independently exercise the previous extension-subtree-only contract.
+      temporary = await exchange(false);
+    }
     protectedCount = temporary.count;
-    if (protectedCount) {
+    protectedAttributeCount = temporary.attributes;
+    if (protectedCount || protectedAttributeCount) {
       const external = await modelerRoundtrip(page, temporary.xml, edit);
       const restored = await page.evaluate(value => window.exchange.restore(value), external.xml);
       assert.ok((await validateSchema({ xml: restored })).valid, 'invalid restored exchange');
@@ -107,7 +123,7 @@ async function check(page, source) {
   return {
     diagrams: doc.diagramIds.length, extraDiagrams: actual.diagrams - doc.diagramIds.length, elements: doc.model.elements.length,
     sourceXsd: sourceSchema.valid, outputXsd: outputSchema.valid,
-    protectedCount, modelerXsd: modelerSchema.valid, modelerWarnings: actual.warnings.length, modelerChanges: changes(doc, imported),
+    protectedCount, protectedAttributeCount, modelerXsd: modelerSchema.valid, modelerWarnings: actual.warnings.length, modelerChanges: changes(doc, imported),
   };
 }
 
@@ -120,7 +136,7 @@ try {
   for (const [file, hash] of Object.entries(manifest.files)) {
     const xml = await reference(file, hash);
     try {
-      rows.push({ file, ...await check(page, xml) });
+      rows.push({ file, ...await check(page, xml, file) });
     } catch (error) {
       console.error(file, error.message.slice(0, 450));
       process.exitCode = 1;

@@ -134,6 +134,15 @@ fn check_task_contract(
         return
       }
       for i, element in actual {
+        if (name == "InputSet" || name == "OutputSet") &&
+          call_set_signature(doc, element) is Some(current) &&
+          call_set_signature(doc, required[i]) is Some(expected) &&
+          current != expected {
+          report(
+            "call-set", task, "The input and output sets must refer to the same corresponding ports as the called element",
+          )
+          return
+        }
         if is_true(doc, element, "isCollection") !=
           is_true(doc, required[i], "isCollection") ||
           (
@@ -221,6 +230,224 @@ fn check_task_contract(
       incompatible_items(doc, a, b) {
       issue(
         "task-message-type", task, "The task data item must have the message item type",
+      )
+    }
+  }
+}
+
+///|
+/// §10.8. Each nested lane set defines its own partition. Only compare
+/// declared types. A missing or unresolved type provides no such evidence.
+fn check_lane_partitions(
+  doc : Document,
+  lanes : Entry,
+  report : Report,
+) -> Unit {
+  let mut common : String? = None
+  for lane in children_of(doc, lanes, "Lane") {
+    let embedded = doc
+      .children(lane)
+      .iter()
+      .find_first(child => {
+        child.node.uri == @model.bpmn &&
+        child.node.name_part == "partitionElement"
+      })
+    let partition = match endpoint(doc, lane, "partitionElementRef") {
+      Some(target) => Some(target)
+      None => embedded
+    }
+    guard partition is Some(item) && !kind(item, "BaseElement") else {
+      continue
+    }
+    if common is Some(expected) && expected != item.kind {
+      report(
+        "lane-partition-type", lane, "Partition elements in a lane set must have the same type",
+      )
+    } else {
+      common = Some(item.kind)
+    }
+  }
+}
+
+///|
+/// §10.3.6. Compare set membership by the position and kind of each
+/// referenced port, since local identifiers differ across call boundaries.
+fn call_set_signature(doc : Document, io_set : Entry) -> Array[String]? {
+  guard doc.parent(io_set) is Some(io) else { return None }
+  let result = []
+  for r in doc.references_from(io_set) {
+    guard r.descriptor.uri == @model.bpmn else { continue }
+    guard r.target is Some(port) && port.parent == Some(io.index) else {
+      return None
+    }
+    let mut position = 0
+    for sibling in doc.children(io) {
+      if sibling.index == port.index {
+        break
+      }
+      if sibling.kind == port.kind {
+        position += 1
+      }
+    }
+    result.push("\{r.property}:\{port.kind}:\{position}")
+  }
+  result.sort()
+  Some(result)
+}
+
+///|
+/// The Error and Escalation tables in §8 distinguish a throw from an unqualified catch.
+/// A referenced declaration may be shared by executable and descriptive
+/// processes, so assess this requirement at each use.
+fn check_throw_code(
+  doc : Document,
+  event : Entry,
+  def : Entry,
+  report : Report,
+) -> Unit {
+  let (key, field) = match def.kind {
+    "bpmn:ErrorEventDefinition" => ("errorRef", "errorCode")
+    "bpmn:EscalationEventDefinition" => ("escalationRef", "escalationCode")
+    _ => return
+  }
+  guard is_a(doc, event, "ThrowEvent") && in_executable_process(doc, event) else {
+    return
+  }
+  if attr(def, key) == "" ||
+    (
+      endpoint(doc, def, key) is Some(decl) &&
+      attr(decl, field).trim().is_empty()
+    ) {
+    report(
+      "throw-code",
+      event,
+      "An executable throw requires a declaration with " + field,
+    )
+  }
+}
+
+///|
+/// §10.4.1. Empty input and output sets are legal. A declared port,
+/// however, must participate in at least one set of the matching direction.
+fn check_port_membership(doc : Document, io : Entry, report : Report) -> Unit {
+  let members : Set[Int32] = Set([])
+  for item in doc.children(io) {
+    guard kind(item, "InputSet") || kind(item, "OutputSet") else { continue }
+    let input = kind(item, "InputSet")
+    let property = if input { "dataInputRefs" } else { "dataOutputRefs" }
+    for r in doc.references_from(item) {
+      if r.descriptor.uri == @model.bpmn &&
+        r.property == property &&
+        r.target is Some(port) &&
+        port.parent == Some(io.index) &&
+        kind(port, if input { "DataInput" } else { "DataOutput" }) {
+        members.insert(port.index)
+      }
+    }
+  }
+  for port in doc.children(io) {
+    if (kind(port, "DataInput") || kind(port, "DataOutput")) &&
+      !members.contains(port.index) {
+      report(
+        "io-unused-port", port, "Each declared input or output must belong to a corresponding set",
+      )
+    }
+  }
+}
+
+///|
+/// §10.4.1 Events. The order of the definitions determines the order
+/// of the ports, including positions occupied by untyped triggers.
+fn check_event_data(
+  doc : Document,
+  event : Entry,
+  defs : Array[Entry],
+  report : Report,
+) -> Unit {
+  let ports = children_of(
+    doc,
+    event,
+    if is_a(doc, event, "ThrowEvent") {
+      "DataInput"
+    } else {
+      "DataOutput"
+    },
+  )
+  for i, def in defs {
+    let key = match def.kind {
+      "bpmn:MessageEventDefinition" => "messageRef"
+      "bpmn:ErrorEventDefinition" => "errorRef"
+      "bpmn:EscalationEventDefinition" => "escalationRef"
+      "bpmn:SignalEventDefinition" => "signalRef"
+      _ => continue
+    }
+    guard endpoint(doc, def, key) is Some(payload) &&
+      endpoint(
+        doc,
+        payload,
+        if kind(payload, "Message") {
+          "itemRef"
+        } else {
+          "structureRef"
+        },
+      )
+      is Some(expected) else {
+      continue
+    }
+    if defs.length() > 1 && ports.length() != defs.length() {
+      report(
+        "event-port-count", event, "A multiple event with typed payloads needs one data port per trigger",
+      )
+      return
+    }
+    if ports.get(i) is Some(port) &&
+      (
+        attr(port, "itemSubjectRef") == "" ||
+        (
+          endpoint(doc, port, "itemSubjectRef") is Some(actual) &&
+          incompatible_items(doc, actual, expected)
+        )
+      ) {
+      report(
+        "event-port-type", port, "The data port must match the payload type of the corresponding trigger",
+      )
+    }
+  }
+}
+
+///|
+/// §10.3.1. Resource bindings belong to the referenced resource. Expressions
+/// may compute assignments dynamically; only their presence is checkable here.
+fn check_resource_assignment(
+  doc : Document,
+  role : Entry,
+  report : Report,
+  warn : Report,
+) -> Unit {
+  let link = @graph.reference_child(doc, role, "resourceRef")
+  for assignment in children_of(doc, role, "ResourceAssignmentExpression") {
+    if link is Some(_) {
+      warn(
+        "resource-choice", role, "Use a resource reference or an assignment expression, not both",
+      )
+    }
+    if children_of(doc, assignment, "Expression").is_empty() {
+      report(
+        "resource-expression", assignment, "A resource assignment requires an expression",
+      )
+    }
+  }
+  for binding in children_of(doc, role, "ResourceParameterBinding") {
+    if link is None {
+      report(
+        "resource-binding", binding, "A parameter binding needs a resource reference",
+      )
+    } else if link is Some(child) &&
+      @graph.resolve_child_ref(doc, child) is Some(resource) &&
+      endpoint(doc, binding, "parameterRef") is Some(parameter) &&
+      parameter.parent != Some(resource.index) {
+      report(
+        "resource-binding", binding, "The bound parameter must belong to the selected resource",
       )
     }
   }

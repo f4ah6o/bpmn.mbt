@@ -101,6 +101,8 @@ export interface ModelElement {
 export type ModelPath = readonly { tag: ModelTag; index?: number }[];
 
 export type Command =
+  | { type: 'removeModelElement'; path: ModelPath }
+  | { type: 'moveModelElement'; path: ModelPath; index: number }
   | { type: 'createModelElement'; parent?: string; path?: ModelPath; element: ModelElement }
   | { type: 'updateModelElement'; id?: string; path?: ModelPath; attributes?: Readonly<Record<string, string | null>>; text?: string }
   /** DataInput and DataOutput use the parent Process or SubProcess IO. Specify zero-based ioSetIndex for multiple sets. */

@@ -148,3 +148,100 @@ test('anonymous extension owners recover without IDs and cannot become dangling 
   }, source);
   expect(result).toEqual([true, false, 'Reference to a temporary exchange ID']);
 });
+
+const attributes = source
+  .replace('id="Task_A"', 'id="Task_A" miwg:name="Private" miwg:kind="kind:Report"')
+  .replace('id="Shape_Task_A"', 'id="Shape_Task_A" miwg:color="red"')
+  .replace('id="Definitions_MiwgFixture"', 'id="Definitions_MiwgFixture" miwg:version="1"');
+
+test('real Modeler rename protects vendor attributes on definitions, tasks and shapes', async ({ page }) => {
+  const temp = await page.evaluate(xml => {
+    window.exchange = window.prepareExchange(xml);
+    return { xml: window.exchange.xml, count: window.exchange.protectedAttributeCount };
+  }, attributes);
+  expect(temp.count).toBe(4);
+  expect(temp.xml).not.toContain('Private');
+  expect((await validateSchema(temp)).errors).toEqual([]);
+  const external = await modelerRoundtrip(page, temp.xml, {
+    id: 'Task_A', previous: 'Review Alpha', name: 'Approval',
+  });
+  expect(external.warnings).toEqual([]);
+  const restored = await page.evaluate(xml => {
+    const result = window.exchange.restore(xml, { expectedRenames: { Task_A: 'Approval' } });
+    const doc = new DOMParser().parseFromString(result, 'application/xml');
+    const ns = 'urn:example:miwg:extension';
+    const task = doc.getElementById('Task_A');
+    return { xml: result, values: [task.getAttribute('name'), task.getAttributeNS(ns, 'name'),
+      task.getAttributeNS(ns, 'kind'), task.lookupNamespaceURI('kind'),
+      doc.documentElement.getAttributeNS(ns, 'version'),
+      doc.getElementById('Shape_Task_A').getAttributeNS(ns, 'color')] };
+  }, external.xml);
+  expect(restored.values).toEqual(['Approval', 'Private', 'kind:Report', 'urn:example:kind', '1', 'red']);
+  expect(restored.xml).not.toContain('urn:f12o:bpmn:exchange:1');
+  expect((await validateSchema(restored)).errors).toEqual([]);
+});
+
+test('reject dropped, duplicated or moved attribute markers, namespace conflicts and competing writes', async ({ page }) => {
+  const errors = await page.evaluate(xml => {
+    const slot = 'urn:f12o:bpmn:exchange:1';
+    const session = window.prepareExchange(xml);
+    const mutations = [
+      a => a.removeAttributeNS(slot, 'attributes'),
+      (a, b) => b.setAttributeNS(slot, 'm:attributes', a.getAttributeNS(slot, 'attributes')),
+      (a, b) => { b.setAttributeNS(slot, 'm:attributes', a.getAttributeNS(slot, 'attributes'));
+        a.removeAttributeNS(slot, 'attributes'); },
+      (a, b) => b.id = a.id,
+      a => a.setAttributeNS('urn:example:miwg:extension', 'v:name', 'Overwritten'),
+      a => a.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:kind', 'urn:different'),
+    ];
+    return mutations.map(mutate => {
+      const doc = new DOMParser().parseFromString(session.xml, 'application/xml');
+      mutate(doc.getElementById('Task_A'), doc.getElementById('Task_B'));
+      try { session.restore(new XMLSerializer().serializeToString(doc)); return null; }
+      catch (error) { return error.message; }
+    });
+  }, attributes);
+  expect(errors).toEqual(['An attribute marker was lost', 'Unknown, duplicated or moved attribute marker',
+    'Unknown, duplicated or moved attribute marker', 'Missing or ambiguous extension owner: Task_A',
+    'Conflicting vendor attribute', 'Conflicting vendor namespace binding']);
+});
+
+test('strict rename audit catches unrelated data loss even without vendor data', async ({ page }) => {
+  const original = source.replace(/<extensionElements>[\s\S]*?<\/extensionElements>/, '')
+    .replace('<incoming>Flow_A_Start_Task', '<documentation>Keep me</documentation><incoming>Flow_A_Start_Task');
+  const errors = await page.evaluate(xml => {
+    const session = window.prepareExchange(xml);
+    const options = { expectedRenames: { Task_B: 'Edited' } };
+    const good = xml.replace('name="Check Beta"', 'name="Edited"');
+    session.restore(good.replace('Keep me', '<![CDATA[Keep me]]>'), options);
+    return [
+      xml,
+      good.replace('Keep me', ''),
+      good.replace('name="Review Alpha"', 'name="Surprise"'),
+      good.replace('x="120.25"', 'x="120"'),
+      good.replace('targetRef="Task_A"', 'targetRef="Task_B"'),
+      good.replace(/<bpmndi:BPMNDiagram[\s\S]*?<\/bpmndi:BPMNDiagram>/, ''),
+    ].map(result => {
+      try { session.restore(result, options); return null; }
+      catch (error) { return error.message; }
+    });
+  }, original);
+  expect(errors).toEqual(Array(6).fill('Unexpected changes outside the requested BPMN renames'));
+});
+
+test('a descriptor-free XML editor can rename namespace prefixes and reorder attributes', async ({ page }) => {
+  const result = await page.evaluate(xml => {
+    const session = window.prepareExchange(xml);
+    const edited = session.xml.replaceAll('miwg:', 'vendor:').replaceAll('xmlns:miwg=', 'xmlns:vendor=')
+      .replace('id="Task_B" name="Check Beta"', 'name="Edited" id="Task_B"');
+    const options = { expectedRenames: { Task_B: 'Edited' } };
+    const restored = session.restore(edited, options);
+    const dom = new DOMParser().parseFromString(restored, 'application/xml');
+    const owner = dom.getElementById('Task_A');
+    const opts = window.prepareExchange(xml, { protectVendorAttributes: false });
+    return [owner.getAttributeNS('urn:example:miwg:extension', 'name'),
+      owner.lookupNamespaceURI('kind'), dom.getElementById('Task_B').getAttribute('name'),
+      opts.protectedAttributeCount, opts.protectedCount, opts.xml.includes('Private')];
+  }, attributes);
+  expect(result).toEqual(['Private', 'urn:example:kind', 'Edited', 0, 1, true]);
+});

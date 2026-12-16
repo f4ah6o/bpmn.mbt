@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 import { validateSchema } from '../dist/bindings/schema.mjs';
+import { modelCatalog, modelType } from '../dist/bindings/catalog.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
 const xml = '<m:definitions xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:semantic"/>';
@@ -108,6 +109,152 @@ for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
       const checked = await validateSchema(state);
       assert.equal(checked.valid, true, JSON.stringify(checked.errors));
       assert.equal(editor.undo().xml, api.parse(xml).xml);
+      assert.equal(editor.redo().xml, state.xml);
+    } finally { editor.dispose(); }
+  });
+}
+
+// Use preexisting targets for attributes which refer to declarations that
+// would otherwise occur later in this synthetic fixture. This checks XML
+// typing and references, not the behavioral consistency of the dummy graph.
+const seed = `<m:definitions xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  targetNamespace="urn:semantic" xmlns:ext="urn:ext">
+  <m:process id="Existing">
+    <m:task id="Source"/><m:task id="Destination"/>
+    <m:sequenceFlow id="ExistingFlow" sourceRef="Source" targetRef="Destination"/>
+  </m:process>
+  <m:choreography id="ExistingChoreography"/>
+  <m:collaboration id="ExistingCollaboration"><m:participant id="ExistingParticipant"/></m:collaboration>
+  <m:signal id="ExistingSignal"/><m:error id="ExistingError"/><m:escalation id="ExistingEscalation"/>
+  <m:signalEventDefinition id="ExistingDefinition"/>
+</m:definitions>`;
+const references = {
+  default: 'ExistingFlow', calledElement: 'Existing', calledChoreographyRef: 'ExistingChoreography',
+  calledCollaborationRef: 'ExistingCollaboration', activityRef: 'Source', type: 'Item',
+  itemSubjectRef: 'Item', structureRef: 'Item', errorRef: 'ExistingError', escalationRef: 'ExistingEscalation',
+  definition: 'ext:Declaration', evaluatesToTypeRef: 'Item', initiatingParticipantRef: 'ExistingParticipant',
+  implementationRef: 'ext:Implementation', partitionElementRef: 'Source', messageRef: 'M',
+  oneBehaviorEventRef: 'ExistingDefinition', noneBehaviorEventRef: 'ExistingDefinition',
+  processRef: 'Existing', definitionalCollaborationRef: 'ExistingCollaboration', operationRef: 'Op',
+  signalRef: 'ExistingSignal',
+};
+
+function allAttributesFixture() {
+  const kinds = new Set();
+  const roles = new Set();
+  const fields = new Set();
+  const invalid = new Map();
+  let serial = 0;
+  function fill(element, parentKind) {
+    const { tag, xsiType } = element;
+    const info = modelType(tag, parentKind, xsiType);
+    assert(info && !info.abstract, tag + ' in ' + parentKind);
+    kinds.add(info.kind);
+    if (parentKind) roles.add(tag);
+    const attributes = { ...element.attributes };
+    for (const attr of info.attributes) {
+      const { name, type, values, defaultValue } = attr;
+      fields.add(info.kind + '.' + name);
+      if (Object.hasOwn(attributes, name)) continue;
+      if (type === 'xsd:ID') attributes[name] = 'Generated_' + (++serial);
+      else if (type === 'xsd:IDREF' || type === 'xsd:QName') {
+        assert(Object.hasOwn(references, name), name);
+        attributes[name] = references[name];
+      } else if (type === 'xsd:int' || type === 'xsd:integer') attributes[name] = '2';
+      else attributes[name] = defaultValue ?? values[0] ?? 'urn:sample';
+    }
+    for (const attr of info.attributes) {
+      const location = tag === 'import' ? { path: [{ tag }] } : { id: attributes.id };
+      const update = value => ({ type: 'updateModelElement', ...location, attributes: { [attr.name]: value } });
+      if (attr.required) invalid.set(info.kind + '.' + attr.name, update(null));
+      if (attr.values.length) invalid.set('enum:' + attr.type, update('not-a-member'));
+    }
+    return { ...element, attributes, children: (element.children ?? []).map(child => fill(child, info.kind)) };
+  }
+
+  // These two concrete XSD types have abstract moddle descriptors and no
+  // directly usable global particle. Exercise them in a tBaseElement role.
+  const extra = node('process', {}, node('laneSet', {},
+    node('lane', {}, body('flowNodeRef', 'RoleTask')),
+    ...['tCallableElement', 'tGateway'].map(xsiType =>
+      node('lane', {}, { tag: 'partitionElement', xsiType }))),
+    body('supports', 'Existing'), body('supportedInterfaceRef', 'API'),
+    node('scriptTask', { id: 'RoleTask' }, body('script', 'example()'), body('outgoing', 'Route'),
+      body('categoryValueRef', 'CV'),
+      node('multiInstanceLoopCharacteristics', {},
+        body('loopCardinality', '3'), body('completionCondition', 'false'),
+        body('loopDataInputRef', 'In'), body('loopDataOutputRef', 'Out'),
+        node('inputDataItem'), node('outputDataItem'),
+        node('complexBehaviorDefinition', {}, body('condition', 'ok'), node('event'))),
+      node('dataInputAssociation', {}, body('targetRef', 'In'), body('transformation', 'example')),
+      node('ioSpecification', {},
+        node('inputSet', {}, body('optionalInputRefs', 'In'), body('whileExecutingInputRefs', 'In'),
+          body('outputSetRefs', 'OS')),
+        node('outputSet', {}, body('optionalOutputRefs', 'Out'), body('whileExecutingOutputRefs', 'Out'),
+          body('inputSetRefs', 'IS')))),
+    node('complexGateway', { id: 'Gate' }, body('incoming', 'Route'), body('activationCondition', 'ok')),
+    node('sequenceFlow', { id: 'Route', sourceRef: 'RoleTask', targetRef: 'Gate' }, body('conditionExpression', 'ok')),
+    node('endEvent', {}, body('eventDefinitionRef', 'ExistingDefinition')));
+  const root = fill(node('definitions', { targetNamespace: 'urn:semantic' }, ...elements,
+    node('endPoint', { id: 'Endpoint' }),
+    node('interface', { id: 'API', name: 'API' }, node('operation', { name: 'Example' },
+      body('inMessageRef', 'M'), body('outMessageRef', 'M'), body('errorRef', 'ExistingError'))),
+    node('collaboration', {}, body('choreographyRef', 'ExistingChoreography'),
+      node('participant', {}, body('interfaceRef', 'API'), body('endPointRef', 'Endpoint'))),
+    node('messageEventDefinition', {}, body('operationRef', 'Op')),
+    node('timerEventDefinition', {}, body('timeDate', '2030-01-01T00:00:00Z')),
+    node('timerEventDefinition', {}, body('timeCycle', 'R2/PT2M')),
+    extra));
+  const tags = new Set(Object.values(modelCatalog).flatMap(info => info.children.map(child => child.tag)));
+  assert.deepEqual([...tags].filter(tag => !roles.has(tag)), []);
+  const concrete = Object.values(modelCatalog).filter(type => !type.abstract);
+  assert.deepEqual(concrete.filter(info => !kinds.has(info.kind)).map(info => info.kind), []);
+  assert.equal(fields.size, concrete.reduce((sum, info) => sum + info.attributes.length, 0));
+  const commands = [
+    { type: 'updateModelElement', attributes: root.attributes },
+    ...root.children.map(create),
+  ];
+  return { commands, invalid, root };
+}
+
+function assertRoundTrip(root, elements) {
+  const keys = (tag, attrs) => JSON.stringify([tag, Object.entries(attrs).sort(([a], [b]) => a.localeCompare(b))]);
+  const emitted = new Map();
+  for (const item of elements) {
+    const attributes = Object.fromEntries(item.attributes.filter(attr => !attr.uri).map(attr => [attr.name, attr.value]));
+    const key = keys(item.tag, attributes);
+    emitted.set(key, (emitted.get(key) ?? 0) + 1);
+  }
+  function visit(node) {
+    const key = keys(node.tag, node.attributes);
+    assert(emitted.get(key) > 0, 'Missing serialized element or attribute: ' + key);
+    emitted.set(key, emitted.get(key) - 1);
+    node.children.forEach(visit);
+  }
+  visit(root);
+}
+
+for (const [runtime, api] of Object.entries({ js: bpmn, wasm })) {
+  test('catalog covers all concrete XSD types and inherited attributes · ' + runtime, async () => {
+    const editor = api.createEditor(api.parse(seed));
+    try {
+      const { commands, invalid, root } = allAttributesFixture();
+      const state = editor.applyBatch(commands);
+      const checked = await validateSchema(state);
+      assert.equal(checked.valid, true, JSON.stringify(checked.errors));
+      assertRoundTrip(root, api.parse(state.xml).model.elements);
+      // ioBinding has an inherited XML ID even though the upstream
+      // descriptor lacks the BaseElement superclass.
+      const bindingId = state.model.elements.find(node => node.tag === 'ioBinding').id;
+      assert(bindingId);
+      assert.throws(() => editor.apply(create(node('signal', { id: bindingId }))),
+        error => error.diagnostic?.code === 'duplicate-id');
+      assert.equal(invalid.size, 42);
+      for (const [field, command] of invalid) {
+        assert.throws(() => editor.apply(command), error => error.diagnostic?.code === 'invalid-model-element', field);
+      }
+      assert.equal(editor.state().xml, state.xml);
+      assert.equal(editor.undo().xml, api.parse(seed).xml);
       assert.equal(editor.redo().xml, state.xml);
     } finally { editor.dispose(); }
   });

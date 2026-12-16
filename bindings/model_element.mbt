@@ -79,6 +79,19 @@ fn model_element_command(
     }
     path.push((tag, offset))
   }
+  match element_string(args, "type") {
+    Some("removeModelElement") => return RemoveModelElement(path~)
+    Some("moveModelElement") => {
+      guard fields.get("index") is Some(Number(n, ..)) &&
+        n >= 0 &&
+        n <= 2147483647.0 &&
+        n.to_int().to_double() == n else {
+        raise invalid_element_args()
+      }
+      return MoveModelElement(path~, index=n.to_int())
+    }
+    _ => ()
+  }
   if create {
     let element = model_element_arg(@schema.get(args, "element"), 1)
     return CreateModelElement(
