@@ -62,7 +62,19 @@ async function check(page, source, file) {
   const errors = doc.diagnostics.filter(d => d.severity === 'error');
   assert.equal(errors.length, 0, JSON.stringify(errors.slice(0, 2)));
   assert.deepEqual(bpmn.validateDiagram(doc), []);
-  assert.deepEqual(bpmn.validateSemantics(doc).filter(d => d.severity === 'error'), []);
+  const errorsFor = model => bpmn.validateSemantics(model)
+    .filter(d => d.severity === 'error').map(d => [d.code, d.element_id]).sort();
+  if (file === 'C.8.1.bpmn') {
+    // §10.9. Match the exact affected IDs in the pinned source, then
+    // isolate the cause in memory without touching the interchange paths.
+    const affected = Array.from(source.matchAll(/<semantic:sequenceFlow [^>]*isImmediate="false"[^>]*>/g),
+      ([tag]) => ['sequence-immediate', tag.match(/ id="([^"]+)"/)[1]]);
+    assert.equal(affected.length, 16);
+    assert.deepEqual(errorsFor(doc), affected.sort());
+    assert.deepEqual(errorsFor(bpmn.parse(source.replaceAll('isImmediate="false"', 'isImmediate="true"'))), []);
+  } else {
+    assert.deepEqual(errorsFor(doc), []);
+  }
   const direct = await modelerRoundtrip(page, source);
   const actual = await modelerRoundtrip(page, xml);
   const imported = bpmn.parse(actual.xml);

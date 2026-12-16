@@ -35,7 +35,29 @@ const write = (type, source) => xml(`<dataStoreReference id="Destination" dataSt
   '<itemDefinition id="TypeA"/><itemDefinition id="TypeB"/><dataStore id="Store" itemSubjectRef="TypeA"/>');
 const direct = '<sourceRef>Result</sourceRef><targetRef>Destination</targetRef>';
 const noSource = '<targetRef>Destination</targetRef>';
+const imported = type => xml("", `<import namespace="urn:catalog" location="types.xsd" importType="${type}"/>`);
+const immediate = (value, executable = "true") => xml(`<subProcess id="Sub">
+  <task id="S"/><task id="T"/><sequenceFlow id="Edge" sourceRef="S" targetRef="T" ${value}/></subProcess>`)
+  .replace('<process id="p"', `<process id="p" isExecutable="${executable}"`);
+const itemType = (type, collection) => `<itemDefinition id="Type" xmlns:s="http://www.w3.org/2001/XMLSchema"
+  xmlns:ext="urn:external" structureRef="${type}" isCollection="${collection}"/>`;
+const condition = (type, collection = false) => xml(`<task id="S"/><task id="T"/><task id="U"/>
+  <sequenceFlow id="Edge" sourceRef="S" targetRef="T">
+    <conditionExpression xmlns:m="http://www.omg.org/spec/BPMN/20100524/MODEL"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="m:tFormalExpression"
+      evaluatesToTypeRef="Type">true()</conditionExpression>
+  </sequenceFlow><sequenceFlow id="Else" sourceRef="S" targetRef="U"/>`, itemType(type, collection));
+
 const cases = [
+  ["import-type-uri", imported("types/schema"), imported("http://www.w3.org/2001/XMLSchema")],
+  ["import-type-uri", imported("urn:domain#part"), imported("urn:domain")],
+  ["item-collection-type", xml("", itemType("s:IDREF", true)), xml("", itemType("s:IDREFS", true))],
+  ["item-collection-type", xml("", itemType("s:string", true)), xml("", itemType("ext:string", true))],
+  ["sequence-immediate", immediate('isImmediate="false"'), immediate('isImmediate="false"', "false")],
+  ["sequence-immediate", immediate('isImmediate="0"'), immediate('isImmediate="1"')],
+  ["sequence-immediate", immediate('isImmediate="false"'), immediate("")],
+  ["sequence-condition-type", condition("s:int"), condition("s:boolean")],
+  ["sequence-condition-type", condition("s:IDREFS", true), condition("ext:predicate")],
   ["data-transformation", write("TypeB", direct), write("TypeA", direct)],
   ["data-source", write("TypeA", noSource), write("TypeA", noSource + '<transformation>constant()</transformation>')],
   ["data-source", write("TypeA", noSource), write("TypeA", noSource + '<assignment><from>1</from><to>field</to></assignment>')],
@@ -70,6 +92,10 @@ const cases = [
 ];
 
 const clauses = {
+  "import-type-uri": "8.2.2",
+  "item-collection-type": "8.4.10",
+  "sequence-immediate": "8.4.13",
+  "sequence-condition-type": "8.4.13",
   "language-uri": "8.2.1, 8.4.6",
   "text-format": "8.3.2, 8.4.1",
   "extension-definition": "8.3.3",

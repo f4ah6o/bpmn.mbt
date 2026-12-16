@@ -1,5 +1,6 @@
+import { checkSchemaConstraints } from './imports.xsd.mjs';
 import { invoke } from './core.mjs';
-import { XSD, WSDL, builtins, checkExternal, checkImplementations, indexExternal } from './imports.external.mjs';
+import { XSD, WSDL, WSDL11, builtins, checkExternal, checkImplementations, indexExternal } from './imports.external.mjs';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const LOCAL = 'bpmn://offline/';
@@ -35,7 +36,7 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
     diagnostics.push({ code, severity, message, location, namespace, element_id });
   }
 
-  function read(source, location, url, type = MODEL, adopted = '', inline) {
+  function read(source, location, url, type = MODEL, adopted = '', inline, legacy = false) {
     const input = sourceOf(source);
     if (typeof input?.xml !== 'string' || /<!DOCTYPE/i.test(input.xml)) {
       issue('import-document', 'Expected an XML document without a DOCTYPE', location);
@@ -49,6 +50,8 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
       issue('import-document', 'Invalid imported document: ' + diagnostic.code, location);
       return null;
     }
+    // A WSDL 1.1 import can point directly to an XML Schema (Note §2.1.2).
+    if (legacy && snapshot.type === XSD) type = XSD;
     if ((snapshot.type ?? MODEL) !== type) {
       issue('import-type', 'Imported document language does not match declaration', location);
       return null;
@@ -87,18 +90,21 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
       issue('import-declaration', 'Missing import namespace, type or include location', doc.location, namespace);
       continue;
     }
-    if (![MODEL, XSD, WSDL].includes(type)) {
-      issue('import-unsupported', 'Only BPMN, XSD and WSDL 2.0 declarations can be linked', doc.location, namespace, '', 'warning');
+    if (![MODEL, XSD, WSDL, WSDL11].includes(type)) {
+      issue('import-unsupported', 'Only BPMN, XSD and WSDL 1.1/2.0 declarations can be linked', doc.location, namespace, '', 'warning');
       continue;
     }
-    const url = entry.inline ? doc.url : location ? absolute(location, doc.url) : namespace;
+    const base = (entry.bases ?? []).reduce((url, part) => absolute(part, url), doc.url);
+    const url = entry.inline ? base : location ? absolute(location, base) : namespace;
     // A namespace fallback has a stable cache key even if a cyclic graph
     // spells the same document with different relative locations.
     const byLocation = locations.has(url) || url === rootURL;
     const catalogKey = byLocation ? url : 'namespace:' + namespace;
     // Chameleon schemas can contribute to different target namespaces.
     // Embedded schemas inherit the WSDL base URI, but have their own identity.
-    const key = entry.inline ? entry.inline : type === XSD ? JSON.stringify([catalogKey, namespace]) : catalogKey;
+    const legacy = doc.type === WSDL11 && type === WSDL11;
+    const schemaKey = JSON.stringify([catalogKey, namespace]);
+    let key = entry.inline ?? (type === XSD || (legacy && loaded.has(schemaKey)) ? schemaKey : catalogKey);
     const source = entry.inline ? doc.xml : byLocation ? locations.get(url)
       : entry.include ? undefined : catalog.get(namespace);
     const fresh = !loaded.has(key);
@@ -107,12 +113,15 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
       continue;
     }
     if (fresh) {
-      const path = url.startsWith(LOCAL) ? url.slice(LOCAL.length) : url;
-      loaded.set(key, read(source, path, url, type, type === XSD && entry.include ? namespace : '', entry.inline));
+      const path = entry.inline ? doc.location : url.startsWith(LOCAL) ? url.slice(LOCAL.length) : url;
+      const imported = read(source, path, url, type, type === XSD && entry.include ? namespace : '', entry.inline, legacy);
+      if (legacy && imported?.type === XSD) key = schemaKey;
+      loaded.set(key, imported);
     }
     const child = loaded.get(key);
     if (!child) continue;
-    if (child.type !== type) {
+    if (legacy && child.type === XSD) entry.type = XSD;
+    if (child.type !== entry.type) {
       issue('import-type', 'Imported document language does not match declaration', doc.location, namespace);
       continue;
     }
@@ -122,6 +131,7 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
     }
     if (!doc.dependencies.has(namespace)) doc.dependencies.set(namespace, new Set());
     doc.dependencies.get(namespace).add(child);
+    entry.target = child;
     if (entry.include) doc.includes.add(child);
     if (entry.inline) doc.inline.add(child);
     if (visiting.has(child)) {
@@ -134,7 +144,9 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
     }
   }
 
-  checkExternal([...loaded.values()].filter(d => d?.visited), issue);
+  const reachable = [...loaded.values()].filter(d => d?.visited);
+  checkExternal(reachable, issue);
+  checkSchemaConstraints(reachable.filter(d => d.type === XSD), issue);
 
   // XSD/WSDL includes expose declarations of the same namespace. Imports
   // of other namespaces do not re-export their symbols to a BPMN caller.

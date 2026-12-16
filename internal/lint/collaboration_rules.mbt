@@ -74,7 +74,10 @@ fn check_collaboration_rules(
       | "initiatingParticipantRef" => "collaboration-reference"
       _ => continue
     }
+    // A BPMN tag in extension content does not declare a usable target.
+    // Group category ownership has its own foundation diagnostic.
     if !doc.is_a(t, r.descriptor.kind) ||
+      (!active.contains(t.index) && r.property != "categoryValueRef") ||
       (r.property == "calledCollaborationRef" && is_a(doc, t, "Choreography")) {
       report(
         code,
@@ -94,9 +97,21 @@ fn check_collaboration_rules(
       } else {
         ancestor_of_type(doc, call, "Collaboration")
       }
-      if expected is Some(_) && t.parent != expected {
+      let wrong_role = if kind(call, "CallChoreography") &&
+        r.property == "outerParticipantRef" {
+        let parties = doc
+          .references_from(call)
+          .filter(p => p.property == "participantRef")
+        !parties.is_empty() &&
+        !parties.any(p => {
+          p.target is None || p.target.map(a => a.index) == Some(t.index)
+        })
+      } else {
+        false
+      }
+      if wrong_role || (expected is Some(_) && t.parent != expected) {
         report(
-          "participant-mapping", e, "Inner and outer participants must belong to the called and calling collaborations respectively",
+          "participant-mapping", e, "Use participants from the called model and the calling activity or conversation",
         )
       }
     } else if r.property == "dataObjectRef" && !data_visible(doc, e, t) {
@@ -254,14 +269,23 @@ fn check_data_association(
       doc.parent(t) is Some(spec) &&
       kind(spec, "InputOutputSpecification") &&
       doc.parent(spec) is Some(container) &&
-      kind(container, "Process") &&
-      (
-        kind(t, "DataInput") != input ||
-        ancestor_of_type(doc, e, "Process") != Some(container.index)
-      ) {
-      report(
-        "data-port", e, "Process inputs can only be read and process outputs can only be written within their process",
-      )
+      kind(container, "Process") {
+      // §10.4.2 permits a start to fill its process inputs and an end to
+      // consume its process outputs. This exception never crosses scopes.
+      let process_port = host.parent == Some(container.index) &&
+        (
+          (kind(host, "StartEvent") && !input && kind(t, "DataInput")) ||
+          (kind(host, "EndEvent") && input && kind(t, "DataOutput"))
+        )
+      if !process_port &&
+        (
+          kind(t, "DataInput") != input ||
+          ancestor_of_type(doc, e, "Process") != Some(container.index)
+        ) {
+        report(
+          "data-port", e, "Only a start can fill its own process inputs and only an end can read its own process outputs",
+        )
+      }
     }
   }
   if !has_child(e, "transformation") {
@@ -381,6 +405,7 @@ fn check_interactions(
         peers.get(e.index).unwrap_or([]),
         restrictions,
         report,
+        warn,
       )
     } else if kind(e, "Lane") &&
       endpoint(doc, e, "partitionElementRef") is Some(topic) &&
@@ -613,6 +638,7 @@ fn check_conversation_members(
   peers : Array[(Entry, Entry?)],
   restrictions : Map[(Int32, String), Array[Set[Int32]]],
   report : Report,
+  warn : Report,
 ) -> Unit {
   guard ancestor_of_type(doc, topic, "Collaboration") is Some(owner) else {
     return
@@ -689,6 +715,22 @@ fn check_conversation_members(
       return
     }
   }
+  for pair in peers {
+    guard pair is (link, Some(peer)) else { continue }
+    let candidates = interaction_owners(doc, doc.entries[owner], peer)
+    let choices = candidates.filter(p => {
+      listed.is_empty() || listed.contains(p.index)
+    })
+    if !candidates.is_empty() && choices.is_empty() {
+      report(
+        "conversation-participants", link, "Conversation link involves a participant outside its conversation",
+      )
+    } else if choices.length() > 1 {
+      warn(
+        "conversation-ownership-ambiguous", link, "Multiple participant pools can own this conversation link endpoint",
+      )
+    }
+  }
   if listed.is_empty() {
     return
   }
@@ -704,15 +746,6 @@ fn check_conversation_members(
           )
         }
       }
-    }
-  }
-  for pair in peers {
-    guard pair is (link, Some(peer)) else { continue }
-    let candidates = interaction_owners(doc, doc.entries[owner], peer)
-    if !candidates.is_empty() && !candidates.any(p => listed.contains(p.index)) {
-      report(
-        "conversation-participants", link, "Conversation link involves a participant outside its conversation",
-      )
     }
   }
   for flow in flows {

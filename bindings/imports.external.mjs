@@ -1,5 +1,8 @@
+import { checkWsdlProtocol, prepareWsdl11 } from './imports.wsdl.mjs';
+
 // Offline declaration linking only. No schema or extension code is executed.
 export const XSD = 'http://www.w3.org/2001/XMLSchema';
+export const WSDL11 = 'http://schemas.xmlsoap.org/wsdl/';
 export const WSDL = 'http://www.w3.org/TR/wsdl20/';
 export const builtins = new Set((
   'anyType anySimpleType string boolean decimal float double duration dateTime time date gYearMonth gYear gMonthDay ' +
@@ -25,23 +28,28 @@ export function indexExternal(tree, type, adopted = '') {
   const imports = [], ids = [], declarations = [];
   for (const node of children(tree)) {
     const { tag, attrs } = node;
-    if (tag === 'include' || tag === 'import') {
-      const include = tag === 'include';
-      imports.push({ type, include, namespace: include ? namespace : attrs.namespace ?? '',
+    // Apply each ancestor once. An embedded schema applies its own base
+    // when indexing its directives, after the WSDL and types bases.
+    const bases = [tree, node].flatMap(item => item.allAttrs
+      .filter(([key]) => key === 'xml:base').map(([, value]) => value));
+    if (tag === 'include' || tag === 'import' || (type === XSD && tag === 'redefine')) {
+      const include = tag !== 'import';
+      imports.push({ bases, type, include, redefine: tag === 'redefine', namespace: include ? namespace : attrs.namespace ?? '',
         location: (type === XSD ? attrs.schemaLocation : attrs.location) ?? '' });
-    } else if (type === WSDL && tag === 'types') {
+    } else if ((type === WSDL || type === WSDL11) && tag === 'types') {
       for (const schema of node.children.filter(c => c.uri === XSD && c.tag === 'schema')) {
-        imports.push({ type: XSD, namespace: schema.attrs.targetNamespace ?? '', inline: schema });
+        imports.push({ bases, type: XSD, namespace: schema.attrs.targetNamespace ?? '', inline: schema });
       }
     } else if (attrs.name) {
       declarations.push(node);
       if (type === XSD && ['complexType', 'simpleType', 'element'].includes(tag)) {
         ids.push([attrs.name, 'xsd:structure']);
-      } else if (type === WSDL) {
-        ids.push([attrs.name, 'wsdl:' + tag]);
-        const nested = tag === 'interface' ? 'operation' : tag === 'service' ? 'endpoint' : null;
+      } else if (type === WSDL || type === WSDL11) {
+        const iface = tag === (type === WSDL11 ? 'portType' : 'interface');
+        ids.push([attrs.name, 'wsdl:' + (iface ? 'interface' : tag)]);
+        const nested = iface ? 'operation' : tag === 'service' ? (type === WSDL11 ? 'port' : 'endpoint') : null;
         if (nested) for (const item of children(node, nested)) {
-          if (item.attrs.name) ids.push([item.attrs.name, 'wsdl:' + nested]);
+          if (item.attrs.name) ids.push([item.attrs.name, iface ? 'wsdl:operation' : 'wsdl:endpoint']);
         }
       }
     }
@@ -137,6 +145,7 @@ function checkWsdl(doc, resolve, issue) {
       if (!['operation', 'fault'].includes(ref.tag)) continue;
       const declaration = checkMember(ref, binding.port, ref.tag);
       if (!declaration) continue;
+      ref.declaration = declaration;
       if (bound.has(declaration)) fail('wsdl-duplicate', 'Duplicate binding member', binding);
       bound.add(declaration);
       if (ref.tag !== 'operation') continue;
@@ -170,7 +179,7 @@ function checkWsdl(doc, resolve, issue) {
 }
 
 export function checkExternal(docs, issue) {
-  const external = docs.filter(d => d.type === XSD || d.type === WSDL);
+  const external = docs.filter(d => d.type === XSD || d.type === WSDL || d.type === WSDL11);
   for (const doc of external) {
     doc.peers = new Set();
     doc.symbols = new Map();
@@ -190,7 +199,7 @@ export function checkExternal(docs, issue) {
   for (const doc of external) {
     doc.visible = closure([doc, ...[...doc.dependencies.values()].flatMap(s => [...s])], d => d.peers ?? []);
     // Imported schemas within an inline schema also supply message elements.
-    if (doc.type === WSDL) for (const schema of doc.inline) {
+    if (doc.type !== XSD) for (const schema of doc.inline) {
       for (const dep of schema.dependencies.values()) for (const item of dep) {
         for (const peer of closure([item], d => d.peers ?? [])) doc.visible.add(peer);
       }
@@ -227,6 +236,7 @@ export function checkExternal(docs, issue) {
       }
       checkSchema(doc, resolve, issue);
     }
+    else if (doc.type === WSDL11) prepareWsdl11(doc, resolve, issue);
     else for (const node of doc.declarations) {
       if (node.tag === 'interface') for (const parent of words(node.attrs.extends)) {
         const target = resolve(doc, node, parent, WSDL, 'interface', 'wsdl');
@@ -240,6 +250,7 @@ export function checkExternal(docs, issue) {
   const completed = new Set(), active = new Set();
   for (const doc of external) {
     if (doc.type === WSDL) checkWsdl(doc, resolve, issue);
+    if (doc.type !== XSD) checkWsdlProtocol(doc, resolve, issue);
     for (const node of doc.declarations) {
       if (completed.has(node)) continue;
       const stack = [{ node, done: false }];
@@ -266,13 +277,13 @@ export function checkExternal(docs, issue) {
 export function checkImplementations(doc, issue) {
   const interfaces = new Map();
   for (const ref of doc.references) {
-    if (ref.expected === 'wsdl:interface' && ref.target?.type === WSDL) {
-      const port = ref.target.declarations.find(n => n.tag === 'interface' && n.attrs.name === ref.name);
+    if (ref.expected === 'wsdl:interface' && [WSDL, WSDL11].includes(ref.target?.type)) {
+      const port = ref.target.declarations.find(n => ['portType', 'interface'].includes(n.tag) && n.attrs.name === ref.name);
       if (port) interfaces.set(ref.ownerIndex, port);
     }
   }
   for (const ref of doc.references) {
-    if (ref.expected !== 'wsdl:operation' || ref.target?.type !== WSDL) continue;
+    if (ref.expected !== 'wsdl:operation' || ![WSDL, WSDL11].includes(ref.target?.type)) continue;
     const port = interfaces.get(ref.parentIndex);
     if (port && ![...closure([port], p => p.bases)].some(p =>
       p.doc.namespace === ref.uri && children(p, 'operation').some(op => op.attrs.name === ref.name))) {

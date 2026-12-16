@@ -54,6 +54,16 @@ prevent using these counts as a denominator for conformance.
 | 10.11 | 340 | 0 |
 | 10.12 | 341 | 0 |
 
+## Follow a rule to a test
+
+Start with the [line-by-line reading guide](process-candidates.md) for the
+288 candidate lines. Read the complete provision including any exceptions.
+Use the [common](clauses-common.md), [activity](clauses-activities.md)
+and [event](clauses-events.md) matrices for the rule and its scope.
+[Paired evidence](paired-evidence.md) identifies the specific test numbers.
+Run `node scripts/process-evidence.mjs` after building the bindings to
+regenerate this index. The coverage job checks it against actual test runs.
+
 ## Review against the implementation
 
 - §§10.1–10.3. Cross-check [foundation](foundation-rules.test.mjs) and

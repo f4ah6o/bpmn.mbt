@@ -40,7 +40,7 @@ for (let attempt = 0; ; attempt++) {
     console.log('absent');
     break;
   }
-  assert.ok(attempt < 20, 'Timed out waiting for npm to expose the release as latest');
+  assert.ok(attempt < 40, 'Timed out waiting for npm to expose the release as latest');
   console.error('Waiting for npm to expose the release as latest');
   await delay(15000);
 }

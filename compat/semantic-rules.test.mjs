@@ -60,7 +60,7 @@ const cases = [
     element_id: 'Boundary',
     xml: process(`
       <startEvent id="Start"/><parallelGateway id="Gateway"/><task id="Work"/><endEvent id="End"/>
-      <boundaryEvent id="Boundary" attachedToRef="Gateway"><timerEventDefinition/></boundaryEvent>
+      <boundaryEvent id="Boundary" attachedToRef="Gateway"><timerEventDefinition><timeDuration>PT1M</timeDuration></timerEventDefinition></boundaryEvent>
       ${flow('In', 'Start', 'Gateway')}${flow('Next', 'Gateway', 'Work')}${flow('Split', 'Gateway', 'End')}${flow('Done', 'Work', 'End')}${flow('Timeout', 'Boundary', 'End')}`),
   },
   {
@@ -78,7 +78,7 @@ const cases = [
     element_id: 'EventGateway',
     xml: process(`
       <startEvent id="Start"/><eventBasedGateway id="EventGateway"/>
-      <intermediateCatchEvent id="Wait"><timerEventDefinition/></intermediateCatchEvent><task id="Work"/><endEvent id="End"/>
+      <intermediateCatchEvent id="Wait"><timerEventDefinition><timeDuration>PT1M</timeDuration></timerEventDefinition></intermediateCatchEvent><task id="Work"/><endEvent id="End"/>
       ${flow('In', 'Start', 'EventGateway')}${flow('GoodTarget', 'EventGateway', 'Wait')}
       ${flow('BadTarget', 'EventGateway', 'Work')}${flow('Done', 'Wait', 'End')}`),
   },

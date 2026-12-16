@@ -24,6 +24,7 @@ export interface ModelDiagnostic extends Diagnostic {
 }
 /** A passing result covers implemented checks only. checked=false skips model checks after an XSD failure. */
 export function validateModel(api: BpmnApi, document: XmlDocument, options?: ImportOptions & {
+  /** Offline catalog. Reachable XML Schema declarations are compiled with xmllint-wasm. */
   imports?: ImportCatalog;
   /** Include optional appearance recommendations on the root and reachable BPMN imports. */
   appearance?: boolean;

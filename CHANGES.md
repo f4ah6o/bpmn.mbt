@@ -4,6 +4,10 @@
 
 ### Added
 
+- Compile linked schemas offline, check WSDL 1.1 and 2.0 protocol declarations and resolve XML Base in external declarations.
+- Check process and collaboration constraints with paired evidence, independent landmark checks and test-only viewer comparisons.
+- Report explicitly deferred sequence flows in executable processes as errors under §10.9. Existing models may require correction.
+
 - Validate linked BPMN contracts, scoped XSD and WSDL references, process expressions and collaboration mappings.
 - Add optional diagram appearance diagnostics, revise call markers and participant bands and compare notation sheets in Chromium.
 - Edit model opens a schema-driven inspector with attributes, child insertion, same-tag ordering and reference-aware removal.

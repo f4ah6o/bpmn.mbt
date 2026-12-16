@@ -154,6 +154,93 @@ fn language_uri(value : String) -> Bool {
 }
 
 ///|
+/// §8.4.10. Restrict structural conclusions to XML Schema 1.0 built-ins
+/// whose variety is known without loading an external document. The
+/// three list types are not atomic. Imported and custom types stay opaque.
+fn xsd_atom(doc : Document, item : Entry) -> String? {
+  let xsd = "http://www.w3.org/2001/XMLSchema"
+  guard kind(item, "ItemDefinition") &&
+    doc.tree.root.get("typeLanguage").unwrap_or(xsd).trim().to_owned() == xsd &&
+    xml_token(attr(item, "structureRef")).split_once(":")
+    is Some((prefix, name)) &&
+    item.scope.get(prefix.to_owned()) == Some(xsd) else {
+    return None
+  }
+  let value = name.to_owned()
+  match value {
+    "string"
+    | "boolean"
+    | "decimal"
+    | "float"
+    | "double"
+    | "duration"
+    | "dateTime"
+    | "time"
+    | "date"
+    | "gYearMonth"
+    | "gYear"
+    | "gMonthDay"
+    | "gDay"
+    | "gMonth"
+    | "hexBinary"
+    | "base64Binary"
+    | "anyURI"
+    | "QName"
+    | "NOTATION"
+    | "normalizedString"
+    | "token"
+    | "language"
+    | "Name"
+    | "NCName"
+    | "NMTOKEN"
+    | "ID"
+    | "IDREF"
+    | "ENTITY"
+    | "integer"
+    | "nonPositiveInteger"
+    | "negativeInteger"
+    | "long"
+    | "int"
+    | "short"
+    | "byte"
+    | "nonNegativeInteger"
+    | "unsignedLong"
+    | "unsignedInt"
+    | "unsignedShort"
+    | "unsignedByte"
+    | "positiveInteger" => Some(value)
+    _ => None
+  }
+}
+
+///|
+/// Table 8.51 constrains the declared result and the executable-process
+/// override. Never guess the result from a language-specific expression.
+fn check_flow_contract(doc : Document, flow : Entry, report : Report) -> Unit {
+  if xml_token(attr(flow, "isImmediate")) is ("false" | "0") &&
+    in_executable_process(doc, flow) {
+    report(
+      "sequence-immediate", flow, "An executable process cannot permit unmodeled activities between sequence flow endpoints",
+    )
+  }
+  for expression in doc.children(flow) {
+    guard expression.node.uri == @model.bpmn &&
+      expression.node.name_part == "conditionExpression" &&
+      kind(expression, "FormalExpression") &&
+      endpoint(doc, expression, "evaluatesToTypeRef") is Some(item) &&
+      kind(item, "ItemDefinition") else {
+      continue
+    }
+    if is_true(doc, item, "isCollection") ||
+      xsd_atom(doc, item).map(t => t != "boolean").unwrap_or(false) {
+      report(
+        "sequence-condition-type", flow, "A sequence flow condition must have a scalar boolean result",
+      )
+    }
+  }
+}
+
+///|
 /// Tables 8.6, 8.20–8.24, 8.47–8.50 and §8.4.13. Work with resolved
 /// references only: the offline linker may supply external declarations.
 fn check_foundation_rules(
@@ -211,6 +298,22 @@ fn check_foundation_rules(
           report("language-uri", e, name + " requires a language URI")
         }
       }
+    } else if kind(e, "Import") {
+      // Table 8.2: importType is an absolute URI, unlike location.
+      let uri = xml_token(attr(e, "importType"))
+      if !language_uri(uri) || uri.contains("#") {
+        report(
+          "import-type-uri", e, "An import type must identify the document language by an absolute URI",
+        )
+      }
+    } else if kind(e, "ItemDefinition") &&
+      is_true(doc, e, "isCollection") &&
+      xsd_atom(doc, e) is Some(_) {
+      report(
+        "item-collection-type", e, "An atomic XML Schema type cannot describe a collection",
+      )
+    } else if kind(e, "SequenceFlow") {
+      check_flow_contract(doc, e, report)
     } else if kind(e, "Documentation") || kind(e, "TextAnnotation") {
       if e.node.get("textFormat") is Some(format) && !script_media_type(format) {
         report("text-format", e, "textFormat must be a MIME media type")

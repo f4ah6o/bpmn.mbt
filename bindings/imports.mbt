@@ -117,6 +117,15 @@ fn external_node(node : @tree.Element) -> Json {
   }
   Json::object({
     "tag": json(node.name_part),
+    "qualified": json(node.qualified),
+    "line": json(node.line),
+    "text": json(node.text()),
+    "allAttrs": json(node.attributes.map(a => [a.qualified, a.value])),
+    "namespaced": json(
+      node.attributes
+      .filter(a => a.uri != "")
+      .map(a => [a.uri, a.name_part, a.value]),
+    ),
     "uri": json(node.uri),
     "attrs": json(attributes),
     "xmlns": json(node.declarations),
@@ -131,12 +140,11 @@ fn external_snapshot(xml : String) -> Json raise @model.Failure {
     }).root
   let language = match (root.uri, root.name_part) {
     ("http://www.w3.org/2001/XMLSchema", "schema") => root.uri
+    ("http://schemas.xmlsoap.org/wsdl/", "definitions") => root.uri
     ("http://www.w3.org/ns/wsdl", "description") =>
       "http://www.w3.org/TR/wsdl20/"
     _ =>
-      raise issue(
-        "invalid-root", "Expected an XML Schema or WSDL 2.0 description",
-      )
+      raise issue("invalid-root", "Expected an XML Schema or WSDL description")
   }
   Json::object({ "type": json(language), "tree": external_node(root) })
 }
