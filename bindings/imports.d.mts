@@ -17,7 +17,11 @@ export interface ImportGraph {
   resolved: Set<string>;
 }
 /**
- * Link BPMN definitions, XML Schema 1.0 and WSDL 1.1 and 2.0 declarations.
+ * Link BPMN definitions, XML Schema 1.0, WSDL 1.1/2.0 and WS-Policy.
+ * Supply external policy documents by location in the same offline catalog.
+ * Unsupported required WSDL extensions are errors. Uninterpreted assertions
+ * and optional extensions are reported as warnings. Policy checks cover
+ * declaration structure and references, not negotiation or enforcement.
  * No URI is fetched. Import cycles produce warnings. Type derivation and
  * interface inheritance cycles produce errors. Includes, declaration kinds,
  * message elements, bindings and endpoint references are checked. This is

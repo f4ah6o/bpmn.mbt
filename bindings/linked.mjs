@@ -327,7 +327,7 @@ function locallyUnavailable(d, model) {
   return false;
 }
 
-export async function validateLinked(api, root, options, validateSchema) {
+export async function validateLinked(api, root, options, validateSchema, collect) {
   const graph = validateImportGraph(root, options.imports, options);
   const diagnostics = [...graph.diagnostics];
   if (graph.models.some(model => model.imports.some(entry => entry.target && entry.target.type !== MODEL))) {
@@ -348,6 +348,11 @@ export async function validateLinked(api, root, options, validateSchema) {
       }
     }
     const document = index ? api.parse(source.xml, source.extensions) : root;
+    collect?.(source, document);
+    if (options.vendors) {
+      const { validateVendors } = await import('./vendors.mjs');
+      diagnostics.push(...validateVendors(document, options.vendors, location));
+    }
     models.set(source, indexModel(source, document));
   }
   for (const model of models.values()) {

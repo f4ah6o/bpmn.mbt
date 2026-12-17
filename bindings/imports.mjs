@@ -145,7 +145,13 @@ export function validateImportGraph(document, imports = {}, { baseURI = 'diagram
   }
 
   const reachable = [...loaded.values()].filter(d => d?.visited);
-  checkExternal(reachable, issue);
+  checkExternal(reachable, issue, url => {
+    const input = sourceOf(locations.get(url));
+    if (typeof input?.xml !== 'string' || /<!DOCTYPE/i.test(input.xml)) return null;
+    const reply = JSON.parse(invoke(JSON.stringify({ op: 'externalSnapshot', xml: input.xml })));
+    if (!reply.ok || reply.value.type === XSD) return null;
+    return { url, location: url.startsWith(LOCAL) ? url.slice(LOCAL.length) : url, tree: reply.value.tree };
+  });
   checkSchemaConstraints(reachable.filter(d => d.type === XSD), issue);
 
   // XSD/WSDL includes expose declarations of the same namespace. Imports
