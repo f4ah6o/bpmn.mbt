@@ -94,3 +94,33 @@ test('UEL limits expression complexity and string growth and rejects invalid ari
   rejects('invalid', ['', null, '1e999', '1 % 0', '1 / 0', 'true + 1', '1 && true', "'0x10' + 1"]);
   for (const n of [NaN, Infinity, -Infinity]) rejects('invalid', ['n'], { n });
 });
+
+test('EL lists, sets and typed maps can be composed into scalar decisions', () => {
+  for (const [expr, expected] of [
+    ['empty [] && empty {}', true],
+    ['empty {null, null}', false],
+    ['${[amount * 2, amount][0]}', 84],
+    ["#{[{'price': amount}, {'price': 1}][0].price}", 42],
+    ["{1: 'a', '1': 'b'}[1]", 'a'],
+    ["{1: 'a', '1': 'b'}['1']", 'b'],
+    ["{field: {'nested': [true, false]}}.name.nested[1]", false],
+    ["{'x': 1, 'x': 2}.x", 2],
+    ["{'value': amount > 20 ? 'yes' : 'no'}.value", 'yes'],
+    ["{'a': 1}.missing", null],
+    ["empty {'a': []}.a", true],
+    ["empty [{1, 2}][0]", false],
+    ["false && empty {'a': unavailable}", false],
+    ["${{'a': 2}.a} - ${[1, 2][0]}", '2 - 1'],
+  ]) assert.equal(uel(expr, { amount: 42, field: 'name' }), expected, expr);
+});
+
+test('EL literal values stay internal, bounded and protected from host lookups', () => {
+  rejects('unsupported', [
+    '[1,2]', '{}', "{'a': 1}", '{1,2}[0]', "{'constructor': 1}.x",
+    "{'__proto__': 1}.x", "{'x': 1}.class", "false && empty [run()]",
+    "empty {[1]: 1}", "empty {null: 1}", "empty {forbidden: 1}",
+  ], { forbidden: 'prototype' });
+  rejects('invalid', ['[1,]', '[,1]', '{1,2:3}', "{'a':1,2}", 'empty [1', "true || empty {'a':}"]);
+  rejects('limit', ['['.repeat(70) + '1' + ']'.repeat(70), '[' + '1,'.repeat(600) + '1]']);
+  for (const v of [new Set(), new Map()]) rejects('unsupported', ['empty v'], { v });
+});

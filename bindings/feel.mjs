@@ -21,7 +21,7 @@ function scan(source) {
   if (source.length > MAX_STRING) limit();
   // The alternatives have disjoint leading characters, except digits
   // followed by a dot, where a range ".." takes precedence.
-  const token = /\s+|"(?:[^"\\\r\n]|\\.)*"|(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[\p{L}_][\p{L}\p{N}\p{M}_]*|\.\.|\*\*|!=|<=|>=|[.()\[\],=<>+*/@-]/uy;
+  const token = /\s+|"(?:[^"\\\r\n]|\\.)*"|(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[\p{L}_][\p{L}\p{N}\p{M}_]*|\.\.|\*\*|!=|<=|>=|[.(){}:\[\],=<>+*/@-]/uy;
   const tokens = [];
   let i = 0;
   while (i < source.length) {
@@ -210,6 +210,13 @@ function binary(op, a, b) {
   if (['=', '!=', '>', '<', '>=', '<='].includes(op)) return compare(op, a, right);
   if (a === null || right === null) return null;
   if (op === '+' && typeof a === 'string' && typeof right === 'string') return string(a + right);
+  if (op === '*' || op === '/') {
+    const duration = value => value instanceof Temporal && ['months', 'duration'].includes(value.kind);
+    if (op === '/' && duration(a) && duration(right) && a.kind === right.kind)
+      return calculate('/', a.value, right.value);
+    if (duration(a)) return new Temporal(a.kind, calculate(op, a.value, right));
+    if (op === '*' && duration(right)) return new Temporal(right.kind, calculate(op, a, right.value));
+  }
   if (a instanceof Temporal && right instanceof Temporal) return temporalMath(op, a, right);
   return calculate(op, a, right);
 }
@@ -244,7 +251,7 @@ const functions = new Map([
   ['substring before', [2]], ['substring after', [2]], ['list contains', [2]],
   ['count', [1]], ['all', []], ['any', []], ['min', []], ['max', []], ['mean', []], ['sum', []],
   ['date', [1, 3]], ['date and time', [1, 2]], ['time', [1, 3]], ['duration', [1]],
-  ['day of year', [1]], ['day of week', [1]], ['month of year', [1]],
+  ['week of year', [1]], ['day of year', [1]], ['day of week', [1]], ['month of year', [1]],
 ]);
 const pad = (n, width = 2) => String(integer(n)).padStart(width, '0');
 
@@ -299,6 +306,7 @@ function call(name, args) {
       if (!(a instanceof Temporal && b instanceof Temporal && a.kind === 'date' && b.kind === 'time')) invalid();
       return temporal(a.text() + 'T' + b.text(), name);
     case 'duration': return temporal(a, name);
+    case 'week of year':
     case 'day of year':
     case 'day of week':
     case 'month of year': {
@@ -306,6 +314,12 @@ function call(name, args) {
       const d = a.local();
       if (name === 'day of week') return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
       if (name === 'month of year') return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()];
+      if (name === 'week of year') {
+        // ISO week year is determined by the Thursday of this week.
+        d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+        const thursday = d.getTime();
+        return 1 + Math.floor((thursday - d.setUTCMonth(0, 1)) / (7 * DAY));
+      }
       const now = d.getTime();
       return 1 + (now - d.setUTCMonth(0, 1)) / DAY;
     }
@@ -338,6 +352,7 @@ function component(value, key) {
     if (key === 'day') return d.getUTCDate();
   }
   if (value.kind !== 'date') {
+    if (key === 'time offset') return value.offset ? new Temporal('duration', zoneMinutes(value.offset) * 60000) : null;
     if (key === 'hour') return d.getUTCHours();
     if (key === 'minute') return d.getUTCMinutes();
     if (key === 'second') return d.getUTCSeconds() + d.getUTCMilliseconds() / 1000;
@@ -367,6 +382,9 @@ export function evaluateFeel(expression, variables = {}) {
     if (budget < 0) limit();
     return value;
   }
+  // Only contexts constructed by the interpreter contain already checked
+  // FEEL values, including temporals and references to other contexts.
+  const computed = new WeakSet();
   function access(context, key, depth = 0) {
     if (blocked.has(key)) unsupported();
     if (context instanceof Temporal) return component(context, key);
@@ -374,6 +392,7 @@ export function evaluateFeel(expression, variables = {}) {
     const descriptor = Object.getOwnPropertyDescriptor(context.object, key);
     if (!descriptor || !Object.hasOwn(descriptor, 'value')) invalid('Expected a FEEL variable');
     const value = descriptor.value;
+    if (computed.has(context)) return charge(value);
     if (value === null || typeof value === 'boolean' || typeof value === 'string') return charge(value);
     if (typeof value === 'number') return charge(numeric(value));
     if (typeof value !== 'object') unsupported();
@@ -407,26 +426,81 @@ export function evaluateFeel(expression, variables = {}) {
     expect(end);
     return entries;
   }
-  // Restore an outer variable after nested projections or quantifiers.
-  function iterate(mode, key, items, body) {
-    const previous = locals.get(key);
-    const result = [];
-    try {
-      for (const item of items) {
-        if (--iterations < 0) limit();
-        locals.set(key, item);
-        const value = body();
-        if (mode === 'for') result.push(charge(value));
-        else if (mode === 'filter') {
-          if (logical(value) === true) result.push(charge(item));
-        } else if (mode === 'some' && logical(value) === true) return true;
-        else if (mode === 'every' && logical(value) !== true) return false;
-      }
-      return mode === 'for' || mode === 'filter' ? result : mode === 'every';
-    } finally {
-      if (previous === undefined) locals.delete(key);
-      else locals.set(key, previous);
+  function restore(key, previous) {
+    if (previous === undefined) locals.delete(key);
+    else locals.set(key, previous);
+  }
+
+  function contextLiteral(depth) {
+    const fields = new Map();
+    if (!accept('}')) {
+      do {
+        const start = index;
+        while (word(tokens[index])) index++;
+        const name = start === index ? quoted(tokens[index++]) : tokens.slice(start, index).join(' ');
+        if (blocked.has(name)) unsupported();
+        if (fields.has(name)) invalid('Duplicate FEEL context field');
+        if (fields.size >= MAX_LIST) limit();
+        expect(':');
+        fields.set(name, parse(0, depth));
+      } while (accept(','));
+      expect('}');
     }
+    return () => {
+      const values = Object.create(null);
+      const saved = new Map();
+      try {
+        for (const [name, expression] of fields) {
+          values[name] = charge(expression());
+          saved.set(name, locals.get(name));
+          locals.set(name, values[name]);
+        }
+        const result = new Context(values);
+        computed.add(result);
+        return result;
+      } finally {
+        for (const [name, previous] of saved) restore(name, previous);
+      }
+    };
+  }
+
+  function range(first, last) {
+    const start = integer(first()), end = integer(last());
+    const length = Math.abs(end - start) + 1;
+    if (length > MAX_LIST) limit();
+    return charge(Array.from({ length }, (_, i) => start + (end < start ? -i : i)));
+  }
+
+  // Evaluate each dependent source in the scope of the preceding bindings.
+  // A single result buffer bounds the product, without flattening list values.
+  function iterate(mode, bindings, body) {
+    const result = [];
+    function visit(i) {
+      const { key, source } = bindings[i];
+      const previous = locals.get(key);
+      try {
+        for (const item of list(source())) {
+          if (--iterations < 0) limit();
+          locals.set(key, item);
+          if (i + 1 < bindings.length) {
+            if (visit(i + 1)) return true;
+            continue;
+          }
+          const value = body();
+          if (mode === 'for') {
+            if (result.length >= MAX_LIST) limit();
+            result.push(charge(value));
+          } else if (mode === 'filter') {
+            if (logical(value) === true) result.push(charge(item));
+          } else if ((logical(value) === true) === (mode === 'some')) return true;
+        }
+        return false;
+      } finally {
+        restore(key, previous);
+      }
+    }
+    const decisive = visit(0);
+    return mode === 'every' ? !decisive : mode === 'some' ? decisive : result;
   }
 
   function primary(depth) {
@@ -441,15 +515,24 @@ export function evaluateFeel(expression, variables = {}) {
       const items = sequence(']', depth);
       return () => items.map(entry => entry());
     }
+    if (token === '{') return contextLiteral(depth);
     if (token === 'some' || token === 'every' || token === 'for') {
-      const key = tokens[index++];
-      if (!word(key)) unsupported();
-      expect('in');
-      const source = parse(0, depth);
-      if (tokens[index] === ',') unsupported();
+      const bindings = [];
+      do {
+        if (bindings.length >= 16) limit();
+        const key = tokens[index++];
+        if (!word(key)) unsupported();
+        if (bindings.some(b => b.key === key)) invalid('Duplicate FEEL iterator');
+        expect('in');
+        const first = parse(0, depth);
+        if (token === 'for' && accept('..')) {
+          const last = parse(0, depth);
+          bindings.push({ key, source: () => range(first, last) });
+        } else bindings.push({ key, source: first });
+      } while (accept(','));
       expect(token === 'for' ? 'return' : 'satisfies');
       const body = parse(0, depth);
-      return () => iterate(token, key, list(source()), body);
+      return () => iterate(token, bindings, body);
     }
     if (token === 'if') {
       const condition = parse(0, depth);
@@ -536,7 +619,10 @@ export function evaluateFeel(expression, variables = {}) {
     for (;;) {
       const left = result;
       if (accept('.')) {
-        const key = tokens[index++];
+        const start = index;
+        while (word(tokens[index]) && !precedence.has(tokens[index]) &&
+          !['then', 'else', 'satisfies', 'return'].includes(tokens[index])) index++;
+        const key = tokens.slice(start, index).join(' ');
         if (!word(key) || tokens[index] === '(') unsupported();
         result = () => {
           const value = left();
@@ -554,7 +640,7 @@ export function evaluateFeel(expression, variables = {}) {
         const filter = tokens.slice(start, index).some((t, i) => t === 'item' && tokens[start + i - 1] !== '.');
         expect(']');
         if (filter) {
-          result = () => iterate('filter', 'item', list(left()), at);
+          result = () => iterate('filter', [{ key: 'item', source: left }], at);
           continue;
         }
         result = () => {

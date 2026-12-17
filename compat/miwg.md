@@ -22,6 +22,15 @@ diagram counts, and detailed model differences. A third import exercises
 an actual task rename in each editor and verifies the result back in the
 library. Only the in-memory copy changes.
 
+For each reference the runner also imports the original and the library export
+with bpmn-moddle, comparing warnings, ID-to-type maps, serialized XML and the
+complete bpmnlint correctness reports. The `baselineLint` column counts existing
+findings in the source. Any discrepancy fails the test. To repeat this part
+offline and exercise typed Camunda and Zeebe edits, run
+`MIWG_REFERENCE_DIR=/path/to/Reference node --test compat/independent.test.mjs`.
+These upstream tools run locally. Their results do not represent a review by
+the MIWG or the tool maintainers.
+
 ## Observed with bpmn-js 18.33.1
 
 - 22 reference documents, 27 authored diagrams. All passed schema validation
@@ -113,3 +122,9 @@ attributes in 14 documents. In C.7.0 the pinned Modeler drops a BPMNEdge and
 its BPMNLabel. Both own vendor attributes. The test requires default
 restoration to reject this loss and separately checks the subtree-only
 profile. Applications should never retry automatically with weaker checks.
+
+Set `MIWG_EVIDENCE_DIR` to a fresh directory to export the roundtrip XML
+and numbered import PNGs in XML diagram order. Verify uploads these files
+as the miwg-roundtrip artifact for external review. They are derived from
+the CC BY 3.0 references credited above. The run neither submits files
+to the working group nor establishes third-party certification.

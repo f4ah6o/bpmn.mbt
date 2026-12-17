@@ -14,6 +14,18 @@ export interface VendorElement {
   oneOf?: readonly string[];
   attributes?: Readonly<Record<string, VendorValue>>;
   text?: VendorValue;
+  /** Direct children in this namespace. Keys are unqualified attribute names. */
+  children?: Readonly<Record<string, {
+    min?: number;
+    max?: number;
+    uniqueBy?: readonly string[];
+  }>>;
+  /** Conditional dependencies on literal attribute values. */
+  when?: readonly { attribute: string; equals: string; required: readonly string[] }[];
+  /** Declare and reference document-local symbols by unqualified attribute.
+   * Values name symbol tables scoped to this namespace. */
+  defines?: Readonly<Record<string, string>>;
+  references?: Readonly<Record<string, string>>;
 }
 export interface VendorNamespace {
   /** Qualified vendor attributes on standard BPMN and DI elements. */

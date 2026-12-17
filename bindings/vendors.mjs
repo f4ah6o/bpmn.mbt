@@ -50,7 +50,11 @@ const java = {
     inputOutput: {},
     inputParameter: { parents: ['inputOutput'], required: ['name'] },
     outputParameter: { parents: ['inputOutput'], required: ['name'] },
-    connector: {},
+    connector: { children: { connectorId: { min: 1, max: 1 }, inputOutput: { max: 1 } } },
+    list: { parents: ['inputParameter', 'outputParameter', 'entry', 'list'] },
+    map: { parents: ['inputParameter', 'outputParameter', 'entry', 'list'] },
+    entry: { parents: ['map'], required: ['key'] },
+    value: { parents: ['list', 'formField'], attributes: fields('id name', 'string') },
     connectorId: { parents: ['connector'], text: 'nonempty' },
     script: { required: ['scriptFormat'], attributes: fields('resource') },
     formData: {},
@@ -59,6 +63,8 @@ const java = {
 };
 const job = { required: ['type'], attributes: { retries: 'retries' } };
 const mapping = { parents: ['ioMapping'], required: ['source', 'target'] };
+const binding = { bindingType: ['latest', 'deployment', 'versionTag'], versionTag: 'nonempty' };
+const bindingRules = [{ attribute: 'bindingType', equals: 'versionTag', required: ['versionTag'] }];
 const profiles = new Map([
   [camunda, java], [flowable, common], [activiti, common],
   [zeebe, { elements: {
@@ -66,17 +72,17 @@ const profiles = new Map([
     ioMapping: {}, input: mapping, output: mapping,
     taskHeaders: {}, header: { parents: ['taskHeaders'], required: ['key'], attributes: { value: 'string' } },
     properties: {}, property: { parents: ['properties'], required: ['name'], attributes: { value: 'string' } },
-    executionListeners: { uniqueListeners: true },
+    executionListeners: { children: { executionListener: { uniqueBy: ['type', 'eventType'] } } },
     executionListener: { parents: ['executionListeners'], required: ['type', 'eventType'],
       attributes: { ...job.attributes, eventType: ['beforeAll', 'start', 'end', 'cancel'] } },
     taskListeners: {},
     taskListener: { parents: ['taskListeners'], required: ['type', 'eventType'], attributes: job.attributes },
     assignmentDefinition: { attributes: fields('assignee candidateUsers candidateGroups') },
-    formDefinition: { oneOf: ['formId', 'formKey', 'externalReference'], attributes: fields('bindingType versionTag') },
-    calledElement: { owners: ['callActivity'], required: ['processId'], attributes: {
-      ...fields('propagateAllChildVariables propagateAllParentVariables', 'boolean'), ...fields('bindingType versionTag'),
+    formDefinition: { oneOf: ['formId', 'formKey', 'externalReference'], attributes: binding, when: bindingRules },
+    calledElement: { when: bindingRules, owners: ['callActivity'], required: ['processId'], attributes: {
+      ...fields('propagateAllChildVariables propagateAllParentVariables', 'boolean'), ...binding,
     } },
-    calledDecision: { required: ['decisionId', 'resultVariable'], attributes: fields('bindingType versionTag') },
+    calledDecision: { required: ['decisionId', 'resultVariable'], attributes: binding, when: bindingRules },
     subscription: { attributes: fields('correlationKey') },
     script: { required: ['expression', 'resultVariable'] },
   } }],
@@ -123,6 +129,8 @@ export function validateVendors(document, options, location) {
   if (!options) return [];
   const diagnostics = [];
   const nodes = [];
+  const symbols = new Set();
+  const references = [];
   for (const element of document.model.elements) {
     const parent = nodes[element.parent];
     const node = { ...element, children: [], parent };
@@ -192,16 +200,42 @@ export function validateVendors(document, options, location) {
         node.children.filter(n => n.uri === uri && ['string', 'expression'].includes(n.tag)).length;
       if (count !== 1) report('vendor-choice', 'Expected a single field value');
     }
-    if (rule.uniqueListeners) {
+    for (const condition of rule.when ?? []) {
+      if (attrs.get(condition.attribute) !== condition.equals) continue;
+      for (const name of condition.required) {
+        if (!attrs.get(name)?.trim()) report('vendor-required', 'Missing ' + name + ' for ' + condition.attribute);
+      }
+    }
+    for (const [name, constraint] of Object.entries(rule.children ?? {})) {
+      const children = node.children.filter(n => n.uri === uri && n.tag === name);
+      if (children.length < (constraint.min ?? 0) || children.length > (constraint.max ?? Infinity)) {
+        report('vendor-cardinality', 'Unexpected child count for ' + name);
+      }
+      if (!constraint.uniqueBy?.length) continue;
       const seen = new Set();
-      for (const child of node.children) {
-        if (child.uri !== uri || child.tag !== 'executionListener') continue;
-        const value = name => child.attributes.find(a => !a.uri && a.name === name)?.value;
-        const key = JSON.stringify([value('type'), value('eventType')]);
-        if (seen.has(key)) report('vendor-duplicate', 'Duplicate execution listener type and event');
+      for (const child of children) {
+        const values = constraint.uniqueBy.map(attr => child.attributes.find(a => !a.uri && a.name === attr)?.value);
+        if (values.some(v => !v?.trim())) continue;
+        const key = JSON.stringify(values);
+        if (seen.has(key)) report('vendor-duplicate', 'Duplicate child key for ' + name);
         seen.add(key);
       }
     }
+    for (const [name, table] of Object.entries(rule.defines ?? {})) {
+      const value = attrs.get(name)?.trim();
+      if (!value) continue;
+      const key = JSON.stringify([uri, table, value]);
+      if (symbols.has(key)) report('vendor-duplicate', 'Duplicate declaration for ' + name);
+      symbols.add(key);
+    }
+    for (const [name, table] of Object.entries(rule.references ?? {})) {
+      const value = attrs.get(name)?.trim();
+      if (value) references.push({ key: JSON.stringify([uri, table, value]), name, report });
+    }
+  }
+  // Resolve after collecting every visible declaration, including forward references.
+  for (const { key, name, report } of references) {
+    if (!symbols.has(key)) report('vendor-reference', 'Unresolved reference in ' + name);
   }
   return diagnostics;
 }
