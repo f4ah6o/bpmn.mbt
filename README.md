@@ -142,7 +142,7 @@ if (!report.checked) console.log(report.schema.errors);
 else console.log(report.valid, report.diagnostics);
 ```
 
-Use `await validateModel(bpmn, { xml }, { imports, appearance: true })` for offline validation including reachable BPMN documents and advisory diagram checks. Diagnostics can include `location`, `targetLocation` and `targetId`. Provide an object keyed by relative location or namespace, with XML strings as values. The async check compiles reachable XML Schema 1.0 declarations in memory, including embedded schemas in WSDL 1.1 and 2.0. XML Base on schema and WSDL declarations affects catalog lookup only. SOAP, HTTP and message patterns receive static checks. No endpoints are called and no policy or runtime payload checks are performed. See the [paired rule index](compat/paired-evidence.md).
+Use `await validateModel(bpmn, { xml }, { imports, appearance: true })` for offline validation including reachable BPMN documents and advisory diagram checks. Diagnostics can include `location`, `targetLocation` and `targetId`. Provide an object keyed by relative location or namespace, with XML strings as values. The async check compiles reachable XML Schema 1.0 declarations in memory, including embedded schemas in WSDL 1.1 and 2.0. XML Base on schema and WSDL declarations affects catalog lookup only. SOAP, HTTP and message patterns receive static checks. WS-Policy references and selected WCF assertions are checked offline. No endpoints are called and no policy enforcement or runtime payload checks are performed. See the [paired rule index](compat/paired-evidence.md).
 
 Use `bpmn.validateAppearance(doc)` for those diagram warnings alone.
 
@@ -177,7 +177,7 @@ const imports = { 'lib.bpmn': libraryXml, 'items.xsd': schemaXml };
 const report = await validateModel(bpmn, { xml }, { imports, baseURI: 'main.bpmn' });
 ```
 
-Use `validateImports` from `@f12o/bpmn/imports` for linking alone. The catalog supports BPMN definitions, XML Schema 1.0 symbols and WSDL 2.0 symbols. Contextual semantic checks run on the root model. Review warnings and validate each external resource in its own environment. See [exchange sessions](compat/miwg.md) for third-party editing and change auditing.
+Use `validateImports` from `@f12o/bpmn/imports` for linking alone. The catalog supports BPMN definitions, XML Schema 1.0 symbols and WSDL 1.1 and 2.0 symbols. Use validateModel with a catalog for contextual checks on reachable BPMN documents. Review warnings and validate each external resource in its own environment. See [exchange sessions](compat/miwg.md) for third-party editing and change auditing.
 
 Use `validateSemantics(doc)` or `editor.validateSemantics()` to check graph constraints after editing. Diagnostics include an element ID when available. A draft may be incomplete, so the editor does not reject every intermediate violation. Check parse diagnostics for unresolved references, `@f12o/bpmn/schema` for XSD constraints, and `lint` for configurable modeling recommendations.
 
@@ -204,6 +204,50 @@ After `npm ci`, `npm run build:bindings` and `npx playwright install chromium`, 
 
 - `layout` preserves authored DI by default and supports explicit regeneration by process or collaboration ID. For example, `bpmn.layout(doc, { direction: 'TB', rootId: 'Process', regenerate: true })` regenerates the selected diagram from top to bottom. Use `LR` (default), `RL`, `TB`, or `BT` in JavaScript or the MoonBit named argument `direction="TB"`. Vertical flow places lanes and pools side by side. Direction applies only to generated DI.
 - `draw` / `renderSvg` renders temporary DI when a file has no diagram, supports Unicode/Japanese multiline label wrapping and rotated label extents, and respects `color:border-color` / `color:background-color` precedence over `bioc:*` attributes.
+
+### Sample evaluation
+
+```js
+import { bpmn } from '@f12o/bpmn';
+import { evaluateExpressions } from '@f12o/bpmn/expressions';
+import { validateModel } from '@f12o/bpmn/schema';
+
+const variables = { amount: 12000 };
+const rows = evaluateExpressions({ xml }, variables);
+const report = await validateModel(bpmn, { xml }, {
+  variables,
+  imports: { 'approval.bpmn': approvalXml },
+  vendors: {
+    warnUnknown: true,
+    namespaces: {
+      'urn:example': { elements: {
+        policy: { owners: ['serviceTask'], required: ['id'], attributes: { level: 'positiveInteger' } }
+      } }
+    }
+  }
+});
+```
+
+Use plain JSON samples. A condition such as `$amount > 10000` returns
+a boolean. The standalone API needs no schema peer. It returns one row
+per expression with its role, owner or expression ID, language and status.
+The combined report includes source locations and local exclusive and inclusive
+gateway decisions. An overlap reports multiple matching exclusive paths
+without choosing an engine-specific order. Unresolved conditions prevent
+a default selection. No token is advanced and no assignment is committed.
+A sample failure does not make a model structurally invalid.
+
+Expression support is bounded to interpreted subsets of XPath 1.0, FEEL
+and UEL/JUEL. An explicit language takes precedence. Without a declaration,
+leading `=` and `${...}` or `#{...}` wrappers select FEEL and UEL respectively.
+Other expressions default to XPath. Unsupported expression forms, invalid
+inputs and limit violations are reported separately from a false condition.
+The evaluators do not load scripts, invoke Java beans or contact services.
+
+Set `vendors: true` for the built-in Camunda, Zeebe, Activiti and Flowable
+checks, or provide an object as above for custom namespaces. The catalog
+applies to reachable BPMN documents. Configure `warnUnknown` to surface
+unrecognized declarations. Vendor checks are off by default. See [vendor profiles](compat/vendor-declarations.md) for details.
 
 ## Local Browser Workbench
 

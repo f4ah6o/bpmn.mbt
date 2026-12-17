@@ -32,10 +32,34 @@ export async function validateModel(api, document, options = {}) {
   const schema = await validateSchema(document);
   if (!schema.valid) return { valid: false, schema, diagnostics: [], checked: false };
   const doc = api.parse(document.xml, document.extensions);
+  const samples = [];
+  const collect = options.variables === undefined ? undefined : (source, model) => samples.push({ source, model });
   const diagnostics = options.imports === undefined
     ? [...doc.diagnostics, ...api.validateSemantics(doc), ...api.validateDiagram(doc),
       ...(options.appearance ? api.validateAppearance(doc) : [])]
-    : await (await import('./linked.mjs')).validateLinked(api, doc, options, validateSchema);
+    : await (await import('./linked.mjs')).validateLinked(api, doc, options, validateSchema, collect);
+  if (options.imports === undefined) {
+    const location = options.baseURI ?? 'diagram.bpmn';
+    collect?.({ xml: document.xml, location }, doc);
+    if (options.vendors) {
+      const { validateVendors } = await import('./vendors.mjs');
+      diagnostics.push(...validateVendors(doc, options.vendors, location));
+    }
+  }
   const valid = !diagnostics.some(d => d.severity === 'error' || d.code === 'unresolved-reference');
-  return { valid, schema, diagnostics, checked: true };
+  const result = { valid, schema, diagnostics, checked: true };
+  if (collect) {
+    const { evaluateExpressions } = await import('./expressions.mjs');
+    const { branchSamples } = await import('./branches.mjs');
+    result.expressions = [];
+    result.branches = [];
+    for (const { source, model } of samples) {
+      const rows = evaluateExpressions(source, options.variables);
+      result.branches.push(...branchSamples(model, source.location, rows));
+      for (const row of rows) {
+        result.expressions.push({ ...row, location: source.location });
+      }
+    }
+  }
+  return result;
 }

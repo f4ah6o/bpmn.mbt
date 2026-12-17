@@ -140,11 +140,19 @@ fn external_snapshot(xml : String) -> Json raise @model.Failure {
     }).root
   let language = match (root.uri, root.name_part) {
     ("http://www.w3.org/2001/XMLSchema", "schema") => root.uri
+    ("http://www.w3.org/ns/ws-policy", "Policy" | "PolicyAttachment")
+    | (
+      "http://schemas.xmlsoap.org/ws/2004/09/policy",
+      "Policy"
+      | "PolicyAttachment",
+    ) => root.uri
     ("http://schemas.xmlsoap.org/wsdl/", "definitions") => root.uri
     ("http://www.w3.org/ns/wsdl", "description") =>
       "http://www.w3.org/TR/wsdl20/"
     _ =>
-      raise issue("invalid-root", "Expected an XML Schema or WSDL description")
+      raise issue(
+        "invalid-root", "Expected an XML Schema, WSDL description or WS-Policy expression",
+      )
   }
   Json::object({ "type": json(language), "tree": external_node(root) })
 }

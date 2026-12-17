@@ -480,6 +480,7 @@ fn editor_state(
 ///|
 fn dispatch(args : Json) -> Json raise @model.Failure {
   match string(args, "op") {
+    "expressionSnapshot" => expression_snapshot(parse_document(args))
     "importSnapshot" => import_snapshot(parse_document(args))
     "externalSnapshot" => external_snapshot(string(args, "xml"))
     "parse" => {

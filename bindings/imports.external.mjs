@@ -1,3 +1,4 @@
+import { checkPolicies } from './imports.policy.mjs';
 import { checkWsdlProtocol, prepareWsdl11 } from './imports.wsdl.mjs';
 
 // Offline declaration linking only. No schema or extension code is executed.
@@ -178,7 +179,7 @@ function checkWsdl(doc, resolve, issue) {
   }
 }
 
-export function checkExternal(docs, issue) {
+export function checkExternal(docs, issue, readPolicy) {
   const external = docs.filter(d => d.type === XSD || d.type === WSDL || d.type === WSDL11);
   for (const doc of external) {
     doc.peers = new Set();
@@ -247,6 +248,7 @@ export function checkExternal(docs, issue) {
       }
     }
   }
+  checkPolicies(external.filter(doc => doc.type !== XSD), issue, readPolicy);
   const completed = new Set(), active = new Set();
   for (const doc of external) {
     if (doc.type === WSDL) checkWsdl(doc, resolve, issue);

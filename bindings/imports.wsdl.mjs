@@ -4,6 +4,13 @@ const XSD = 'http://www.w3.org/2001/XMLSchema';
 const W11 = 'http://schemas.xmlsoap.org/wsdl/';
 const SOAP11 = W11 + 'soap/', SOAP12 = W11 + 'soap12/', HTTP11 = W11 + 'http/';
 const MIME = W11 + 'mime/';
+const wcfTransports = new Map([
+  ['http://schemas.microsoft.com/soap/tcp', ['net.tcp:']],
+  ['http://schemas.microsoft.com/soap/named-pipe', ['net.pipe:']],
+  ['http://schemas.microsoft.com/soap/msmq', ['net.msmq:', 'msmq.formatname:']],
+]);
+const soapTransports = new Set(['http://schemas.xmlsoap.org/soap/http',
+  'http://www.w3.org/2003/05/soap/bindings/HTTP/', ...wcfTransports.keys()]);
 const W20 = 'http://www.w3.org/ns/wsdl/';
 const SOAP = W20 + 'soap', HTTP = W20 + 'http';
 const token = /^[!#$%&'*+.^_|~A-Za-z0-9`-]+$/;
@@ -15,8 +22,8 @@ const attr = (node, uri, name) =>
   node.namespaced.find(([ns, key]) => ns === uri && key === name)?.[2];
 const io = op => children(op).filter(n => n.tag === 'input' || n.tag === 'output');
 const parts = msg => new Set(msg ? children(msg, 'part').map(p => p.attrs.name) : []);
-const report = (doc, issue) => (code, node, message) =>
-  issue(code, message, doc.location, doc.namespace, node.attrs.name ?? node.attrs.ref ?? '');
+const report = (doc, issue) => (code, node, message, severity = 'error') =>
+  issue(code, message, doc.location, doc.namespace, node.attrs.name ?? node.attrs.ref ?? '', severity);
 
 function unique(nodes, fail) {
   const seen = new Set();
@@ -132,6 +139,9 @@ function checkWsdl11(doc, resolve, fail) {
         !['rpc', 'document'].includes(protocol.attrs.style ?? 'document'))) {
       fail('wsdl-soap', binding, 'SOAP binding requires a transport URI and document or rpc style');
     }
+    if (protocol && !http && absolute(protocol.attrs.transport) && !soapTransports.has(protocol.attrs.transport)) {
+      fail('wsdl-transport-uninterpreted', binding, 'SOAP transport semantics are not evaluated', 'warning');
+    }
     if (!port) continue;
     const bound = new Set();
     for (const op of children(binding, 'operation')) {
@@ -179,6 +189,11 @@ function checkWsdl11(doc, resolve, fail) {
       const addresses = children(port, 'address', binding.protocol.uri);
       if (addresses.length !== 1 || !absolute(addresses[0].attrs.location)) {
         fail('wsdl-address', port, 'Expected one matching absolute service address');
+      } else {
+        const allowed = wcfTransports.get(binding.protocol.attrs.transport);
+        if (allowed && !allowed.some(scheme => addresses[0].attrs.location.toLowerCase().startsWith(scheme))) {
+          fail('wsdl-wcf-address', port, 'The service address scheme does not match the WCF transport');
+        }
       }
     }
   }
@@ -206,7 +221,8 @@ function checkPattern(op, fail) {
     if (labels.has(label) || (rule && label !== defaultLabel)) fail('wsdl-mep', op, 'Invalid or repeated message label');
     labels.add(label);
   }
-  if (!rule) return; // Other specifications can declare custom patterns.
+  if (!rule) return fail('wsdl-pattern-uninterpreted', op,
+    'Custom message exchange pattern semantics are not evaluated', 'warning');
   const [directions, faults] = rule;
   const wrongFault = children(op).some(n =>
     ['infault', 'outfault'].includes(n.tag) && !words(faults).includes(n.tag));
@@ -248,8 +264,15 @@ function checkWsdl20(doc, resolve, fail) {
   for (const binding of children(doc.tree, 'binding')) {
     const { type } = binding.attrs;
     if (!absolute(type)) fail('wsdl-binding', binding, 'Expected a binding protocol IRI');
+    else if (![SOAP, HTTP].includes(type)) {
+      fail('wsdl-binding-uninterpreted', binding, 'Custom binding protocol semantics are not evaluated', 'warning');
+    }
     if (type === SOAP) {
-      if (!absolute(attr(binding, SOAP, 'protocol'))) fail('wsdl-soap', binding, 'The SOAP binding needs a protocol IRI');
+      const protocol = attr(binding, SOAP, 'protocol');
+      if (!absolute(protocol)) fail('wsdl-soap', binding, 'The SOAP binding needs a protocol IRI');
+      else if (!soapTransports.has(protocol)) {
+        fail('wsdl-transport-uninterpreted', binding, 'SOAP protocol semantics are not evaluated', 'warning');
+      }
       const version = attr(binding, SOAP, 'version') ?? '1.2';
       if (!['1.1', '1.2'].includes(version)) fail('wsdl-soap', binding, 'Unsupported SOAP version');
     }

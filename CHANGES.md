@@ -4,6 +4,10 @@
 
 ### Added
 
+- Preview dynamic XPath, FEEL and UEL expressions with JSON samples and inspect local gateway matches.
+- Validate selected vendor declarations and custom profiles on root and imported BPMN documents.
+- Compare the remaining notation gallery regions against separately drawn SVG references and check call and band interiors.
+
 - Compile linked schemas offline, check WSDL 1.1 and 2.0 protocol declarations and resolve XML Base in external declarations.
 - Check process and collaboration constraints with paired evidence, independent landmark checks and test-only viewer comparisons.
 - Report explicitly deferred sequence flows in executable processes as errors under §10.9. Existing models may require correction.

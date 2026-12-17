@@ -1,3 +1,6 @@
+import type { ExpressionResult, ExpressionVariables } from './expressions.mjs';
+import type { VendorOptions } from './vendors.mjs';
+export type { VendorOptions } from './vendors.mjs';
 import type { ImportCatalog, ImportOptions } from './imports.mjs';
 export interface SchemaError {
   message: string;
@@ -28,9 +31,22 @@ export function validateModel(api: BpmnApi, document: XmlDocument, options?: Imp
   imports?: ImportCatalog;
   /** Include optional appearance recommendations on the root and reachable BPMN imports. */
   appearance?: boolean;
+  /** Interpret known extension declarations. Off unless requested. */
+  vendors?: boolean | VendorOptions;
+  /** Sample data for expression evaluation on schema-valid BPMN documents. */
+  variables?: ExpressionVariables;
 }): Promise<{
   valid: boolean;
   schema: SchemaResult;
   diagnostics: ModelDiagnostic[];
   checked: boolean;
+  /** Present only with variables after root schema validation. Sample outcomes do not affect validity. */
+  branches?: {
+    location: string;
+    element_id: string;
+    status: 'unknown' | 'overlap' | 'matched' | 'default' | 'none';
+    matches: string[];
+    selected: string[];
+  }[];
+  expressions?: (ExpressionResult & { location: string })[];
 }>;

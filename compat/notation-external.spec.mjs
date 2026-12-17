@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { loadBpmn } from '../dist/bindings/wasm.mjs';
 import { notationCases } from './notation-cases.mjs';
+import { referenceCases } from './reference-cases.mjs';
+import { referenceComparison } from './notation-reference.mjs';
 import { prepareModeler } from './miwg-browser.mjs';
 
 const wasm = await loadBpmn(readFileSync(new URL('../dist/bindings/core.wasm', import.meta.url)));
@@ -167,6 +169,10 @@ function limits(row) {
   return [0.75, 0.4];
 }
 
+function referenceMinimum(score) {
+  return score.name.startsWith('symbol') ? 0.94 : 0.9;
+}
+
 notationCases((title,run) => {
   test(title, async ({page}, info) => {
     await prepareModeler(page);
@@ -186,10 +192,25 @@ notationCases((title,run) => {
         const [full, inner, difference] = limits(row);
         Object.assign(row, { limits: {full, inner}, difference });
       }
+      const cases = referenceCases.filter(entry => missing.includes(entry.id));
+      expect(cases.map(entry => entry.id)).toEqual(missing);
+      let scores = [], features = [];
+      if (cases.length) {
+        const comparison = await page.evaluate(referenceComparison, { xml: source, cases, observed: local });
+        scores = comparison.scores;
+        features = comparison.features;
+        await info.attach('hand-rendered-' + i + '.svg', {
+          body: Buffer.from(comparison.reference), contentType: 'image/svg+xml'
+        });
+      }
       const report = {
         requested: regions.length, compared: visible.length,
         interiors: visible.filter(row => row.limits.inner !== null).length,
         missing, warnings, visible,
+        handRendered: {
+          regions: cases.length, scores, features,
+          metric: 'Ink proximity at 2x scale, 1 diagram unit for individual symbols and 2 elsewhere'
+        },
         metric: '[local ink count, bpmn-js ink count, local within 3px of bpmn-js, reverse]',
       };
       await info.attach('comparison-' + i, {body:Buffer.from(JSON.stringify(report, null, 2)), contentType:'application/json'});
@@ -200,6 +221,18 @@ notationCases((title,run) => {
         type: 'not drawn by bpmn-js', description: missing.join(', ')
       });
       expect(missing, 'Unexpected change in bpmn-js support').toEqual(omissions(source));
+      expect(visible.length + cases.length).toBe(regions.length);
+      expect(scores.filter(s => s.name === 'body').map(s => s.id)).toEqual(missing);
+      for (const probe of features) {
+        expect(probe.actual, probe.id + ' ' + probe.name).toBe(probe.expected);
+      }
+      for (const score of scores) {
+        const message = score.id + ' ' + score.name;
+        if (score.name === 'body') expect(score.expected, message).toBeGreaterThan(0);
+        expect(Math.min(score.precision, score.recall), message).toBeGreaterThanOrEqual(
+          referenceMinimum(score)
+        );
+      }
       if (visible.length) expect(warnings).toEqual([]);
       else expect(missing).toHaveLength(20);
       for (const row of visible) {
@@ -242,4 +275,37 @@ test('external comparison detects a missing trigger inside an unchanged event ri
   expect(row.inner[0]).toBe(0);
   expect(row.inner[1]).toBeGreaterThan(20);
   expect(Math.min(row.inner[2], row.inner[3])).toBeLessThan(limits(row)[1]);
+});
+
+// Independent negative controls: retain the same perimeter and DI, change
+// the loop orientation, remove the heavy outline and erase the band tint.
+test('reference detects wrong loop orientation, call border and band shading', async ({page}) => {
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+    targetNamespace="urn:negative">
+    <choreography id="Target"/>
+    <choreography id="P"><participant id="A"/><participant id="B"/>
+      <callChoreography id="Interaction19" loopType="MultiInstanceParallel" calledChoreographyRef="Target"
+        initiatingParticipantRef="A"><participantRef>A</participantRef><participantRef>B</participantRef></callChoreography>
+    </choreography>
+    <d:BPMNDiagram id="D"><d:BPMNPlane bpmnElement="P">
+      <d:BPMNShape id="Owner" bpmnElement="Interaction19" isExpanded="true">
+        <dc:Bounds x="0" y="0" width="120" height="80"/>
+      </d:BPMNShape>
+      <d:BPMNShape id="Band" bpmnElement="B" participantBandKind="bottom_non_initiating" choreographyActivityShape="Owner">
+        <dc:Bounds x="0" y="60" width="120" height="20"/>
+      </d:BPMNShape>
+    </d:BPMNPlane></d:BPMNDiagram>
+  </definitions>`;
+  const damaged = xml.replaceAll('callChoreography', 'subChoreography')
+    .replace(' calledChoreographyRef="Target"', '')
+    .replace('MultiInstanceParallel', 'MultiInstanceSequential')
+    .replace('bottom_non_initiating', 'bottom_initiating');
+  const observed = bpmn.renderSvg(bpmn.parse(damaged), 'D');
+  const cases = referenceCases.filter(entry => entry.id === 'Interaction19');
+  const { scores, features } = await page.evaluate(referenceComparison, {xml, cases, observed});
+  const symbol = scores.find(row => row.name === 'symbol 1');
+  expect(Math.min(symbol.recall, symbol.precision)).toBeLessThan(referenceMinimum(symbol));
+  expect(features.filter(f => f.expected !== f.actual).map(f => f.name))
+    .toEqual(['non-initiating band shading', 'call border']);
 });
