@@ -92,7 +92,11 @@ export function evaluateUEL(expression, variables = {}) {
   const source = expression.trim();
   if (!source) fail('invalid', 'Empty UEL expression');
   let tokens = MAX_TOKENS, remaining = 262144;
+  // Only this parser may construct maps and sets. Never invoke methods on
+  // objects supplied as variables, even if they resemble collections.
+  const literals = new WeakSet();
   function bounded(value) {
+    if (literals.has(value)) return value;
     if (typeof value === 'string') {
       if (value.length > MAX_TEXT || (remaining -= value.length) < 0) fail('limit', 'UEL text budget exceeded');
     } else if (typeof value === 'number') {
@@ -112,6 +116,10 @@ export function evaluateUEL(expression, variables = {}) {
     if (key === null || base === null) return null;
     const name = asText(key);
     if (blocked.has(name)) fail('unsupported', 'Forbidden UEL property');
+    if (literals.has(base)) {
+      if (base instanceof Set) fail('unsupported', 'UEL sets cannot be indexed');
+      return base.get(key) ?? null;
+    }
     if (typeof base !== 'object') fail('unsupported', 'Only JSON arrays and objects have properties');
     if (Array.isArray(base) && !/^(?:0|[1-9][0-9]*)$/.test(name)) fail('invalid', 'Expected an array index');
     const own = Object.getOwnPropertyDescriptor(base, name);
@@ -125,7 +133,7 @@ export function evaluateUEL(expression, variables = {}) {
 
   const number = /(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/y;
   const name = /[$_\p{ID_Start}][$\p{ID_Continue}]*/uy;
-  const operator = /&&|\|\||==|!=|<=|>=|\+=|[+\-*/%!.<>()[\]?:}]/y;
+  const operator = /&&|\|\||==|!=|<=|>=|\+=|[+\-*/%!.<>()[\]?:{},]/y;
   let at = 0, kind, value;
   function next() {
     if (--tokens < 0) fail('limit', 'Too many UEL tokens');
@@ -172,6 +180,41 @@ export function evaluateUEL(expression, variables = {}) {
     if (kind !== expected) fail('invalid', 'Unexpected UEL token at offset ' + at);
     next();
   }
+  function collection(token, run, depth) {
+    const list = token === '[';
+    const close = list ? ']' : '}';
+    next();
+    let result, map;
+    // In EL the first colon distinguishes a map from a set. An empty
+    // braced literal is a set. Lists are directly indexable like JSON arrays.
+    if (list) result = [];
+    else if (kind === close) result = new Set();
+    if (kind !== close) {
+      for (;;) {
+        const item = parse(0, run, depth + 1);
+        if (!list && map === undefined) {
+          map = kind === ':';
+          result = map ? new Map() : new Set();
+        }
+        if (map) {
+          take(':');
+          const entry = parse(0, run, depth + 1);
+          if (run) {
+            if (item === null || blocked.has(scalar(item))) fail('unsupported', 'Invalid UEL map key');
+            result.set(item, entry);
+          }
+        } else if (run) {
+          if (list) result.push(item);
+          else result.add(item);
+        }
+        if (kind !== ',') break;
+        next();
+      }
+    }
+    take(close);
+    if (!list) literals.add(result);
+    return run ? result : undefined;
+  }
   function parse(minimum, run, depth) {
     if (depth > MAX_DEPTH) fail('limit', 'UEL expression is too deeply nested');
     let result;
@@ -179,7 +222,7 @@ export function evaluateUEL(expression, variables = {}) {
     if (token === '!' || token === '-' || token === 'empty') {
       next();
       const operand = parse(8, run, depth + 1);
-      if (run) result = token === '!' ? !asBoolean(operand) : token === 'empty' ? empty(operand) : finite(-asNumber(operand));
+      if (run) result = token === '!' ? !asBoolean(operand) : token === 'empty' ? (literals.has(operand) ? operand.size === 0 : empty(operand)) : finite(-asNumber(operand));
     } else if (token === '(') {
       next(); result = parse(0, run, depth + 1); take(')');
     } else if (token === 'literal') {
@@ -188,8 +231,8 @@ export function evaluateUEL(expression, variables = {}) {
       next();
       if (blocked.has(text) || kind === '(') fail('unsupported', 'UEL functions and reflection are unavailable');
       if (run) result = read(variables, text, true);
-    } else if (token === '[') {
-      fail('unsupported', 'UEL collection literals are unavailable');
+    } else if (token === '[' || token === '{') {
+      result = collection(token, run, depth);
     } else fail('invalid', 'Expected a UEL operand at offset ' + at);
     while (kind === '.' || kind === '[' || kind === '(') {
       if (kind === '(') fail('unsupported', 'UEL method calls are unavailable');

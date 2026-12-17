@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { bpmn } from '../dist/bindings/js.mjs';
 import { validateSchema } from '../dist/bindings/schema.mjs';
+import { evidence } from './miwg-evidence.mjs';
+import { compareIndependent } from './independent.mjs';
 import { prepareExchange, prepareModeler, modelerRoundtrip } from './miwg-browser.mjs';
 
 const manifest = JSON.parse(await readFile(new URL('./miwg.json', import.meta.url)));
@@ -55,6 +57,7 @@ function stable(doc) {
 async function check(page, source, file) {
   const doc = bpmn.parse(source);
   const xml = stable(doc);
+  const baselineLint = await compareIndependent(source, xml);
   const sourceSchema = await validateSchema({ xml: source });
   const outputSchema = await validateSchema({ xml });
   assert.ok(sourceSchema.valid, 'unexpected schema errors in reference');
@@ -142,7 +145,7 @@ async function check(page, source, file) {
   assert.equal(changes(bpmn.parse(direct.xml), imported), 0, 'changes beyond Modeler baseline');
   return {
     diagrams: doc.diagramIds.length, extraDiagrams: actual.diagrams - doc.diagramIds.length, elements: doc.model.elements.length,
-    sourceXsd: sourceSchema.valid, outputXsd: outputSchema.valid,
+    baselineLint, sourceXsd: sourceSchema.valid, outputXsd: outputSchema.valid,
     protectedCount, protectedAttributeCount, modelerXsd: modelerSchema.valid, modelerWarnings: actual.warnings.length, modelerChanges: changes(doc, imported),
   };
 }
@@ -157,6 +160,7 @@ try {
     const xml = await reference(file, hash);
     try {
       rows.push({ file, ...await check(page, xml, file) });
+      if (process.env.MIWG_EVIDENCE_DIR) await evidence(browser, process.env.MIWG_EVIDENCE_DIR, file, xml);
     } catch (error) {
       console.error(file, error.message.slice(0, 450));
       process.exitCode = 1;

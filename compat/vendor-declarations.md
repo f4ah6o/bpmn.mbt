@@ -47,3 +47,33 @@ The built-ins cover selected fields from
 [Flowable](https://www.flowable.com/open-source/docs/bpmn/ch07b-BPMN-Constructs/)
 and [Activiti](https://www.activiti.org/userguide/). These checks cannot
 establish deployment compatibility or verify runtime expression values.
+
+### Structural dependencies and symbols
+
+For proprietary dialects, the following fragment belongs inside a
+namespace's `elements` object. Rules apply to direct children of the same
+namespace. A composite key uses the exact values of all listed attributes.
+Declare key attributes as required on the child to disallow missing keys.
+
+```js
+{
+  rules: { children: { rule: { min: 1, max: 3, uniqueBy: ['id'] } } },
+  rule: {
+    required: ['id'],
+    defines: { id: 'rules' },
+    attributes: { mode: ['local', 'remote'], endpoint: 'nonempty' },
+    when: [{ attribute: 'mode', equals: 'remote', required: ['endpoint'] }],
+  },
+  use: { required: ['ref'], references: { ref: 'rules' } },
+}
+```
+
+Symbols use trimmed nonblank attribute values. Each symbol table is local
+to one namespace URI and one document, and supports forward references.
+Unknown payloads remain opaque. Missing targets, duplicate declarations
+and children outside the specified count range are errors.
+
+Built-in checks use these rules for Camunda connector IDs and
+[Zeebe resource binding](https://docs.camunda.io/docs/components/best-practices/modeling/choosing-the-resource-binding-type/).
+A version tag must accompany a `versionTag` binding. Resource availability
+and the version selected by a running engine remain external to the model.

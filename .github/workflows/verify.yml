@@ -60,6 +60,13 @@ jobs:
         name: Repeat Viewer snapshots and verify mismatch artifacts
         run: VERIFY_VIEWER_DIFF=1 npx playwright test compat/viewer-snapshots.spec.mjs --output test-results/viewer-recheck --update-snapshots=none
       - run: npm run test:miwg
+        env:
+          MIWG_EVIDENCE_DIR: miwg-results
+      - uses: actions/upload-artifact@v7
+        with:
+          name: miwg-roundtrip
+          path: miwg-results/
+          if-no-files-found: error
       - run: npm run test:inventory
       - run: npm run test:coverage
       - name: Verify browser layout and accessibility

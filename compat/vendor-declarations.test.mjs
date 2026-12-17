@@ -123,3 +123,67 @@ test('field choices and listener identity are checked in the owning vendor names
   assert.deepEqual(codes(await validate(listeners(listener))), ['vendor-duplicate']);
   assert.deepEqual(codes(await validate(listeners(listener.replace('start', 'end')))), []);
 });
+
+test('custom child bounds and uniqueness use exact namespaces and unqualified keys', async () => {
+  const ns = 'urn:example:rules';
+  const options = { namespaces: { [ns]: { elements: {
+    rules: { children: { rule: { min: 1, max: 3, uniqueBy: ['id'] } } },
+    rule: { parents: ['rules'], required: ['id'] },
+  } } } };
+  for (const [payload, expected] of [
+    ['<x:rules><x:rule id="alpha"/></x:rules>', true],
+    ['<x:rules><x:rule id="alpha"/><x:rule id="beta"/><x:rule id="gamma"/></x:rules>', true],
+    ['<x:rules/>', false],
+    ['<x:rules><x:rule id="alpha"/><x:rule id="beta"/><x:rule id="gamma"/><x:rule id="delta"/></x:rules>', false],
+    ['<x:rules><x:rule id="alpha"/><x:rule id="alpha"/></x:rules>', false],
+    ['<x:rules><x:rule id=""/></x:rules>', false],
+    ['<x:rules><y:rule xmlns:y="urn:other" id="alpha"/></x:rules>', false],
+    ['<x:rules><x:rule x:id="alpha"/></x:rules>', false],
+  ]) {
+    const result = await validate(xml('x', ns, payload), options);
+    assert.equal(result.valid, expected, JSON.stringify(result));
+    assert.equal(codes(result).length, expected ? 0 : 1);
+  }
+});
+
+test('symbols resolve forward within a document and never cross namespaces or symbol tables', async () => {
+  const ns = 'urn:example:rules';
+  const profile = { elements: {
+    use: { references: { ref: 'rules' } },
+    rule: { defines: { name: 'rules' } },
+    variable: { defines: { name: 'variables' } },
+  } };
+  const options = { namespaces: { [ns]: profile, 'urn:other': profile } };
+  const check = async payload => codes(await validate(xml('x', ns, '<x:use ref="abc"/>' + payload), options));
+  const rule = '<x:rule name="abc"/>';
+  assert.deepEqual(await check(rule), []);
+  assert.deepEqual(await check(rule + rule), ['vendor-duplicate']);
+  assert.deepEqual(await check('<y:rule xmlns:y="urn:other" name="abc"/>'), ['vendor-reference']);
+  assert.deepEqual(await check('<x:variable name="abc"/>'), ['vendor-reference']);
+  assert.deepEqual(await check('<x:unknown>' + rule + '</x:unknown>'), ['vendor-reference']);
+});
+
+test('Camunda connector identity and nested parameter structures', async () => {
+  const check = async payload => codes(await validate(xml('c', camunda,
+    '<c:connector>' + payload + '</c:connector>'), { warnUnknown: true }));
+  const id = '<c:connectorId>example</c:connectorId>';
+  assert.deepEqual(await check(''), ['vendor-cardinality']);
+  assert.deepEqual(await check(id + id), ['vendor-cardinality']);
+  const input = '<c:inputOutput><c:inputParameter name="items"><c:list><c:map><c:entry key="label">value</c:entry></c:map></c:list></c:inputParameter></c:inputOutput>';
+  assert.deepEqual(await check(id + input), []);
+  assert.deepEqual(await check(id + input.replace(' key="label"', '')), ['vendor-required']);
+});
+
+test('Zeebe version tag bindings require a tag for calls, decisions and forms', async () => {
+  for (const [owner, declaration] of [
+    ['callActivity', 'calledElement processId="p"'],
+    ['businessRuleTask', 'calledDecision decisionId="d" resultVariable="v"'],
+    ['userTask', 'formDefinition formId="f"'],
+  ]) {
+    const check = async attrs => codes(await validate(xml('z', zeebe, '<z:' + declaration + ' ' + attrs + '/>', '', owner)));
+    assert.deepEqual(await check('bindingType="versionTag"'), ['vendor-required']);
+    assert.deepEqual(await check('bindingType="versionTag" versionTag="v1"'), []);
+    assert.deepEqual(await check('bindingType="deployment"'), []);
+    assert.deepEqual(await check('bindingType="invalid"'), ['vendor-value']);
+  }
+});

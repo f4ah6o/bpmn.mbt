@@ -4,6 +4,9 @@
 
 ### Added
 
+- Evaluate FEEL contexts and multi-variable iterations, and UEL collection literals.
+- Check vendor child counts, conditional requirements and scoped references.
+- Compare MIWG roundtrips with external readers and export review artifacts.
 - Preview dynamic XPath, FEEL and UEL expressions with JSON samples and inspect local gateway matches.
 - Validate selected vendor declarations and custom profiles on root and imported BPMN documents.
 - Compare the remaining notation gallery regions against separately drawn SVG references and check call and band interiors.

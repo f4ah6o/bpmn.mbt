@@ -129,3 +129,39 @@ test('FEEL list projection and explicit item filters are bounded and scoped', ()
   assert.equal(feel('sum([1, 2, 3][item != 2])', variables), 4);
   assert.throws(() => feel('lines[item.constructor = "x"]', variables), { code: 'unsupported' });
 });
+
+test('FEEL contexts retain typed values and restore outer names', () => {
+  const variables = { x: 7, lines: [{ amount: 9 }] };
+  for (const [expr, expected] of [
+    ['{x: x + 1, y: {x: x + 1}.x + x}.y + x', 24],
+    ['{日付: @"2025-02-01", 月: 日付.month}.月', 2],
+    ['{"total amount": sum(lines.amount)}.total amount', 9],
+    ['{nested: {lines: lines}}.nested.lines[1].amount', 9],
+    ['sum((for i in 1..3 return {n: i * i}).n)', 14],
+    ['sum(for i in 1..3, j in 1..i return j)', 10],
+    ['(for i in 3..1, j in [5,6] return [i,j])[3][1]', 2],
+    ['every i in [1,2], j in [] satisfies false', true],
+    ['some i in [1,2], j in [i] satisfies i = 1 or missing', true],
+  ]) assert.equal(feel(expr, variables), expected, expr);
+});
+
+test('FEEL context safety, duplicate bindings and cartesian bounds', () => {
+  for (const expr of [
+    '{"__proto__": 0}.x', '{constructor:1}.constructor', '{x: 1, "x": 2}.x',
+    'count(for i in 1..2, i in 1..2 return i)', 'sum(for i in 1.5..2 return i)',
+    'count(for i in 0..256 return i)', 'count(for i in 1..17,j in 1..16 return i)',
+    'count(for i in 0..1e25 return i)',
+  ]) assert.throws(() => feel(expr), undefined, expr);
+});
+
+test('FEEL duration scaling, ratios and ISO week year boundaries', () => {
+  for (const [expr, expected] of [
+    ['@"P1D" / 2', 'PT12H'], ['1.5 * @"PT1H"', 'PT1H30M'],
+    ['@"P1Y" * 2', 'P2Y0M'], ['@"P1Y" / @"P3M"', 4], ['@"PT12H" / @"P1D"', 0.5],
+    ['@"10:00:00+09:30".time offset', 'PT9H30M'], ['@"10:00:00".time offset', null],
+    ['week of year(@"2021-01-01")', 53], ['week of year(@"2021-01-04")', 1],
+    ['week of year(@"2024-12-30")', 1],
+  ]) assert.equal(feel(expr), expected, expr);
+  for (const expr of ['@"PT1S" / 0', '@"P1Y" / @"P1D"', '@"PT0.001S" / 2'])
+    assert.throws(() => feel(expr), { code: 'invalid' }, expr);
+});

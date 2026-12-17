@@ -242,6 +242,9 @@ and UEL/JUEL. An explicit language takes precedence. Without a declaration,
 leading `=` and `${...}` or `#{...}` wrappers select FEEL and UEL respectively.
 Other expressions default to XPath. Unsupported expression forms, invalid
 inputs and limit violations are reported separately from a false condition.
+FEEL supports sequential context entries and nested iterators over bounded
+integer ranges. UEL lists, sets and maps can be used inside a decision.
+The public result must still be scalar.
 The evaluators do not load scripts, invoke Java beans or contact services.
 
 Set `vendors: true` for the built-in Camunda, Zeebe, Activiti and Flowable
