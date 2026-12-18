@@ -146,6 +146,13 @@ test "compare_processes computes metrics, explicit consolidation, label matching
   let md = render_comparison_markdown(report)
   assert_true(md.contains("# As-Is vs To-Be Process Comparison"))
   assert_true(md.contains("S_Sync"))
+
+  let svg = render_comparison_svg(as_is, to_be, options~)
+  assert_true(svg.contains("data-compare-panel='as-is'"))
+  assert_true(svg.contains("data-compare-panel='to-be'"))
+  assert_true(svg.contains("data-compare-kind='automated'"))
+  assert_true(svg.contains("data-compare-kind='removed'"))
+  assert_true(svg.contains("data-correspondence='#1'"))
 }
 
 ///|
