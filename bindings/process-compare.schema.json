@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "As-Is / To-Be Process Compare Options 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "asIsConfig": {
+      "$ref": "business-flow.schema.json"
+    },
+    "toBeConfig": {
+      "$ref": "business-flow.schema.json"
+    },
+    "matchByLabel": {
+      "type": "boolean",
+      "default": true
+    },
+    "mapping": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "asIs": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "toBe": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "modified",
+              "automated",
+              "manualized",
+              "digitized",
+              "consolidated",
+              "split",
+              "replaced",
+              "transferred",
+              "removed",
+              "added"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

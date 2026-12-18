@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>bpmn.mbt — Pure MoonBit 製 BPMN 2.0 ツールキット＆業務フロービュー</title>
-  <meta name="description" content="Pure MoonBit で構築された BPMN 2.0 ツールキット。業務フロービュー（Business Flow View）、XPath/FEEL/UEL 式評価プレビュー、オフライン XSD/WSDL・ベンダー検証、CLI/JS/Wasm-GC/ブラウザ Workbench を単一コアで提供。">
+  <meta name="description" content="Pure MoonBit で構築された BPMN 2.0 ツールキット。業務フロービュー（Business Flow View）、As-Is / To-Be プロセス比較、XPath/FEEL/UEL 式評価プレビュー、オフライン XSD/WSDL・ベンダー検証、CLI/JS/Wasm-GC/ブラウザ Workbench を単一コアで提供。">
   <meta property="og:title" content="bpmn.mbt — Pure MoonBit 製 BPMN 2.0 ツールキット">
-  <meta property="og:description" content="BPMN 2.0 のパース・検証・自動レイアウト・編集・差分比較・シミュレーション・業務フロービューを単一の Pure MoonBit コアで。">
+  <meta property="og:description" content="BPMN 2.0 のパース・検証・自動レイアウト・編集・As-Is/To-Be 差分比較・シミュレーション・業務フロービューを単一の Pure MoonBit コアで。">
   <meta property="og:type" content="website">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -28,6 +28,7 @@
       </a>
       <nav class="site-nav" aria-label="メインナビゲーション">
         <a href="#business-flow" data-i18n="nav.bfv">業務フロービュー</a>
+        <a href="./workbench/compare.html">As-Is / To-Be 比較</a>
         <a href="#whats-new" data-i18n="nav.new">新機能</a>
         <a href="#surfaces" data-i18n="nav.use">導入方法</a>
         <a href="#architecture" data-i18n="nav.arch">構成</a>
@@ -56,11 +57,13 @@
           </p>
           <div class="hero-cta">
             <a class="btn-primary" href="./workbench/" data-i18n="hero.cta.workbench">ブラウザで Workbench を試す →</a>
-            <a class="btn-secondary" href="#surfaces" data-i18n="hero.cta.start">クイックスタート</a>
+            <a class="btn-secondary" href="./workbench/compare.html">As-Is / To-Be 比較を試す →</a>
+            <a class="btn-ghost" href="#surfaces" data-i18n="hero.cta.start">クイックスタート</a>
             <a class="btn-ghost" href="https://github.com/f4ah6o/bpmn.mbt" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           </div>
           <div class="hero-pills" aria-label="主な特徴">
             <span class="pill" data-i18n="pill.bfv">業務フロービュー</span>
+            <span class="pill">As-Is / To-Be 業務比較</span>
             <span class="pill" data-i18n="pill.expr">XPath / FEEL / UEL 評価</span>
             <span class="pill" data-i18n="pill.xsd">オフライン XSD・WSDL 検証</span>
             <span class="pill" data-i18n="pill.engine">Camunda / Flowable 相互運用</span>
@@ -250,14 +253,33 @@ bpmn render compat/fixtures/BFV-001.bpmn \
     <section id="whats-new" class="section">
       <div class="container">
         <div class="section-head">
-          <span class="section-kicker" data-i18n="new.kicker">最近の機能強化・PR #96 – #103</span>
-          <h2 data-i18n="new.title">最近追加された強力な検証・評価・編集機能</h2>
+          <span class="section-kicker" data-i18n="new.kicker">最近の機能強化・PR #96 – #107</span>
+          <h2 data-i18n="new.title">最近追加された強力な検証・評価・編集・比較機能</h2>
           <p class="section-desc" data-i18n="new.desc">
-            単なる描画ツールにとどまらず、実務の BPMN 運用で求められる静的検証・条件式プレビュー・外部仕様リンク・ベンダー互換性チェックまで一気通貫で強化されました。
+            単なる描画ツールにとどまらず、実務の BPMN 運用で求められる As-Is / To-Be 比較・静的検証・条件式プレビュー・外部仕様リンク・ベンダー互換性チェックまで一気通貫で強化されました。
           </p>
         </div>
 
         <div class="bento-grid">
+          <!-- As-Is / To-Be Process Comparison -->
+          <article class="bento-card bento-wide">
+            <div class="bento-head">
+              <span class="badge-teal">PR #107</span>
+              <h3>As-Is / To-Be プロセス比較＆差分ハイライト SVG</h3>
+              <p>
+                <code>compareProcesses</code> / <code>renderComparisonSvg</code> / <code>bpmn compare</code> で、現状業務（As-Is）と理想業務（To-Be）の KPI 増減・1:N / N:1 統合・移行リスク・手順書改訂対象を自動分析し、並列差分 SVG・Markdown・JSON を出力できます。
+              </p>
+            </div>
+            <ul class="check-list">
+              <li>人の作業数・自動処理数・レーン跨ぎハンドオフ・紙帳票数の Before → After 比較</li>
+              <li>ID / ラベル自動対応付けに加え、明示的マッピング JSON（統合・分割・置換・廃止）に対応</li>
+              <li>ブラウザ完結のインタラクティブ比較ビュー（SVG クリック連動ハイライト・各種ダウンロード）</li>
+            </ul>
+            <p class="card-footnote">
+              <a class="btn-primary btn-sm" href="./workbench/compare.html">ブラウザで As-Is / To-Be 比較を試す →</a>
+            </p>
+          </article>
+
           <!-- Interactive Expression Preview Card -->
           <article class="bento-card bento-wide">
             <div class="bento-head">
@@ -418,10 +440,10 @@ moon binstall f4ah6o/bpmn.mbt
 bpmn lint process.bpmn recommended
 bpmn lint process.bpmn --profile business-flow --strict
 
-# 相互運用向け正規化・レイアウト・SVG 出力・差分比較
+# 相互運用向け正規化・レイアウト・SVG 出力・As-Is / To-Be 比較
 bpmn normalize --interoperable process.bpmn &gt; runtime.bpmn
 bpmn render process.bpmn --profile business-flow &gt; flow.svg
-bpmn diff --di-identity before.bpmn after.bpmn</code></pre>
+bpmn compare as-is.bpmn to-be.bpmn --format svg &gt; compare.svg</code></pre>
           </div>
         </div>
 
@@ -448,7 +470,7 @@ const svg = wasm.renderView(doc, { profile: 'business-flow' });</code></pre>
               <span>moon add f4ah6o/bpmn（native / js / wasm-gc 対応）</span>
               <button class="copy-btn" type="button" data-copy-target="code-use-mbt" data-i18n="common.copy">コピー</button>
             </div>
-            <pre><code id="code-use-mbt">// MoonBit から直接パース・レイアウト・業務フロービュー描画・差分比較
+            <pre><code id="code-use-mbt">// MoonBit から直接パース・レイアウト・業務フロービュー描画・As-Is/To-Be 比較
 let doc = @bpmn.parse(xml)
 let laid_out = @bpmn.layout(doc, direction="TB")
 let findings = @bpmn.lint_view(laid_out, "{\"profile\":\"business-flow\"}")
@@ -470,6 +492,7 @@ let svg = @bpmn.render_view(laid_out, "{\"profile\":\"business-flow\"}")</code><
             </p>
             <div class="arch-actions">
               <a class="btn-primary" href="./workbench/" data-i18n="arch.cta">ブラウザ Workbench を開く →</a>
+              <a class="btn-secondary" href="./workbench/compare.html">As-Is / To-Be 比較を開く →</a>
               <a class="btn-secondary" href="https://github.com/f4ah6o/bpmn.mbt/blob/main/compat/functional-coverage.md" target="_blank" rel="noopener noreferrer" data-i18n="arch.matrix">機能カバレッジ一覧 ↗</a>
             </div>
           </div>
@@ -490,6 +513,7 @@ let svg = @bpmn.render_view(laid_out, "{\"profile\":\"business-flow\"}")</code><
         <a href="https://www.npmjs.com/package/@f12o/bpmn" target="_blank" rel="noopener noreferrer">npm (@f12o/bpmn)</a>
         <a href="https://github.com/f4ah6o/bpmn.mbt/blob/main/CHANGES.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.changes">変更履歴</a>
         <a href="./workbench/" data-i18n="footer.wb">ブラウザ Workbench</a>
+        <a href="./workbench/compare.html">As-Is / To-Be 比較</a>
       </div>
     </div>
   </footer>

@@ -541,6 +541,39 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       json(
         @bpmn.format_view(document(args), options=@schema.get(args, "options")),
       )
+    "processMetrics" =>
+      json(
+        @bpmn.process_metrics(
+          document(args),
+          options=@schema.get(args, "options"),
+        ),
+      )
+    "compareProcesses" =>
+      json(
+        @bpmn.compare_processes(
+          parse_document(@schema.get(args, "asIs")),
+          parse_document(@schema.get(args, "toBe")),
+          options=@schema.get(args, "options"),
+        ),
+      )
+    "renderComparisonMarkdown" =>
+      json(
+        @bpmn.render_comparison_markdown(
+          @bpmn.compare_processes(
+            parse_document(@schema.get(args, "asIs")),
+            parse_document(@schema.get(args, "toBe")),
+            options=@schema.get(args, "options"),
+          ),
+        ),
+      )
+    "renderComparisonSvg" =>
+      json(
+        @bpmn.render_comparison_svg(
+          parse_document(@schema.get(args, "asIs")),
+          parse_document(@schema.get(args, "toBe")),
+          options=@schema.get(args, "options"),
+        ),
+      )
     "renderSvg" =>
       json(
         @bpmn.render_svg(
