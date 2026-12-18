@@ -177,3 +177,4 @@ td small { display: block; }
 .stage:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
 details form + form { margin-top: 12px; }
 .flow-view { padding:16px; min-width:0; overflow:auto } .flow-view svg { display:block; margin:12px auto; width:100%; max-width:1024px }
+.topbar nav select { width: auto; min-height: 32px; height: 32px; padding-block: 3px; }
