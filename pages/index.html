@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>bpmn.mbt — Pure MoonBit BPMN 2.0 Toolkit &amp; Business Flow View</title>
-  <meta name="description" content="Pure MoonBit で構築された BPMN 2.0 ツールキット。Business Flow View、XPath/FEEL/UEL 式評価プレビュー、オフライン XSD/WSDL・ベンダー検証、Native/JS/Wasm-GC/ブラウザ Workbench を単一コアで提供。">
-  <meta property="og:title" content="bpmn.mbt — Pure MoonBit BPMN 2.0 Toolkit">
-  <meta property="og:description" content="BPMN 2.0 のパース・検証・自動レイアウト・編集・差分比較・シミュレーション・Business Flow View を単一の Pure MoonBit コアで。">
+  <title>bpmn.mbt — Pure MoonBit 製 BPMN 2.0 ツールキット＆業務フロービュー</title>
+  <meta name="description" content="Pure MoonBit で構築された BPMN 2.0 ツールキット。業務フロービュー（Business Flow View）、XPath/FEEL/UEL 式評価プレビュー、オフライン XSD/WSDL・ベンダー検証、CLI/JS/Wasm-GC/ブラウザ Workbench を単一コアで提供。">
+  <meta property="og:title" content="bpmn.mbt — Pure MoonBit 製 BPMN 2.0 ツールキット">
+  <meta property="og:description" content="BPMN 2.0 のパース・検証・自動レイアウト・編集・差分比較・シミュレーション・業務フロービューを単一の Pure MoonBit コアで。">
   <meta property="og:type" content="website">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#top" aria-label="bpmn.mbt home">
+      <a class="brand" href="#top" aria-label="bpmn.mbt ホーム">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
             <rect x="2" y="2" width="24" height="24" rx="6" fill="#172e48"/>
@@ -24,16 +24,16 @@
           </svg>
         </span>
         <span class="brand-name">bpmn.mbt</span>
-        <span class="brand-tag">Pure MoonBit</span>
+        <span class="brand-tag" data-i18n="brand.tag">MoonBit 製</span>
       </a>
-      <nav class="site-nav" aria-label="Primary">
-        <a href="#business-flow" data-i18n="nav.bfv">Business Flow View</a>
+      <nav class="site-nav" aria-label="メインナビゲーション">
+        <a href="#business-flow" data-i18n="nav.bfv">業務フロービュー</a>
         <a href="#whats-new" data-i18n="nav.new">新機能</a>
         <a href="#surfaces" data-i18n="nav.use">導入方法</a>
         <a href="#architecture" data-i18n="nav.arch">構成</a>
       </nav>
       <div class="header-actions">
-        <button id="lang-toggle" class="btn-ghost btn-sm" type="button" aria-label="Switch language">EN</button>
+        <button id="lang-toggle" class="btn-ghost btn-sm" type="button" aria-label="言語を切り替え">EN</button>
         <a class="btn-primary btn-sm" href="./workbench/" data-i18n="nav.workbench">Workbench を開く</a>
       </div>
     </div>
@@ -46,25 +46,25 @@
         <div class="hero-copy">
           <div class="eyebrow">
             <span class="dot"></span>
-            <span data-i18n="hero.eyebrow">最新リリースハイライト: Business Flow View &amp; 式評価プレビュー</span>
+            <span data-i18n="hero.eyebrow">最新ハイライト: 業務フロービュー＆条件式評価プレビュー</span>
           </div>
           <h1 data-i18n="hero.title">
             BPMN 2.0 を、業務に届く<br><span class="accent">ひとつの Pure MoonBit コア</span>で。
           </h1>
           <p class="hero-lead" data-i18n="hero.lead">
-            パース・Lint・自動レイアウト・ヘッドレス編集・差分比較・トークンシミュレーション・SVG 描画を 1 つのコードベースで実現。Native CLI、JS ESM、Wasm-GC、ローカル完結のブラウザ Workbench に展開できます。
+            パース・Lint・自動レイアウト・ヘッドレス編集・差分比較・トークンシミュレーション・SVG 描画を 1 つのコードベースで実現。ネイティブ CLI、JS ESM、Wasm-GC、ローカル完結のブラウザ Workbench に展開できます。
           </p>
           <div class="hero-cta">
             <a class="btn-primary" href="./workbench/" data-i18n="hero.cta.workbench">ブラウザで Workbench を試す →</a>
             <a class="btn-secondary" href="#surfaces" data-i18n="hero.cta.start">クイックスタート</a>
             <a class="btn-ghost" href="https://github.com/f4ah6o/bpmn.mbt" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           </div>
-          <div class="hero-pills" aria-label="Key capabilities">
-            <span class="pill">Business Flow View</span>
-            <span class="pill">XPath / FEEL / UEL</span>
-            <span class="pill">Offline XSD &amp; WSDL</span>
-            <span class="pill">Camunda / Flowable CI</span>
-            <span class="pill">Unicode 17.0 日本語対応</span>
+          <div class="hero-pills" aria-label="主な特徴">
+            <span class="pill" data-i18n="pill.bfv">業務フロービュー</span>
+            <span class="pill" data-i18n="pill.expr">XPath / FEEL / UEL 評価</span>
+            <span class="pill" data-i18n="pill.xsd">オフライン XSD・WSDL 検証</span>
+            <span class="pill" data-i18n="pill.engine">Camunda / Flowable 相互運用</span>
+            <span class="pill" data-i18n="pill.jp">Unicode 17.0 日本語組版</span>
           </div>
         </div>
 
@@ -72,18 +72,18 @@
           <div class="preview-card">
             <div class="preview-toolbar">
               <div class="preview-title">
-                <span class="badge-teal">NEW</span>
-                <span>BFV-001 · Business Flow View</span>
+                <span class="badge-teal" data-i18n="hero.badge">新機能</span>
+                <span data-i18n="hero.previewTitle">BFV-001・業務フロービュー</span>
               </div>
-              <div class="segmented" role="tablist" aria-label="Hero diagram mode">
+              <div class="segmented" role="tablist" aria-label="プレビュー表示切替">
                 <button class="seg-btn active" type="button" data-hero-mode="collapsed" data-i18n="hero.mode.collapsed">集約表示</button>
                 <button class="seg-btn" type="button" data-hero-mode="expanded" data-i18n="hero.mode.expanded">ステップ展開</button>
               </div>
             </div>
             <div class="preview-metrics">
-              <span><strong>Human</strong> 6</span>
-              <span><strong>Automatic</strong> 1</span>
-              <span><strong>Stores</strong> 2</span>
+              <span data-i18n="hero.m.human"><strong>人の作業</strong> 6</span>
+              <span data-i18n="hero.m.auto"><strong>自動処理</strong> 1</span>
+              <span data-i18n="hero.m.stores"><strong>データストア</strong> 2</span>
               <span class="metric-note" id="hero-mode-note" data-i18n="hero.note.collapsed">仮想グループ: 2件を折りたたみ中</span>
             </div>
             <div class="preview-canvas" id="hero-svg-host" aria-live="polite"></div>
@@ -100,19 +100,19 @@
     <section id="business-flow" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <span class="section-kicker">FEATURE SPOTLIGHT · PR #104</span>
-          <h2 data-i18n="bfv.title">Business Flow View — 業務棚卸と現場レビューのための別ビュー</h2>
+          <span class="section-kicker" data-i18n="bfv.kicker">注目機能・PR #104</span>
+          <h2 data-i18n="bfv.title">業務フロービュー（Business Flow View）— 業務棚卸と現場レビューのための別ビュー</h2>
           <p class="section-desc" data-i18n="bfv.desc">
             厳密な BPMN 2.0 モデルを保ったまま、非エンジニアにも直感的に読める縦型スイムレーン図へ決定論的に投影します。Viewer・Compare・CLI・JS・Wasm-GC・MoonBit すべてで同じモデルと SVG を出力できます。
           </p>
         </div>
 
         <div class="bfv-showcase">
-          <div class="bfv-tabs" role="tablist" aria-label="Business Flow View artifacts">
+          <div class="bfv-tabs" role="tablist" aria-label="業務フロービューの詳細">
             <button class="tab-btn active" type="button" data-bfv-tab="diagram" data-i18n="bfv.tab.diagram">プロジェクション構造</button>
-            <button class="tab-btn" type="button" data-bfv-tab="cli">CLI &amp; JS API</button>
+            <button class="tab-btn" type="button" data-bfv-tab="cli" data-i18n="bfv.tab.cli">CLI / JS API</button>
             <button class="tab-btn" type="button" data-bfv-tab="config" data-i18n="bfv.tab.config">設定 JSON / 埋め込みメタデータ</button>
-            <button class="tab-btn" type="button" data-bfv-tab="xml">BFV-001.bpmn</button>
+            <button class="tab-btn" type="button" data-bfv-tab="xml" data-i18n="bfv.tab.xml">サンプル XML（BFV-001）</button>
           </div>
 
           <div class="bfv-panel active" data-bfv-panel="diagram">
@@ -120,7 +120,7 @@
               <article class="info-card">
                 <div class="icon-badge teal">01</div>
                 <h3 data-i18n="bfv.c1.title">非破壊プロジェクション</h3>
-                <p data-i18n="bfv.c1.body">Display profile を <strong>Business Flow</strong> に切り替えても、元の BPMN XML・レーン所有権・サブプロセス範囲・DI は一切書き換えません。<strong>Standard</strong> に戻せば即座に元の記法へ復帰します。</p>
+                <p data-i18n="bfv.c1.body">表示プロファイルを <strong>Business Flow</strong> に切り替えても、元の BPMN XML・レーン所有権・サブプロセス範囲・DI は一切書き換えません。<strong>Standard</strong> に戻せば即座に標準記法へ復帰します。</p>
               </article>
               <article class="info-card">
                 <div class="icon-badge navy">02</div>
@@ -130,7 +130,7 @@
               <article class="info-card">
                 <div class="icon-badge amber">03</div>
                 <h3 data-i18n="bfv.c3.title">システムレーン分離と集計</h3>
-                <p data-i18n="bfv.c3.body"><code>systemLane: 'right'</code> でシステム領域を右側に整列。人的作業（Human）と自動処理（Automatic）、電子/紙（Electronic/Paper）、データストア数、さらに二重入力（reentry）候補を構造ベースで診断します。</p>
+                <p data-i18n="bfv.c3.body"><code>systemLane: 'right'</code> でシステム領域を右側に整列。人の作業と自動処理、電子/紙の媒体、データストア数、さらに二重入力（reentry）候補を構造ベースで自動診断します。</p>
               </article>
               <article class="info-card">
                 <div class="icon-badge slate">04</div>
@@ -164,7 +164,7 @@ const svg      = bpmn.renderView(doc, options);</code></pre>
               </div>
               <div class="code-box">
                 <div class="code-header">
-                  <span>Native CLI (bpmn)</span>
+                  <span data-i18n="bfv.cliHeader">ネイティブ CLI (bpmn)</span>
                   <button class="copy-btn" type="button" data-copy-target="code-bfv-cli" data-i18n="common.copy">コピー</button>
                 </div>
                 <pre><code id="code-bfv-cli"># プロファイル診断（警告も --strict で失敗扱い）
@@ -175,7 +175,7 @@ bpmn lint compat/fixtures/BFV-001.bpmn \
 bpmn fmt compat/fixtures/BFV-001.bpmn \
   --profile business-flow &gt; view.json
 
-# Business Flow SVG を生成
+# 業務フロービュー SVG を生成
 bpmn render compat/fixtures/BFV-001.bpmn \
   --profile business-flow &gt; view.svg</code></pre>
               </div>
@@ -186,7 +186,7 @@ bpmn render compat/fixtures/BFV-001.bpmn \
             <div class="code-split">
               <div class="code-box">
                 <div class="code-header">
-                  <span>External Config (@f12o/bpmn/business-flow.schema.json)</span>
+                  <span data-i18n="bfv.cfgHeader">外部設定 JSON (@f12o/bpmn/business-flow.schema.json)</span>
                   <button class="copy-btn" type="button" data-copy-target="code-bfv-json" data-i18n="common.copy">コピー</button>
                 </div>
                 <pre><code id="code-bfv-json">{
@@ -201,7 +201,7 @@ bpmn render compat/fixtures/BFV-001.bpmn \
               </div>
               <div class="code-box">
                 <div class="code-header">
-                  <span>Embedded BPMN extensionElements</span>
+                  <span data-i18n="bfv.extHeader">BPMN 埋め込みメタデータ (extensionElements)</span>
                   <button class="copy-btn" type="button" data-copy-target="code-bfv-ext" data-i18n="common.copy">コピー</button>
                 </div>
                 <pre><code id="code-bfv-ext">&lt;task id="T6" name="Task 6"&gt;
@@ -221,8 +221,8 @@ bpmn render compat/fixtures/BFV-001.bpmn \
           <div class="bfv-panel" data-bfv-panel="xml">
             <div class="code-box">
               <div class="code-header">
-                <span>compat/fixtures/BFV-001.bpmn (excerpt)</span>
-                <a class="code-link" href="https://github.com/f4ah6o/bpmn.mbt/blob/main/compat/fixtures/BFV-001.bpmn" target="_blank" rel="noopener noreferrer">GitHub で全文を見る ↗</a>
+                <span>compat/fixtures/BFV-001.bpmn（抜粋）</span>
+                <a class="code-link" href="https://github.com/f4ah6o/bpmn.mbt/blob/main/compat/fixtures/BFV-001.bpmn" target="_blank" rel="noopener noreferrer" data-i18n="bfv.xmlLink">GitHub で全文を見る ↗</a>
               </div>
               <pre><code>&lt;definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:bf="https://github.com/f4ah6o/bpmn.mbt/business-flow/1"
@@ -250,7 +250,7 @@ bpmn render compat/fixtures/BFV-001.bpmn \
     <section id="whats-new" class="section">
       <div class="container">
         <div class="section-head">
-          <span class="section-kicker">RECENT CAPABILITIES · PR #96 – #103</span>
+          <span class="section-kicker" data-i18n="new.kicker">最近の機能強化・PR #96 – #103</span>
           <h2 data-i18n="new.title">最近追加された強力な検証・評価・編集機能</h2>
           <p class="section-desc" data-i18n="new.desc">
             単なる描画ツールにとどまらず、実務の BPMN 運用で求められる静的検証・条件式プレビュー・外部仕様リンク・ベンダー互換性チェックまで一気通貫で強化されました。
@@ -262,28 +262,28 @@ bpmn render compat/fixtures/BFV-001.bpmn \
           <article class="bento-card bento-wide">
             <div class="bento-head">
               <span class="badge-navy">PR #102 – #103</span>
-              <h3 data-i18n="new.expr.title">XPath 1.0 / FEEL / UEL 式評価プレビュー</h3>
+              <h3 data-i18n="new.expr.title">XPath 1.0 / FEEL / UEL 条件式評価プレビュー</h3>
               <p data-i18n="new.expr.desc">
-                <code>@f12o/bpmn/expressions</code> でサンプル JSON を渡し、ゲートウェイ条件や式を安全に評価（外部スクリプト・Java Bean 呼び出しなし）。Exclusive ゲートウェイの条件重複や未解決条件時のデフォルト抑止もローカル診断します。
+                <code>@f12o/bpmn/expressions</code> でサンプル JSON を渡し、ゲートウェイ条件や式を安全に評価（外部スクリプト・Java Bean 呼び出しなし）。排他ゲートウェイ（Exclusive Gateway）の条件重複や未解決条件時のデフォルト抑止もローカル診断します。
               </p>
             </div>
             <div class="expr-demo">
               <div class="expr-controls">
                 <span class="expr-label" data-i18n="new.expr.sample">サンプル入力 JSON:</span>
-                <div class="segmented" role="tablist" aria-label="Sample variable presets">
-                  <button class="seg-btn active" type="button" data-expr-preset="high">amount: 12000, vip: true</button>
-                  <button class="seg-btn" type="button" data-expr-preset="mid">amount: 4500, vip: false</button>
-                  <button class="seg-btn" type="button" data-expr-preset="missing">amount: null</button>
+                <div class="segmented" role="tablist" aria-label="サンプル入力プリセット">
+                  <button class="seg-btn active" type="button" data-expr-preset="high" data-i18n="expr.p.high">金額 12,000・VIP あり</button>
+                  <button class="seg-btn" type="button" data-expr-preset="mid" data-i18n="expr.p.mid">金額 4,500・VIP なし</button>
+                  <button class="seg-btn" type="button" data-expr-preset="missing" data-i18n="expr.p.missing">金額 未設定 (null)</button>
                 </div>
               </div>
               <div class="expr-table-wrap">
                 <table class="expr-table">
                   <thead>
                     <tr>
-                      <th>Flow / Role</th>
-                      <th>Expression</th>
-                      <th>Language</th>
-                      <th>Result</th>
+                      <th data-i18n="expr.th.flow">フロー</th>
+                      <th data-i18n="expr.th.expr">条件式</th>
+                      <th data-i18n="expr.th.lang">言語</th>
+                      <th data-i18n="expr.th.res">評価結果</th>
                     </tr>
                   </thead>
                   <tbody id="expr-tbody"></tbody>
@@ -297,9 +297,9 @@ bpmn render compat/fixtures/BFV-001.bpmn \
           <article class="bento-card">
             <div class="bento-head">
               <span class="badge-teal">PR #96 – #101</span>
-              <h3 data-i18n="new.val.title">完全オフライン統合検証 &amp; 外部参照リンク</h3>
+              <h3 data-i18n="new.val.title">完全オフライン統合検証＆外部参照リンク</h3>
               <p data-i18n="new.val.desc">
-                <code>validateModel(bpmn, { xml }, { imports, appearance: true })</code> が XSD 検証（<code>BPMN20.xsd</code> + 4依存）、BPMN 2.0.2 セマンティックルール（Clauses 7/9/10）、DI 構造・外観チェックを 1 レポートに統合。
+                <code>validateModel(bpmn, { xml }, { imports, appearance: true })</code> が XSD 検証（<code>BPMN20.xsd</code> + 4依存）、BPMN 2.0.2 セマンティックルール（第7・9・10章）、DI 構造・外観チェックを 1 レポートに統合。
               </p>
             </div>
             <ul class="check-list">
@@ -323,7 +323,7 @@ bpmn render compat/fixtures/BFV-001.bpmn \
               <span class="v-tag">Zeebe</span>
               <span class="v-tag">Activiti</span>
               <span class="v-tag">Flowable</span>
-              <span class="v-tag v-tag-custom">+ Custom Namespaces</span>
+              <span class="v-tag v-tag-custom" data-i18n="vendor.custom">+ カスタム名前空間</span>
             </div>
             <p class="card-footnote" data-i18n="new.vendor.foot">
               <code>warnUnknown: true</code> で未定義ベンダー宣言も検出可能。CI では Camunda 7.24.0 / Flowable 7.2.0 での実エンジン相互運用も自動検証しています。
@@ -334,9 +334,9 @@ bpmn render compat/fixtures/BFV-001.bpmn \
           <article class="bento-card">
             <div class="bento-head">
               <span class="badge-navy">PR #97 – #100</span>
-              <h3 data-i18n="new.editor.title">スキーマ駆動モデルエディタ &amp; 保護付き交換</h3>
+              <h3 data-i18n="new.editor.title">スキーマ駆動モデルエディタ＆保護付き交換</h3>
               <p data-i18n="new.editor.desc">
-                Workbench の <strong>Edit model</strong> と <code>@f12o/bpmn/catalog</code> で、BPMN スキーマ準拠の属性編集・子要素挿入・同タグ順序入替・参照整合性つきの削除を実行できます。
+                Workbench の <strong>モデル編集（Edit model）</strong> と <code>@f12o/bpmn/catalog</code> で、BPMN スキーマ準拠の属性編集・子要素挿入・同タグ順序入替・参照整合性つきの削除を実行できます。
               </p>
             </div>
             <ul class="check-list">
@@ -349,7 +349,7 @@ bpmn render compat/fixtures/BFV-001.bpmn \
           <!-- Directional Layout, Simulation & Japanese -->
           <article class="bento-card">
             <div class="bento-head">
-              <span class="badge-teal">Core Toolkit</span>
+              <span class="badge-teal" data-i18n="new.layout.badge">コア機能</span>
               <h3 data-i18n="new.layout.title">4方向レイアウト・シミュレーション・日本語組版</h3>
               <p data-i18n="new.layout.desc">
                 既存の DI を尊重しつつ、必要時は <code>LR / RL / TB / BT</code> の 4 方向で自動再配置。交差削減ルーティング、トークンシミュレーション、日本語の自然な折り返しまで備えています。
@@ -357,8 +357,8 @@ bpmn render compat/fixtures/BFV-001.bpmn \
             </div>
             <ul class="check-list">
               <li data-i18n="new.layout.i1">Unicode 17.0 書記素幅対応（半角カナ・日本語ラベル・回転ラベルのビューポート計算）</li>
-              <li data-i18n="new.layout.i2">Inclusive Gateway 分岐/合流・Boundary Timer 手動発火・None Throw マイルストーン</li>
-              <li data-i18n="new.layout.i3">UTF-8 / US-ASCII / Shift_JIS / UTF-16LE・BE の読み込みと Interoperable Export</li>
+              <li data-i18n="new.layout.i2">包含ゲートウェイ分岐/合流・境界タイマー手動発火・None Throw マイルストーン</li>
+              <li data-i18n="new.layout.i3">UTF-8 / US-ASCII / Shift_JIS / UTF-16LE・BE の読み込みと相互運用エクスポート</li>
             </ul>
           </article>
         </div>
@@ -369,16 +369,16 @@ bpmn render compat/fixtures/BFV-001.bpmn \
     <section id="surfaces" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <span class="section-kicker">GET STARTED</span>
-          <h2 data-i18n="use.title">目的に合わせて選べる 4 つのサーフェス</h2>
+          <span class="section-kicker" data-i18n="use.kicker">クイックスタート</span>
+          <h2 data-i18n="use.title">目的に合わせて選べる 4 つの利用形態</h2>
           <p class="section-desc" data-i18n="use.desc">
             CI パイプライン、Node.js / ブラウザアプリ、MoonBit プロジェクト、あるいはインストール不要のブラウザ Workbench まで、すべて同一の挙動で利用できます。
           </p>
         </div>
 
-        <div class="surface-tabs" role="tablist" aria-label="Installation surfaces">
+        <div class="surface-tabs" role="tablist" aria-label="利用形態の切替">
           <button class="tab-btn active" type="button" data-surface-tab="js">JS / TypeScript</button>
-          <button class="tab-btn" type="button" data-surface-tab="cli">Native CLI</button>
+          <button class="tab-btn" type="button" data-surface-tab="cli" data-i18n="use.tab.cli">ネイティブ CLI</button>
           <button class="tab-btn" type="button" data-surface-tab="wasm">Wasm-GC</button>
           <button class="tab-btn" type="button" data-surface-tab="moonbit">MoonBit</button>
         </div>
@@ -414,11 +414,11 @@ editor.dispose();</code></pre>
             <pre><code id="code-use-cli"># ビルド済みネイティブバイナリをインストール
 moon binstall f4ah6o/bpmn.mbt
 
-# 標準 Lint / Business Flow View 診断
+# 標準 Lint / 業務フロービュー診断
 bpmn lint process.bpmn recommended
 bpmn lint process.bpmn --profile business-flow --strict
 
-# Interoperable 正規化・レイアウト・SVG 出力・差分比較
+# 相互運用向け正規化・レイアウト・SVG 出力・差分比較
 bpmn normalize --interoperable process.bpmn &gt; runtime.bpmn
 bpmn render process.bpmn --profile business-flow &gt; flow.svg
 bpmn diff --di-identity before.bpmn after.bpmn</code></pre>
@@ -428,7 +428,7 @@ bpmn diff --di-identity before.bpmn after.bpmn</code></pre>
         <div class="surface-panel" data-surface-panel="wasm">
           <div class="code-box">
             <div class="code-header">
-              <span>@f12o/bpmn/wasm (Wasm-GC + JS string builtins)</span>
+              <span>@f12o/bpmn/wasm（Wasm-GC + JS string builtins）</span>
               <button class="copy-btn" type="button" data-copy-target="code-use-wasm" data-i18n="common.copy">コピー</button>
             </div>
             <pre><code id="code-use-wasm">import { readFile } from 'node:fs/promises';
@@ -445,10 +445,10 @@ const svg = wasm.renderView(doc, { profile: 'business-flow' });</code></pre>
         <div class="surface-panel" data-surface-panel="moonbit">
           <div class="code-box">
             <div class="code-header">
-              <span>moon add f4ah6o/bpmn (native / js / wasm-gc)</span>
+              <span>moon add f4ah6o/bpmn（native / js / wasm-gc 対応）</span>
               <button class="copy-btn" type="button" data-copy-target="code-use-mbt" data-i18n="common.copy">コピー</button>
             </div>
-            <pre><code id="code-use-mbt">// MoonBit から直接パース・レイアウト・Business Flow 描画・差分比較
+            <pre><code id="code-use-mbt">// MoonBit から直接パース・レイアウト・業務フロービュー描画・差分比較
 let doc = @bpmn.parse(xml)
 let laid_out = @bpmn.layout(doc, direction="TB")
 let findings = @bpmn.lint_view(laid_out, "{\"profile\":\"business-flow\"}")
@@ -463,63 +463,18 @@ let svg = @bpmn.render_view(laid_out, "{\"profile\":\"business-flow\"}")</code><
       <div class="container">
         <div class="arch-card">
           <div class="arch-copy">
-            <span class="section-kicker">SINGLE SOURCE OF TRUTH</span>
+            <span class="section-kicker" data-i18n="arch.kicker">単一コア構成</span>
             <h2 data-i18n="arch.title">サーバー不要。すべての処理をローカルで完結。</h2>
             <p data-i18n="arch.desc">
-              <code>bpmn.mbt</code> のブラウザ Workbench（Modeler / Viewer / Compare）は、同じ MoonBit コアをブラウザ上で直接実行します。機密性の高い業務フロー図も外部サーバーへ送信せず、手元のブラウザだけで閲覧・編集・Business Flow View 切替・2ファイル差分比較が可能です。
+              <code>bpmn.mbt</code> のブラウザ Workbench（Modeler / Viewer / Compare）は、同じ MoonBit コアをブラウザ上で直接実行します。機密性の高い業務フロー図も外部サーバーへ送信せず、手元のブラウザだけで閲覧・編集・業務フロービュー切替・2ファイル差分比較が可能です。
             </p>
             <div class="arch-actions">
-              <a class="btn-primary" href="./workbench/" data-i18n="arch.cta">Live Workbench を開く →</a>
+              <a class="btn-primary" href="./workbench/" data-i18n="arch.cta">ブラウザ Workbench を開く →</a>
               <a class="btn-secondary" href="https://github.com/f4ah6o/bpmn.mbt/blob/main/compat/functional-coverage.md" target="_blank" rel="noopener noreferrer" data-i18n="arch.matrix">機能カバレッジ一覧 ↗</a>
             </div>
           </div>
 
-          <div class="arch-diagram" aria-label="Architecture diagram">
-            <svg viewBox="0 0 460 280" width="100%" height="auto" role="img" aria-label="Pure MoonBit Core compiles to Native CLI, JS ESM, Wasm-GC, and Browser Workbench">
-              <defs>
-                <marker id="arch-arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-                  <path d="M0 0L7 3.5L0 7Z" fill="#628bb2"/>
-                </marker>
-              </defs>
-              <!-- Core box -->
-              <rect x="24" y="20" width="412" height="92" rx="14" fill="#172e48"/>
-              <text x="230" y="50" text-anchor="middle" fill="#eefaf7" font-weight="700" font-size="15">Pure MoonBit Core (f4ah6o/bpmn)</text>
-              <text x="230" y="74" text-anchor="middle" fill="#9ec5e6" font-size="12">Moddle XML · Semantic Lint · 4-Dir Layout · Headless Editor</text>
-              <text x="230" y="94" text-anchor="middle" fill="#7ce2d4" font-size="12">Business Flow View · Diff · Token Simulation · Unicode 17 SVG</text>
-
-              <!-- Arrows -->
-              <path d="M78 112 V154" stroke="#628bb2" stroke-width="2" marker-end="url(#arch-arr)"/>
-              <path d="M180 112 V154" stroke="#628bb2" stroke-width="2" marker-end="url(#arch-arr)"/>
-              <path d="M280 112 V154" stroke="#628bb2" stroke-width="2" marker-end="url(#arch-arr)"/>
-              <path d="M382 112 V154" stroke="#628bb2" stroke-width="2" marker-end="url(#arch-arr)"/>
-
-              <!-- Targets -->
-              <g transform="translate(24 162)">
-                <rect width="96" height="94" rx="10" fill="#ffffff" stroke="#c8dae6" stroke-width="1.5"/>
-                <text x="48" y="34" text-anchor="middle" fill="#172e48" font-weight="700" font-size="13">Native CLI</text>
-                <text x="48" y="56" text-anchor="middle" fill="#55728d" font-size="11">moon binstall</text>
-                <text x="48" y="74" text-anchor="middle" fill="#007568" font-size="10.5">CI / Local</text>
-              </g>
-              <g transform="translate(130 162)">
-                <rect width="96" height="94" rx="10" fill="#ffffff" stroke="#c8dae6" stroke-width="1.5"/>
-                <text x="48" y="34" text-anchor="middle" fill="#172e48" font-weight="700" font-size="13">JS ESM</text>
-                <text x="48" y="56" text-anchor="middle" fill="#55728d" font-size="11">@f12o/bpmn</text>
-                <text x="48" y="74" text-anchor="middle" fill="#007568" font-size="10.5">Node / Web</text>
-              </g>
-              <g transform="translate(234 162)">
-                <rect width="96" height="94" rx="10" fill="#ffffff" stroke="#c8dae6" stroke-width="1.5"/>
-                <text x="48" y="34" text-anchor="middle" fill="#172e48" font-weight="700" font-size="13">Wasm-GC</text>
-                <text x="48" y="56" text-anchor="middle" fill="#55728d" font-size="11">core.wasm</text>
-                <text x="48" y="74" text-anchor="middle" fill="#007568" font-size="10.5">Sandboxed</text>
-              </g>
-              <g transform="translate(340 162)">
-                <rect width="96" height="94" rx="10" fill="#eefaf7" stroke="#007568" stroke-width="1.8"/>
-                <text x="48" y="34" text-anchor="middle" fill="#14695f" font-weight="700" font-size="13">Workbench</text>
-                <text x="48" y="56" text-anchor="middle" fill="#172e48" font-size="11">Modeler/View</text>
-                <text x="48" y="74" text-anchor="middle" fill="#d56300" font-weight="600" font-size="10.5">./workbench/</text>
-              </g>
-            </svg>
-          </div>
+          <div class="arch-diagram" id="arch-svg-host" aria-label="アーキテクチャ構成図"></div>
         </div>
       </div>
     </section>
@@ -528,13 +483,13 @@ let svg = @bpmn.render_view(laid_out, "{\"profile\":\"business-flow\"}")</code><
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong>bpmn.mbt</strong> · <span data-i18n="footer.copy">Pure MoonBit BPMN 2.0 Toolkit</span>
+        <strong>bpmn.mbt</strong> · <span data-i18n="footer.copy">Pure MoonBit 製 BPMN 2.0 ツールキット</span>
       </div>
       <div class="footer-links">
-        <a href="https://github.com/f4ah6o/bpmn.mbt" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/f4ah6o/bpmn.mbt" target="_blank" rel="noopener noreferrer" data-i18n="footer.repo">リポジトリ</a>
         <a href="https://www.npmjs.com/package/@f12o/bpmn" target="_blank" rel="noopener noreferrer">npm (@f12o/bpmn)</a>
-        <a href="https://github.com/f4ah6o/bpmn.mbt/blob/main/CHANGES.md" target="_blank" rel="noopener noreferrer">CHANGES.md</a>
-        <a href="./workbench/">Workbench</a>
+        <a href="https://github.com/f4ah6o/bpmn.mbt/blob/main/CHANGES.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.changes">変更履歴</a>
+        <a href="./workbench/" data-i18n="footer.wb">ブラウザ Workbench</a>
       </div>
     </div>
   </footer>
