@@ -225,10 +225,84 @@ export interface BusinessView {
   nodes:{id:string;name:string;kind:string;lane:string;column:string;members:string[];steps:string[];medium:string;x:number;y:number}[];
   edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][]}[];
 }
+export interface ProcessMetrics {
+  tasks: number;
+  human_tasks: number;
+  automatic_tasks: number;
+  subprocesses: number;
+  gateways: number;
+  events: number;
+  lanes: number;
+  pools: number;
+  lane_handoffs: number;
+  pool_handoffs: number;
+  system_handoffs: number;
+  data_objects: number;
+  paper_objects: number;
+  electronic_objects: number;
+  data_stores: number;
+  approvals: number;
+  reentries: number;
+  prints: number;
+  scans: number;
+  systems: string[];
+}
+export interface MetricsDiff {
+  as_is: ProcessMetrics;
+  to_be: ProcessMetrics;
+  delta: Record<string, number>;
+}
+export type CorrespondenceKind =
+  | 'unchanged' | 'modified' | 'automated' | 'manualized' | 'digitized'
+  | 'consolidated' | 'split' | 'replaced' | 'transferred' | 'removed' | 'added';
+export interface CompareMappingEntry {
+  asIs?: string[];
+  toBe?: string[];
+  kind?: CorrespondenceKind;
+  note?: string;
+}
+export interface CompareOptions {
+  asIsConfig?: ViewOptions['config'];
+  toBeConfig?: ViewOptions['config'];
+  matchByLabel?: boolean;
+  mapping?: CompareMappingEntry[];
+}
+export interface ProcessCorrespondence {
+  as_is: string[];
+  to_be: string[];
+  source: 'explicit' | 'id' | 'label' | 'unmatched';
+  kind: CorrespondenceKind;
+  tags: string[];
+  note: string;
+}
+export interface TransitionRisk {
+  code: string;
+  severity: 'warning' | 'info';
+  element_id: string;
+  message: string;
+}
+export interface ManualUpdateItem {
+  id: string;
+  name: string;
+  lane: string;
+  reason: string;
+  as_is_ids: string[];
+}
+export interface ProcessComparison {
+  metrics: MetricsDiff;
+  correspondences: ProcessCorrespondence[];
+  summary: Record<string, number>;
+  transition_risks: TransitionRisk[];
+  manual_updates: ManualUpdateItem[];
+  diagnostics: Diagnostic[];
+}
 export interface BpmnApi {
   lintView(doc:XmlDocument, options?:ViewOptions): Diagnostic[];
   formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
   renderView(doc:XmlDocument, options?:ViewOptions): string;
+  processMetrics(doc: XmlDocument, options?: { config?: ViewOptions['config'] }): ProcessMetrics;
+  compareProcesses(asIs: XmlDocument, toBe: XmlDocument, options?: CompareOptions): ProcessComparison;
+  renderComparisonMarkdown(asIs: XmlDocument, toBe: XmlDocument, options?: CompareOptions): string;
   parse(xml: string, extensions?: Json[]): Document;
   stringify(doc: XmlDocument): string;
   stringifyInteroperable(doc: XmlDocument, options?: { preserveDocumentation?: boolean }): string;

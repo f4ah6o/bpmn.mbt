@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
+    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE] [--format json|md] [--no-label-match] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -69,6 +69,71 @@ fn run(args : Array[String]) -> Int32 raise {
     }
     return if (doc.diagnostics + view.diagnostics).any(fn(d) {
         d.severity == "error" || (strict && d.severity == "warning")
+      }) {
+      1
+    } else {
+      0
+    }
+  }
+  if args.length() >= 3 && args[0] == "compare" {
+    let mut format = "json"
+    let opts : Map[String, Json] = Map([])
+    let mut i = 3
+    while i < args.length() {
+      match args[i] {
+        "--as-is-config" if !opts.contains("asIsConfig") &&
+          i + 1 < args.length() => {
+          opts["asIsConfig"] = @json.parse(@fs.read_file_to_string(args[i + 1]))
+          i += 2
+        }
+        "--to-be-config" if !opts.contains("toBeConfig") &&
+          i + 1 < args.length() => {
+          opts["toBeConfig"] = @json.parse(@fs.read_file_to_string(args[i + 1]))
+          i += 2
+        }
+        "--mapping" if !opts.contains("mapping") && i + 1 < args.length() => {
+          let parsed = @json.parse(@fs.read_file_to_string(args[i + 1]))
+          match parsed {
+            Array(_) => opts["mapping"] = parsed
+            Object(obj) =>
+              for k, v in obj {
+                if !opts.contains(k) {
+                  opts[k] = v
+                }
+              }
+            _ => opts["mapping"] = parsed
+          }
+          i += 2
+        }
+        "--format" if i + 1 < args.length() &&
+          ["json", "md"].contains(args[i + 1]) => {
+          format = args[i + 1]
+          i += 2
+        }
+        "--no-label-match" if !opts.contains("matchByLabel") => {
+          opts["matchByLabel"] = Json::boolean(false)
+          i += 1
+        }
+        _ => return usage()
+      }
+    }
+    let as_is = read(args[1])
+    let to_be = read(args[2])
+    let report = @bpmn.compare_processes(
+      as_is,
+      to_be,
+      options=Json::object(opts),
+    )
+    diagnostics(report.diagnostics)
+    if format == "md" {
+      println(@bpmn.render_comparison_markdown(report))
+    } else {
+      println(@json.ToJson::to_json(report).stringify())
+    }
+    return if (as_is.diagnostics + to_be.diagnostics + report.diagnostics).any(fn(
+        d,
+      ) {
+        d.severity == "error"
       }) {
       1
     } else {
