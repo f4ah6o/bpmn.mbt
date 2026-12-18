@@ -12,6 +12,9 @@ test('Business Flow projects the same model in Viewer and Compare',async({page})
   await expect(diagram.locator('[data-node]')).toHaveCount(8);
   await expect(diagram.locator('[data-node="S"]')).toHaveAttribute('transform','translate(370 372)');
   await expect(diagram.locator('[data-lane="L1"] rect').first()).toHaveAttribute('fill','#eaf7f5');
+  const read=diagram.locator('[data-edge="RS"] text');
+  await expect(read).toHaveAttribute('x','676');
+  await expect(read).toHaveAttribute('y','349');
   await page.evaluate(()=>document.fonts.ready);
   const original=await diagram.screenshot();
   await diagram.locator('[data-node="T1"]').click();

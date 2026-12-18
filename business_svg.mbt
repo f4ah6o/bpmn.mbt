@@ -88,10 +88,24 @@ pub fn render_view(
       ""
     }
     if caption != "" {
-      let a = e.points[0]
-      let b = e.points[1]
+      // Prefer the long horizontal run over a short vertical port stub.
+      let mut segment = 1
+      let mut span = 0
+      for i in 1..<e.points.length() {
+        let dx = (e.points[i][0] - e.points[i - 1][0]).abs()
+        if dx > span {
+          span = dx
+          segment = i
+        }
+      }
+      let a = e.points[segment - 1]
+      let b = e.points[segment]
+      let x = (a[0] + b[0]) / 2
+      let y = (a[1] + b[1]) / 2
+      let offset = if span == 0 { 8 } else { 0 }
+      let anchor = if span == 0 { "start" } else { "middle" }
       s.write_string(
-        "<text x='\{(a[0]+b[0])/2}' y='\{(a[1]+b[1])/2-5}' text-anchor='middle' font-size='11'>\{@xml.escape(caption)}</text>",
+        "<text x='\{x+offset}' y='\{y-5}' text-anchor='\{anchor}' font-size='11'>\{@xml.escape(caption)}</text>",
       )
     }
     s.write_string("</g>")
@@ -109,7 +123,17 @@ pub fn render_view(
     } else if n.medium != "" {
       n.medium
     } else {
-      n.kind
+      match n.kind {
+        "task" => "Task"
+        "manualTask" => "Manual Task"
+        "userTask" => "User Task"
+        "sendTask" => "Send Task"
+        "receiveTask" => "Receive Task"
+        "startEvent" => "Start Event"
+        "endEvent" => "End Event"
+        "dataObject" | "dataObjectReference" => "Data Object"
+        _ => n.kind
+      }
     }
     let title = if group {
       n.members
