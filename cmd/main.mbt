@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE] [--format json|md|svg] [--no-label-match] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
+    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE] [--effort FILE] [--monthly-volume N] [--hourly-rate N] [--currency CODE] [--format json|md|svg] [--no-label-match] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -78,6 +78,8 @@ fn run(args : Array[String]) -> Int32 raise {
   if args.length() >= 3 && args[0] == "compare" {
     let mut format = "json"
     let opts : Map[String, Json] = Map([])
+    let effort_opts : Map[String, Json] = Map([])
+    let mut has_effort = false
     let mut i = 3
     while i < args.length() {
       match args[i] {
@@ -97,12 +99,64 @@ fn run(args : Array[String]) -> Int32 raise {
             Array(_) => opts["mapping"] = parsed
             Object(obj) =>
               for k, v in obj {
-                if !opts.contains(k) {
+                if k == "effort" {
+                  match v {
+                    Object(eobj) => {
+                      has_effort = true
+                      for ek, ev in eobj {
+                        if !effort_opts.contains(ek) {
+                          effort_opts[ek] = ev
+                        }
+                      }
+                    }
+                    _ => ()
+                  }
+                } else if !opts.contains(k) {
                   opts[k] = v
                 }
               }
             _ => opts["mapping"] = parsed
           }
+          i += 2
+        }
+        "--effort" if i + 1 < args.length() => {
+          let parsed = @json.parse(@fs.read_file_to_string(args[i + 1]))
+          match parsed {
+            Object(eobj) => {
+              has_effort = true
+              for ek, ev in eobj {
+                effort_opts[ek] = ev
+              }
+            }
+            _ => return usage()
+          }
+          i += 2
+        }
+        "--monthly-volume" if i + 1 < args.length() => {
+          let parsed = @json.parse(args[i + 1])
+          match parsed {
+            Number(_, ..) => {
+              has_effort = true
+              effort_opts["monthlyVolume"] = parsed
+            }
+            _ => return usage()
+          }
+          i += 2
+        }
+        "--hourly-rate" if i + 1 < args.length() => {
+          let parsed = @json.parse(args[i + 1])
+          match parsed {
+            Number(_, ..) => {
+              has_effort = true
+              effort_opts["hourlyRate"] = parsed
+            }
+            _ => return usage()
+          }
+          i += 2
+        }
+        "--currency" if i + 1 < args.length() => {
+          has_effort = true
+          effort_opts["currency"] = Json::string(args[i + 1])
           i += 2
         }
         "--format" if i + 1 < args.length() &&
@@ -116,6 +170,9 @@ fn run(args : Array[String]) -> Int32 raise {
         }
         _ => return usage()
       }
+    }
+    if has_effort {
+      opts["effort"] = Json::object(effort_opts)
     }
     let as_is = read(args[1])
     let to_be = read(args[2])

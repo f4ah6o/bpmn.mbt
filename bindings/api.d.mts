@@ -359,8 +359,8 @@ export interface BpmnApi {
   layout(doc: XmlDocument, options?: LayoutOptions): Document;
   renderSvg(doc: XmlDocument, diagramId?: string): string;
   draw(doc: XmlDocument, diagramId?: string): Drawing;
-  drawDetailed(diagramKey?: string): DetailedDrawing;
-  renderSvgDetailed(diagramKey?: string): string;
+  drawDetailed(doc: XmlDocument, diagramKey?: string): DetailedDrawing;
+  renderSvgDetailed(doc: XmlDocument, diagramKey?: string): string;
   diff(before: XmlDocument, after: XmlDocument): Diff;
   diffDetailed(before: XmlDocument, after: XmlDocument): DetailedDiff;
   properties(doc: XmlDocument, id: string): Property[];
