@@ -1,7 +1,7 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export interface Diagnostic {
   code: string;
-  severity: 'warning' | 'error';
+  severity: 'warning' | 'error' | 'info';
   message: string;
   element_id?: string;
   line?: number;
@@ -47,7 +47,7 @@ export interface Drawing {
   edges: { id: string; source_id?: string; target_id?: string; kind: string; label: string; points: Point[]; label_bounds?: Bounds; marker: string; stroke: string; label_style: LabelStyle }[];
 }
 export interface LintOptions {
-  preset?: 'recommended' | 'correctness' | 'none';
+  preset?: 'recommended' | 'correctness' | 'none' | 'business-flow';
   rules?: Record<string, 'warn' | 'warning' | 'error' | 'off'>;
 }
 export interface LayoutOptions { rootId?: string; regenerate?: boolean; direction?: 'LR' | 'RL' | 'TB' | 'BT' }
@@ -210,7 +210,25 @@ export interface Simulator {
   reset(): SimulationState;
   dispose(): void;
 }
+export interface ViewOptions {
+  profile?: 'business-flow'; direction?: 'vertical'; systemLane?: 'right';
+  expanded?: string[]; collapseProcedures?: boolean; optimizeServicePlacement?: boolean;
+  config?: {version:'1.0'; profile:'business-flow'; elements:Record<string,{
+    medium?:'paper'|'electronic'; role?:'human'|'system'; system?:string;
+    collapse?:'auto'|'never'; handoff?:string; operation?:'reentry'|'import'|'export'|'send'|'receive'|'share'|'approve'|'print'|'scan'|'handoff'|'independent'
+  }>};
+}
+export interface BusinessView {
+  width:number; height:number; diagnostics:Diagnostic[];
+  counts:Record<'human'|'automatic'|'stores'|'electronic'|'paper',number>;
+  lanes:{id:string;pool:string;name:string;system:boolean;x:number}[];
+  nodes:{id:string;name:string;kind:string;lane:string;column:string;members:string[];steps:string[];medium:string;x:number;y:number}[];
+  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][]}[];
+}
 export interface BpmnApi {
+  lintView(doc:XmlDocument, options?:ViewOptions): Diagnostic[];
+  formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
+  renderView(doc:XmlDocument, options?:ViewOptions): string;
   parse(xml: string, extensions?: Json[]): Document;
   stringify(doc: XmlDocument): string;
   stringifyInteroperable(doc: XmlDocument, options?: { preserveDocumentation?: boolean }): string;

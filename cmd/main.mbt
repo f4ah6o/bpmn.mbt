@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
+    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -31,6 +31,50 @@ fn read(path : String) -> @bpmn.Document raise {
 
 ///|
 fn run(args : Array[String]) -> Int32 raise {
+  if args.length() >= 3 &&
+    ["lint", "fmt", "render"].contains(args[0]) &&
+    args.contains("--profile") {
+    let mut strict = false
+    let mut profile = false
+    let opts : Map[String, Json] = Map([])
+    let mut i = 2
+    while i < args.length() {
+      match args[i] {
+        "--profile" if !profile && args.get(i + 1) == Some("business-flow") => {
+          profile = true
+          i += 2
+        }
+        "--strict" if !strict => {
+          strict = true
+          i += 1
+        }
+        "--view-config" if !opts.contains("config") && i + 1 < args.length() => {
+          opts["config"] = @json.parse(@fs.read_file_to_string(args[i + 1]))
+          i += 2
+        }
+        _ => return usage()
+      }
+    }
+    if !profile {
+      return usage()
+    }
+    let doc = read(args[1])
+    let options = Json::object(opts)
+    let view = @bpmn.format_view(doc, options~)
+    diagnostics(view.diagnostics)
+    match args[0] {
+      "fmt" => println(@json.ToJson::to_json(view).stringify())
+      "render" => println(@bpmn.render_view(doc, options~))
+      _ => println(@json.ToJson::to_json(view.diagnostics).stringify())
+    }
+    return if (doc.diagnostics + view.diagnostics).any(fn(d) {
+        d.severity == "error" || (strict && d.severity == "warning")
+      }) {
+      1
+    } else {
+      0
+    }
+  }
   match args {
     ["normalize", "--interoperable", path] =>
       println(@bpmn.stringify_interoperable(read(path)))

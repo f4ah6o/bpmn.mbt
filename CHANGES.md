@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add the opt-in Business Flow View, profile diagnostics, JSON formatter and SVG renderer to MoonBit, JS, Wasm GC, CLI and Workbench.
+
 - Evaluate FEEL contexts and multi-variable iterations, and UEL collection literals.
 - Check vendor child counts, conditional requirements and scoped references.
 - Compare MIWG roundtrips with external readers and export review artifacts.

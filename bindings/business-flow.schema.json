@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Business Flow View 1.0",
+  "type": "object",
+  "required": [
+    "version",
+    "profile",
+    "elements"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "profile": {
+      "const": "business-flow"
+    },
+    "elements": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "human"
+            ]
+          },
+          "medium": {
+            "enum": [
+              "paper",
+              "electronic"
+            ]
+          },
+          "collapse": {
+            "enum": [
+              "auto",
+              "never"
+            ]
+          },
+          "operation": {
+            "enum": [
+              "reentry",
+              "import",
+              "export",
+              "send",
+              "receive",
+              "share",
+              "approve",
+              "print",
+              "scan",
+              "handoff",
+              "independent"
+            ]
+          },
+          "system": {
+            "type": "string",
+            "minLength": 1
+          },
+          "handoff": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

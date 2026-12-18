@@ -1,0 +1,29 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bf="https://github.com/f4ah6o/bpmn.mbt/business-flow/1" targetNamespace="urn:bfv:001">
+  <dataStore id="StoreA"/><dataStore id="StoreB"/>
+  <process id="P">
+    <laneSet>
+      <lane id="L0" name="Lane A"><flowNodeRef>Start</flowNodeRef><flowNodeRef>T1</flowNodeRef><flowNodeRef>T2</flowNodeRef></lane>
+      <lane id="L1" name="System"><flowNodeRef>S</flowNodeRef></lane>
+      <lane id="L2" name="Lane B"><flowNodeRef>T3</flowNodeRef><flowNodeRef>T4</flowNodeRef><flowNodeRef>T5</flowNodeRef><flowNodeRef>T6</flowNodeRef><flowNodeRef>End</flowNodeRef></lane>
+    </laneSet>
+    <startEvent id="Start" name="Start"></startEvent>
+    <task id="T1" name="Task 1"></task>
+    <task id="T2" name="Task 2"><ioSpecification><dataOutput id="OutWT2"/><inputSet></inputSet><outputSet><dataOutputRefs>OutWT2</dataOutputRefs></outputSet></ioSpecification><dataOutputAssociation id="WT2"><sourceRef>OutWT2</sourceRef><targetRef>A</targetRef></dataOutputAssociation></task>
+    <serviceTask id="S" name="Service Task 1"><ioSpecification><dataInput id="InRS"/><dataOutput id="OutWS"/><inputSet><dataInputRefs>InRS</dataInputRefs></inputSet><outputSet><dataOutputRefs>OutWS</dataOutputRefs></outputSet></ioSpecification><dataInputAssociation id="RS"><sourceRef>A</sourceRef><targetRef>InRS</targetRef></dataInputAssociation><dataOutputAssociation id="WS"><sourceRef>OutWS</sourceRef><targetRef>B</targetRef></dataOutputAssociation></serviceTask>
+    <task id="T3" name="Task 3"><ioSpecification><dataInput id="InRT3"/><inputSet><dataInputRefs>InRT3</dataInputRefs></inputSet><outputSet></outputSet></ioSpecification><dataInputAssociation id="RT3"><sourceRef>B</sourceRef><targetRef>InRT3</targetRef></dataInputAssociation></task>
+    <task id="T4" name="Task 4"></task>
+    <task id="T5" name="Task 5"><ioSpecification><dataOutput id="OutWT5"/><inputSet></inputSet><outputSet><dataOutputRefs>OutWT5</dataOutputRefs></outputSet></ioSpecification><dataOutputAssociation id="WT5"><sourceRef>OutWT5</sourceRef><targetRef>B</targetRef></dataOutputAssociation></task>
+    <task id="T6" name="Task 6"><extensionElements><bf:view operation="share"/></extensionElements></task>
+    <endEvent id="End" name="End"></endEvent>
+    <dataStoreReference id="A" name="Data Store A" dataStoreRef="StoreA"/>
+    <dataStoreReference id="B" name="Data Store B" dataStoreRef="StoreB"/>
+    <sequenceFlow id="F0" sourceRef="Start" targetRef="T1"/>
+    <sequenceFlow id="F1" sourceRef="T1" targetRef="T2"/>
+    <sequenceFlow id="F2" sourceRef="T2" targetRef="S"/>
+    <sequenceFlow id="F3" sourceRef="S" targetRef="T3"/>
+    <sequenceFlow id="F4" sourceRef="T3" targetRef="T4"/>
+    <sequenceFlow id="F5" sourceRef="T4" targetRef="T5"/>
+    <sequenceFlow id="F6" sourceRef="T5" targetRef="T6"/>
+    <sequenceFlow id="F7" sourceRef="T6" targetRef="End"/>
+  </process>
+</definitions>

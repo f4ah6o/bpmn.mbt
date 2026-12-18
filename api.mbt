@@ -378,6 +378,7 @@ pub fn lint(
   doc : Document,
   config~ : LintConfig = { preset: "recommended", rules: {}, },
 ) -> Array[Diagnostic] {
+  if config.preset == "business-flow" { return lint_view(doc) }
   @lint.lint(doc, config=internal_lint_config(config))
 }
 

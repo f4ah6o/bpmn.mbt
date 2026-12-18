@@ -26,9 +26,13 @@ pub fn drawing_svg(Drawing) -> String
 
 pub fn drawing_svg_detailed(DetailedDrawing) -> String
 
+pub fn format_view(@bpmn_moddle.Document, options? : @json.Json) -> BusinessView
+
 pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
 pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
+
+pub fn lint_view(@bpmn_moddle.Document, options? : @json.Json) -> Array[@bpmn_moddle.Diagnostic]
 
 pub fn parse(String, extensions? : Array[@json.Json]) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
@@ -37,6 +41,8 @@ pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @
 pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
 
 pub fn render_svg_detailed(@bpmn_moddle.Document, diagram_key? : String) -> String raise @bpmn_moddle.Failure
+
+pub fn render_view(@bpmn_moddle.Document, options? : @json.Json) -> String
 
 pub fn stringify(@bpmn_moddle.Document) -> String raise @bpmn_moddle.Failure
 
@@ -85,6 +91,17 @@ pub(all) struct Bounds {
   y : Double
   width : Double
   height : Double
+}
+
+#derive(@json.ToJson)
+pub struct BusinessView {
+  lanes : Array[ViewLane]
+  nodes : Array[ViewNode]
+  edges : Array[ViewEdge]
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+  counts : Map[String, Int32]
+  width : Int32
+  height : Int32
 }
 
 #derive(@json.ToJson)
@@ -332,6 +349,40 @@ pub struct Transition {
   to : String?
   via : String?
   action : String
+}
+
+#derive(@json.ToJson)
+pub struct ViewEdge {
+  id : String
+  kind : String
+  name : String
+  source : String
+  target : String
+  mut omitted : String
+  points : Array[Array[Int32]]
+}
+
+#derive(@json.ToJson)
+pub struct ViewLane {
+  id : String
+  pool : String
+  name : String
+  mut system : Bool
+  mut x : Int32
+}
+
+#derive(@json.ToJson)
+pub struct ViewNode {
+  id : String
+  kind : String
+  name : String
+  lane : String
+  mut column : String
+  members : Array[String]
+  steps : Array[String]
+  medium : String
+  mut x : Int32
+  mut y : Int32
 }
 
 // Type aliases
