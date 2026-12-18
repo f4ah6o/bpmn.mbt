@@ -261,10 +261,21 @@ export interface CompareMappingEntry {
   kind?: CorrespondenceKind;
   note?: string;
 }
+export interface CompareEffortOptions {
+  monthlyVolume?: number;
+  hourlyRate?: number;
+  currency?: string;
+  defaultHumanMinutes?: number;
+  defaultAutoMinutes?: number;
+  asIsMinutes?: Record<string, number>;
+  toBeMinutes?: Record<string, number>;
+}
 export interface CompareOptions {
   asIsConfig?: ViewOptions['config'];
   toBeConfig?: ViewOptions['config'];
   matchByLabel?: boolean;
+  suggestMinScore?: number;
+  effort?: CompareEffortOptions;
   mapping?: CompareMappingEntry[];
 }
 export interface ProcessCorrespondence {
@@ -274,6 +285,37 @@ export interface ProcessCorrespondence {
   kind: CorrespondenceKind;
   tags: string[];
   note: string;
+}
+export interface SuggestedMapping {
+  as_is: string[];
+  to_be: string[];
+  score: number;
+  confidence: 'high' | 'medium' | 'low';
+  suggested_kind: CorrespondenceKind;
+  reasons: string[];
+}
+export interface LaneEffortSummary {
+  lane: string;
+  as_is_minutes: number;
+  to_be_minutes: number;
+  delta_minutes: number;
+}
+export interface EffortSummary {
+  enabled: boolean;
+  currency: string;
+  monthly_volume: number;
+  hourly_rate: number;
+  as_is_minutes_per_case: number;
+  to_be_minutes_per_case: number;
+  saved_minutes_per_case: number;
+  as_is_hours_per_month: number;
+  to_be_hours_per_month: number;
+  saved_hours_per_month: number;
+  as_is_cost_per_month: number;
+  to_be_cost_per_month: number;
+  saved_cost_per_month: number;
+  saved_cost_per_year: number;
+  by_lane: LaneEffortSummary[];
 }
 export interface TransitionRisk {
   code: string;
@@ -291,6 +333,8 @@ export interface ManualUpdateItem {
 export interface ProcessComparison {
   metrics: MetricsDiff;
   correspondences: ProcessCorrespondence[];
+  suggested_mappings: SuggestedMapping[];
+  effort: EffortSummary;
   summary: Record<string, number>;
   transition_risks: TransitionRisk[];
   manual_updates: ManualUpdateItem[];
@@ -315,8 +359,8 @@ export interface BpmnApi {
   layout(doc: XmlDocument, options?: LayoutOptions): Document;
   renderSvg(doc: XmlDocument, diagramId?: string): string;
   draw(doc: XmlDocument, diagramId?: string): Drawing;
-  drawDetailed(doc: XmlDocument, diagramKey?: string): DetailedDrawing;
-  renderSvgDetailed(doc: XmlDocument, diagramKey?: string): string;
+  drawDetailed(diagramKey?: string): DetailedDrawing;
+  renderSvgDetailed(diagramKey?: string): string;
   diff(before: XmlDocument, after: XmlDocument): Diff;
   diffDetailed(before: XmlDocument, after: XmlDocument): DetailedDiff;
   properties(doc: XmlDocument, id: string): Property[];

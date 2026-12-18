@@ -44,6 +44,46 @@ pub struct ProcessCorrespondence {
 
 ///|
 #derive(ToJson)
+pub struct SuggestedMapping {
+  as_is : Array[String]
+  to_be : Array[String]
+  score : Double
+  confidence : String
+  suggested_kind : String
+  reasons : Array[String]
+}
+
+///|
+#derive(ToJson)
+pub struct LaneEffortSummary {
+  lane : String
+  as_is_minutes : Double
+  to_be_minutes : Double
+  delta_minutes : Double
+}
+
+///|
+#derive(ToJson)
+pub struct EffortSummary {
+  enabled : Bool
+  currency : String
+  monthly_volume : Double
+  hourly_rate : Double
+  as_is_minutes_per_case : Double
+  to_be_minutes_per_case : Double
+  saved_minutes_per_case : Double
+  as_is_hours_per_month : Double
+  to_be_hours_per_month : Double
+  saved_hours_per_month : Double
+  as_is_cost_per_month : Double
+  to_be_cost_per_month : Double
+  saved_cost_per_month : Double
+  saved_cost_per_year : Double
+  by_lane : Array[LaneEffortSummary]
+}
+
+///|
+#derive(ToJson)
 pub struct TransitionRisk {
   code : String
   severity : String
@@ -66,6 +106,8 @@ pub struct ManualUpdateItem {
 pub struct ProcessComparison {
   metrics : MetricsDiff
   correspondences : Array[ProcessCorrespondence]
+  suggested_mappings : Array[SuggestedMapping]
+  effort : EffortSummary
   summary : Map[String, Int32]
   transition_risks : Array[TransitionRisk]
   manual_updates : Array[ManualUpdateItem]
@@ -132,6 +174,73 @@ fn pc_normalize_label(s : String) -> String {
     }
   }
   out.to_string()
+}
+
+///|
+fn pc_round2(v : Double) -> Double {
+  let scaled = v * 100.0
+  let rounded = if scaled >= 0.0 {
+    (scaled + 0.5).to_int64().to_double()
+  } else {
+    (scaled - 0.5).to_int64().to_double()
+  }
+  rounded / 100.0
+}
+
+///|
+fn pc_json_number(value : Json, fallback : Double) -> Double {
+  match value {
+    Number(n, ..) => n
+    _ => fallback
+  }
+}
+
+///|
+fn pc_bigrams(s : String) -> Array[String] {
+  let chars : Array[Char] = []
+  for ch in pc_normalize_label(s) {
+    if ch != ' ' && ch != '_' && ch != '-' && ch != '/' && ch != '・' {
+      chars.push(ch)
+    }
+  }
+  if chars.length() == 0 {
+    return []
+  }
+  if chars.length() == 1 {
+    let sb = StringBuilder()
+    sb.write_char(chars[0])
+    return [sb.to_string()]
+  }
+  let out : Array[String] = []
+  for i = 0; i + 1 < chars.length(); i = i + 1 {
+    let sb = StringBuilder()
+    sb.write_char(chars[i])
+    sb.write_char(chars[i + 1])
+    out.push(sb.to_string())
+  }
+  out
+}
+
+///|
+fn pc_label_similarity(a : String, b : String) -> Double {
+  let ga = pc_bigrams(a)
+  let gb = pc_bigrams(b)
+  if ga.length() == 0 || gb.length() == 0 {
+    return 0.0
+  }
+  let counts : Map[String, Int] = {}
+  for g in ga {
+    counts[g] = counts.get(g).unwrap_or(0) + 1
+  }
+  let mut inter = 0
+  for g in gb {
+    let c = counts.get(g).unwrap_or(0)
+    if c > 0 {
+      inter += 1
+      counts[g] = c - 1
+    }
+  }
+  (2.0 * inter.to_double()) / (ga.length() + gb.length()).to_double()
 }
 
 ///|
@@ -522,6 +631,332 @@ fn pc_classify_pair(
 }
 
 ///|
+fn pc_neighbors(f : FlowInput, id : String, outgoing : Bool) -> Array[String] {
+  let out : Array[String] = []
+  for e in f.edges {
+    if e.kind == "sequenceFlow" {
+      if outgoing && e.source == id {
+        pc_push_unique(out, e.target)
+      } else if !outgoing && e.target == id {
+        pc_push_unique(out, e.source)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn pc_neighbor_matches(
+  before : FlowInput,
+  after : FlowInput,
+  a_neighbors : Array[String],
+  b_neighbors : Array[String],
+  matched_partners : Map[String, Array[String]],
+) -> Bool {
+  for na in a_neighbors {
+    if b_neighbors.contains(na) {
+      return true
+    }
+    match matched_partners.get(na) {
+      Some(partners) =>
+        for p in partners {
+          if b_neighbors.contains(p) {
+            return true
+          }
+        }
+      None => ()
+    }
+    let norm_a = pc_normalize_label(pc_element_name(before, na))
+    if norm_a != "" {
+      for nb in b_neighbors {
+        if norm_a == pc_normalize_label(pc_element_name(after, nb)) {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+fn pc_suggest_mappings(
+  before : FlowInput,
+  after : FlowInput,
+  correspondences : Array[ProcessCorrespondence],
+  unmatched_before : Array[String],
+  unmatched_after : Array[String],
+  min_score : Double,
+) -> Array[SuggestedMapping] {
+  if unmatched_before.length() == 0 || unmatched_after.length() == 0 {
+    return []
+  }
+  let matched_partners : Map[String, Array[String]] = {}
+  for c in correspondences {
+    if c.as_is.length() > 0 && c.to_be.length() > 0 {
+      for a in c.as_is {
+        if !matched_partners.contains(a) {
+          matched_partners[a] = []
+        }
+        for b in c.to_be {
+          pc_push_unique(matched_partners[a], b)
+        }
+      }
+    }
+  }
+
+  let candidates : Array[SuggestedMapping] = []
+  for a_id in unmatched_before {
+    let fam_a = pc_family(before.kind(a_id))
+    let name_a = pc_element_name(before, a_id)
+    let lane_a = pc_normalize_label(pc_lane_name(before, a_id))
+    let op_a = before.field(a_id, "operation")
+    let preds_a = pc_neighbors(before, a_id, false)
+    let succs_a = pc_neighbors(before, a_id, true)
+    let human_a = bf_task(before.kind(a_id)) &&
+      !pc_is_automatic_task(before, a_id)
+
+    for b_id in unmatched_after {
+      if pc_family(after.kind(b_id)) != fam_a {
+        continue
+      }
+      let name_b = pc_element_name(after, b_id)
+      let lane_b = pc_normalize_label(pc_lane_name(after, b_id))
+      let op_b = after.field(b_id, "operation")
+      let preds_b = pc_neighbors(after, b_id, false)
+      let succs_b = pc_neighbors(after, b_id, true)
+      let auto_b = bf_task(after.kind(b_id)) && pc_is_automatic_task(after, b_id)
+
+      let label_sim = pc_label_similarity(name_a, name_b)
+      let pred_match = pc_neighbor_matches(
+        before, after, preds_a, preds_b, matched_partners,
+      )
+      let succ_match = pc_neighbor_matches(
+        before, after, succs_a, succs_b, matched_partners,
+      )
+      let same_lane = lane_a != "" && lane_a == lane_b
+      let same_op = op_a != "" && op_a == op_b
+      let same_kind = before.kind(a_id) == after.kind(b_id)
+
+      let mut score = label_sim * 0.50
+      let reasons : Array[String] = []
+      if label_sim >= 0.30 {
+        reasons.push("similar-label")
+      }
+      if pred_match {
+        score += 0.125
+        reasons.push("same-predecessor")
+      }
+      if succ_match {
+        score += 0.125
+        reasons.push("same-successor")
+      }
+      if same_lane {
+        score += 0.10
+        reasons.push("same-lane")
+      }
+      if same_op {
+        score += 0.15
+        reasons.push("same-operation")
+      } else if same_kind {
+        score += 0.08
+        reasons.push("same-kind")
+      }
+      if human_a && auto_b && (label_sim >= 0.25 || pred_match || succ_match) {
+        score += 0.07
+        reasons.push("automation-candidate")
+      }
+      if score > 1.0 {
+        score = 1.0
+      }
+      let rounded = pc_round2(score)
+      if rounded >= min_score {
+        let confidence = if rounded >= 0.70 {
+          "high"
+        } else if rounded >= 0.50 {
+          "medium"
+        } else {
+          "low"
+        }
+        let (suggested_kind, _) = pc_classify_pair(
+          before,
+          after,
+          [a_id],
+          [b_id],
+          "",
+        )
+        candidates.push({
+          as_is: [a_id],
+          to_be: [b_id],
+          score: rounded,
+          confidence,
+          suggested_kind,
+          reasons,
+        })
+      }
+    }
+  }
+
+  // Deterministic sort: highest score first, then As-Is ID, then To-Be ID
+  candidates.sort_by(fn(x, y) {
+    if x.score > y.score {
+      -1
+    } else if x.score < y.score {
+      1
+    } else {
+      let c1 = x.as_is[0].compare(y.as_is[0])
+      if c1 != 0 {
+        c1
+      } else {
+        x.to_be[0].compare(y.to_be[0])
+      }
+    }
+  })
+
+  // Greedy 1-to-1 selection
+  let used_a : Map[String, Bool] = {}
+  let used_b : Map[String, Bool] = {}
+  let selected : Array[SuggestedMapping] = []
+  for cand in candidates {
+    let a_id = cand.as_is[0]
+    let b_id = cand.to_be[0]
+    if !used_a.contains(a_id) && !used_b.contains(b_id) {
+      used_a[a_id] = true
+      used_b[b_id] = true
+      selected.push(cand)
+    }
+  }
+  selected
+}
+
+///|
+fn pc_compute_effort(
+  before : FlowInput,
+  after : FlowInput,
+  effort_json : Json,
+) -> EffortSummary {
+  guard effort_json is Object(_) else {
+    return {
+      enabled: false,
+      currency: "JPY",
+      monthly_volume: 0.0,
+      hourly_rate: 0.0,
+      as_is_minutes_per_case: 0.0,
+      to_be_minutes_per_case: 0.0,
+      saved_minutes_per_case: 0.0,
+      as_is_hours_per_month: 0.0,
+      to_be_hours_per_month: 0.0,
+      saved_hours_per_month: 0.0,
+      as_is_cost_per_month: 0.0,
+      to_be_cost_per_month: 0.0,
+      saved_cost_per_month: 0.0,
+      saved_cost_per_year: 0.0,
+      by_lane: [],
+    }
+  }
+  let monthly_volume = pc_json_number(
+    @schema.get(effort_json, "monthlyVolume"),
+    100.0,
+  )
+  let hourly_rate = pc_json_number(
+    @schema.get(effort_json, "hourlyRate"),
+    3000.0,
+  )
+  let currency_raw = @schema.string(@schema.get(effort_json, "currency"))
+  let currency = if currency_raw != "" { currency_raw } else { "JPY" }
+  let default_human = pc_json_number(
+    @schema.get(effort_json, "defaultHumanMinutes"),
+    10.0,
+  )
+  let default_auto = pc_json_number(
+    @schema.get(effort_json, "defaultAutoMinutes"),
+    0.5,
+  )
+  let as_is_overrides = @schema.get(effort_json, "asIsMinutes")
+  let to_be_overrides = @schema.get(effort_json, "toBeMinutes")
+
+  let lane_order : Array[String] = []
+  let lane_before : Map[String, Double] = {}
+  let lane_after : Map[String, Double] = {}
+
+  let mut as_is_total = 0.0
+  for id in before.order {
+    if !bf_task(before.kind(id)) {
+      continue
+    }
+    let fallback = if pc_is_automatic_task(before, id) {
+      default_auto
+    } else {
+      default_human
+    }
+    let mins = pc_json_number(@schema.get(as_is_overrides, id), fallback)
+    as_is_total += mins
+    let lname_raw = pc_lane_name(before, id)
+    let lname = if lname_raw != "" { lname_raw } else { "(Unassigned)" }
+    pc_push_unique(lane_order, lname)
+    lane_before[lname] = lane_before.get(lname).unwrap_or(0.0) + mins
+  }
+
+  let mut to_be_total = 0.0
+  for id in after.order {
+    if !bf_task(after.kind(id)) {
+      continue
+    }
+    let fallback = if pc_is_automatic_task(after, id) {
+      default_auto
+    } else {
+      default_human
+    }
+    let mins = pc_json_number(@schema.get(to_be_overrides, id), fallback)
+    to_be_total += mins
+    let lname_raw = pc_lane_name(after, id)
+    let lname = if lname_raw != "" { lname_raw } else { "(Unassigned)" }
+    pc_push_unique(lane_order, lname)
+    lane_after[lname] = lane_after.get(lname).unwrap_or(0.0) + mins
+  }
+
+  let by_lane : Array[LaneEffortSummary] = []
+  for lname in lane_order {
+    let bm = pc_round2(lane_before.get(lname).unwrap_or(0.0))
+    let am = pc_round2(lane_after.get(lname).unwrap_or(0.0))
+    by_lane.push({
+      lane: lname,
+      as_is_minutes: bm,
+      to_be_minutes: am,
+      delta_minutes: pc_round2(am - bm),
+    })
+  }
+
+  let as_is_min = pc_round2(as_is_total)
+  let to_be_min = pc_round2(to_be_total)
+  let saved_min = pc_round2(as_is_total - to_be_total)
+  let as_is_hours = pc_round2(as_is_total * monthly_volume / 60.0)
+  let to_be_hours = pc_round2(to_be_total * monthly_volume / 60.0)
+  let saved_hours = pc_round2((as_is_total - to_be_total) * monthly_volume / 60.0)
+  let as_is_cost = pc_round2(as_is_hours * hourly_rate)
+  let to_be_cost = pc_round2(to_be_hours * hourly_rate)
+  let saved_cost = pc_round2(as_is_cost - to_be_cost)
+  let saved_year = pc_round2(saved_cost * 12.0)
+
+  {
+    enabled: true,
+    currency,
+    monthly_volume: pc_round2(monthly_volume),
+    hourly_rate: pc_round2(hourly_rate),
+    as_is_minutes_per_case: as_is_min,
+    to_be_minutes_per_case: to_be_min,
+    saved_minutes_per_case: saved_min,
+    as_is_hours_per_month: as_is_hours,
+    to_be_hours_per_month: to_be_hours,
+    saved_hours_per_month: saved_hours,
+    as_is_cost_per_month: as_is_cost,
+    to_be_cost_per_month: to_be_cost,
+    saved_cost_per_month: saved_cost,
+    saved_cost_per_year: saved_year,
+    by_lane,
+  }
+}
+
+///|
 fn pc_transition_risks(
   before : FlowInput,
   after : FlowInput,
@@ -711,6 +1146,10 @@ pub fn compare_processes(
     False => false
     _ => true
   }
+  let suggest_min_score = pc_json_number(
+    @schema.get(options, "suggestMinScore"),
+    0.35,
+  )
 
   let before = pc_build_input(as_is, as_is_config)
   let after = pc_build_input(to_be, to_be_config)
@@ -978,10 +1417,13 @@ pub fn compare_processes(
   }
 
   // 4. Unmatched removed / added comparable elements
+  let unmatched_before : Array[String] = []
+  let unmatched_after : Array[String] = []
   for id in before.order {
     if matched_before.contains(id) || !pc_comparable(before, id) {
       continue
     }
+    unmatched_before.push(id)
     let tags : Array[String] = []
     match before.field(id, "operation") {
       "reentry" => pc_push_unique(tags, "reentry-eliminated")
@@ -1012,6 +1454,7 @@ pub fn compare_processes(
     if matched_after.contains(id) || !pc_comparable(after, id) {
       continue
     }
+    unmatched_after.push(id)
     let tags : Array[String] = []
     if after.field(id, "operation") == "approve" {
       pc_push_unique(tags, "approval-changed")
@@ -1026,7 +1469,15 @@ pub fn compare_processes(
     })
   }
 
-  // 5. Summary counts by kind
+  // 5. Heuristic correspondence suggestions for remaining unmatched elements
+  let suggested_mappings = pc_suggest_mappings(
+    before, after, correspondences, unmatched_before, unmatched_after, suggest_min_score,
+  )
+
+  // 6. Effort & cost simulation (when options.effort is provided)
+  let effort = pc_compute_effort(before, after, @schema.get(options, "effort"))
+
+  // 7. Summary counts by kind
   let summary : Map[String, Int32] = {
     "unchanged": 0,
     "modified": 0,
@@ -1056,6 +1507,8 @@ pub fn compare_processes(
   {
     metrics,
     correspondences,
+    suggested_mappings,
+    effort,
     summary,
     transition_risks,
     manual_updates,
@@ -1115,6 +1568,55 @@ pub fn render_comparison_markdown(report : ProcessComparison) -> String {
     )
   }
 
+  if report.effort.enabled {
+    let e = report.effort
+    s.write_string("\n## Effort & Cost Estimate\n\n")
+    s.write_string(
+      "- Monthly volume: " +
+      e.monthly_volume.to_string() +
+      " cases / Hourly rate: " +
+      e.hourly_rate.to_string() +
+      " " +
+      e.currency +
+      "\n",
+    )
+    s.write_string(
+      "- Per case: " +
+      e.as_is_minutes_per_case.to_string() +
+      " min -> " +
+      e.to_be_minutes_per_case.to_string() +
+      " min (saved " +
+      e.saved_minutes_per_case.to_string() +
+      " min)\n",
+    )
+    s.write_string(
+      "- Monthly hours: " +
+      e.as_is_hours_per_month.to_string() +
+      " h -> " +
+      e.to_be_hours_per_month.to_string() +
+      " h (saved " +
+      e.saved_hours_per_month.to_string() +
+      " h)\n",
+    )
+    s.write_string(
+      "- Monthly cost: " +
+      e.as_is_cost_per_month.to_string() +
+      " -> " +
+      e.to_be_cost_per_month.to_string() +
+      " " +
+      e.currency +
+      " (saved " +
+      e.saved_cost_per_month.to_string() +
+      " " +
+      e.currency +
+      "/mo, " +
+      e.saved_cost_per_year.to_string() +
+      " " +
+      e.currency +
+      "/yr)\n",
+    )
+  }
+
   s.write_string("\n## Element Correspondences\n\n")
   s.write_string("| As-Is | To-Be | Kind | Source | Tags | Note |\n")
   s.write_string("| --- | --- | --- | --- | --- | --- |\n")
@@ -1138,6 +1640,29 @@ pub fn render_comparison_markdown(report : ProcessComparison) -> String {
       note +
       " |\n",
     )
+  }
+
+  if report.suggested_mappings.length() > 0 {
+    s.write_string("\n## Suggested Correspondences\n\n")
+    s.write_string("| As-Is | To-Be | Score | Confidence | Suggested Kind | Reasons |\n")
+    s.write_string("| --- | --- | ---: | --- | --- | --- |\n")
+    for sg in report.suggested_mappings {
+      s.write_string(
+        "| " +
+        pc_md_cell(sg.as_is.join(", ")) +
+        " | " +
+        pc_md_cell(sg.to_be.join(", ")) +
+        " | " +
+        sg.score.to_string() +
+        " | " +
+        sg.confidence +
+        " | " +
+        sg.suggested_kind +
+        " | " +
+        pc_md_cell(sg.reasons.join(", ")) +
+        " |\n",
+      )
+    }
   }
 
   if report.transition_risks.length() > 0 {
