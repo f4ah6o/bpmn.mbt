@@ -166,7 +166,26 @@ test('compareProcesses, processMetrics, effort, suggestions, Markdown, and SVG m
   );
   assert.equal(cliFlags.effort.enabled, true);
   assert.equal(cliFlags.effort.monthly_volume, 600);
-  assert.ok(cliFlags.suggested_mappings.length > 0);
+  assert.equal(cliFlags.effort.saved_cost_per_year, 7020000);
+
+  const suggestAsIs = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example:s">
+    <process id="P1">
+      <startEvent id="Start" name="Start"/>
+      <userTask id="T_ApprovePaper" name="Approve Expense Request"/>
+      <endEvent id="End" name="End"/>
+      <sequenceFlow id="F1" sourceRef="Start" targetRef="T_ApprovePaper"/>
+      <sequenceFlow id="F2" sourceRef="T_ApprovePaper" targetRef="End"/>
+    </process>
+  </definitions>`;
+  const suggestToBe = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example:s">
+    <process id="P2">
+      <startEvent id="Start" name="Start"/>
+      <serviceTask id="S_ApproveAuto" name="Approve Expense Request Online"/>
+      <endEvent id="End" name="End"/>
+      <sequenceFlow id="G1" sourceRef="Start" targetRef="S_ApproveAuto"/>
+      <sequenceFlow id="G2" sourceRef="S_ApproveAuto" targetRef="End"/>
+    </process>
+  </definitions>`;
 
   const wasm = await loadBpmn(readFileSync('dist/bindings/core.wasm'));
   for (const api of [bpmn, wasm]) {
@@ -224,6 +243,16 @@ test('compareProcesses, processMetrics, effort, suggestions, Markdown, and SVG m
       api.renderComparisonSvg(asIsDoc, toBeDoc, compareOptions).trim(),
       cliSvg,
     );
+
+    const suggestReport = api.compareProcesses(
+      api.parse(suggestAsIs),
+      api.parse(suggestToBe),
+    );
+    assert.equal(suggestReport.suggested_mappings.length, 1);
+    assert.deepEqual(suggestReport.suggested_mappings[0].as_is, ['T_ApprovePaper']);
+    assert.deepEqual(suggestReport.suggested_mappings[0].to_be, ['S_ApproveAuto']);
+    assert.equal(suggestReport.suggested_mappings[0].suggested_kind, 'automated');
+    assert.ok(suggestReport.suggested_mappings[0].score >= 0.7);
   }
 
   const badMapping = join(dir, 'bad.json');
