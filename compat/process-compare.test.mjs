@@ -90,6 +90,13 @@ const compareOptions = {
       DO_Elec: { medium: 'electronic' },
     },
   },
+  effort: {
+    monthlyVolume: 600,
+    hourlyRate: 3000,
+    currency: 'JPY',
+    defaultHumanMinutes: 10,
+    defaultAutoMinutes: 0.5,
+  },
   mapping: [
     {
       asIs: ['T_Print', 'T_Reenter'],
@@ -99,7 +106,7 @@ const compareOptions = {
   ],
 };
 
-test('compareProcesses, processMetrics, Markdown, and SVG match across native CLI, JS ESM, and Wasm-GC', async (t) => {
+test('compareProcesses, processMetrics, effort, suggestions, Markdown, and SVG match across native CLI, JS ESM, and Wasm-GC', async (t) => {
   const ajv = new Ajv();
   ajv.addSchema(
     JSON.parse(readFileSync('bindings/business-flow.schema.json', 'utf8')),
@@ -138,6 +145,47 @@ test('compareProcesses, processMetrics, Markdown, and SVG match across native CL
   assert.match(cliSvg, /data-compare-panel='as-is'/);
   assert.match(cliSvg, /data-compare-panel='to-be'/);
   assert.match(cliSvg, /data-compare-kind='automated'/);
+  assert.match(cliMd, /## Effort & Cost Estimate/);
+
+  const cliFlags = JSON.parse(
+    execFileSync(
+      cli,
+      [
+        'compare',
+        asIsPath,
+        toBePath,
+        '--monthly-volume',
+        '600',
+        '--hourly-rate',
+        '3000',
+        '--currency',
+        'JPY',
+      ],
+      { encoding: 'utf8' },
+    ),
+  );
+  assert.equal(cliFlags.effort.enabled, true);
+  assert.equal(cliFlags.effort.monthly_volume, 600);
+  assert.equal(cliFlags.effort.saved_cost_per_year, 7020000);
+
+  const suggestAsIs = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example:s">
+    <process id="P1">
+      <startEvent id="Start" name="Start"/>
+      <userTask id="T_ApprovePaper" name="Approve Expense Request"/>
+      <endEvent id="End" name="End"/>
+      <sequenceFlow id="F1" sourceRef="Start" targetRef="T_ApprovePaper"/>
+      <sequenceFlow id="F2" sourceRef="T_ApprovePaper" targetRef="End"/>
+    </process>
+  </definitions>`;
+  const suggestToBe = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example:s">
+    <process id="P2">
+      <startEvent id="Start" name="Start"/>
+      <serviceTask id="S_ApproveAuto" name="Approve Expense Request Online"/>
+      <endEvent id="End" name="End"/>
+      <sequenceFlow id="G1" sourceRef="Start" targetRef="S_ApproveAuto"/>
+      <sequenceFlow id="G2" sourceRef="S_ApproveAuto" targetRef="End"/>
+    </process>
+  </definitions>`;
 
   const wasm = await loadBpmn(readFileSync('dist/bindings/core.wasm'));
   for (const api of [bpmn, wasm]) {
@@ -155,6 +203,11 @@ test('compareProcesses, processMetrics, Markdown, and SVG match across native CL
     assert.equal(report.metrics.delta.automatic_tasks, 1);
     assert.equal(report.metrics.delta.paper_objects, -1);
     assert.equal(report.metrics.delta.electronic_objects, 1);
+    assert.equal(report.effort.enabled, true);
+    assert.equal(report.effort.as_is_minutes_per_case, 40);
+    assert.equal(report.effort.to_be_minutes_per_case, 20.5);
+    assert.equal(report.effort.saved_hours_per_month, 195);
+    assert.equal(report.effort.saved_cost_per_year, 7020000);
     assert.ok(
       report.correspondences.some(
         (c) =>
@@ -190,6 +243,16 @@ test('compareProcesses, processMetrics, Markdown, and SVG match across native CL
       api.renderComparisonSvg(asIsDoc, toBeDoc, compareOptions).trim(),
       cliSvg,
     );
+
+    const suggestReport = api.compareProcesses(
+      api.parse(suggestAsIs),
+      api.parse(suggestToBe),
+    );
+    assert.equal(suggestReport.suggested_mappings.length, 1);
+    assert.deepEqual(suggestReport.suggested_mappings[0].as_is, ['T_ApprovePaper']);
+    assert.deepEqual(suggestReport.suggested_mappings[0].to_be, ['S_ApproveAuto']);
+    assert.equal(suggestReport.suggested_mappings[0].suggested_kind, 'automated');
+    assert.ok(suggestReport.suggested_mappings[0].score >= 0.7);
   }
 
   const badMapping = join(dir, 'bad.json');

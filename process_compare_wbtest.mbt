@@ -156,6 +156,99 @@ test "compare_processes computes metrics, explicit consolidation, label matching
 }
 
 ///|
+test "compare_processes suggests heuristic mappings and computes effort and cost savings" {
+  let as_is_xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example:p3">
+    #|  <process id="P_AsIs">
+    #|    <laneSet id="LS1">
+    #|      <lane id="L_Mgr" name="上長">
+    #|        <flowNodeRef>Start</flowNodeRef>
+    #|        <flowNodeRef>T_Stamp</flowNodeRef>
+    #|      </lane>
+    #|      <lane id="L_Acc" name="経理">
+    #|        <flowNodeRef>T_Manual</flowNodeRef>
+    #|        <flowNodeRef>End</flowNodeRef>
+    #|      </lane>
+    #|    </laneSet>
+    #|    <startEvent id="Start" name="開始"/>
+    #|    <userTask id="T_Stamp" name="経費申請を承認"/>
+    #|    <userTask id="T_Manual" name="会計システムへ手入力"/>
+    #|    <endEvent id="End" name="終了"/>
+    #|    <sequenceFlow id="F1" sourceRef="Start" targetRef="T_Stamp"/>
+    #|    <sequenceFlow id="F2" sourceRef="T_Stamp" targetRef="T_Manual"/>
+    #|    <sequenceFlow id="F3" sourceRef="T_Manual" targetRef="End"/>
+    #|  </process>
+    #|</definitions>
+  let to_be_xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example:p3">
+    #|  <process id="P_ToBe">
+    #|    <laneSet id="LS2">
+    #|      <lane id="L_Mgr2" name="上長">
+    #|        <flowNodeRef>Start</flowNodeRef>
+    #|        <flowNodeRef>T_Online</flowNodeRef>
+    #|      </lane>
+    #|      <lane id="L_Sys" name="システム">
+    #|        <flowNodeRef>S_Auto</flowNodeRef>
+    #|        <flowNodeRef>End</flowNodeRef>
+    #|      </lane>
+    #|    </laneSet>
+    #|    <startEvent id="Start" name="開始"/>
+    #|    <userTask id="T_Online" name="経費申請をオンライン承認"/>
+    #|    <serviceTask id="S_Auto" name="会計システム自動連携"/>
+    #|    <endEvent id="End" name="終了"/>
+    #|    <sequenceFlow id="G1" sourceRef="Start" targetRef="T_Online"/>
+    #|    <sequenceFlow id="G2" sourceRef="T_Online" targetRef="S_Auto"/>
+    #|    <sequenceFlow id="G3" sourceRef="S_Auto" targetRef="End"/>
+    #|  </process>
+    #|</definitions>
+  let (as_is, _) = parse(as_is_xml)
+  let (to_be, _) = parse(to_be_xml)
+  let options = @json.parse(
+    #|{
+    #|  "effort": {
+    #|    "monthlyVolume": 600,
+    #|    "hourlyRate": 3000,
+    #|    "currency": "JPY",
+    #|    "defaultHumanMinutes": 10,
+    #|    "defaultAutoMinutes": 0.5,
+    #|    "asIsMinutes": { "T_Manual": 15 },
+    #|    "toBeMinutes": { "T_Online": 5 }
+    #|  }
+    #|}
+    ,
+  )
+  let report = compare_processes(as_is, to_be, options~)
+  assert_true(
+    report.suggested_mappings.any(fn(s) {
+      s.as_is == ["T_Stamp"] &&
+      s.to_be == ["T_Online"] &&
+      s.score >= 0.5 &&
+      s.reasons.contains("similar-label") &&
+      s.reasons.contains("same-lane")
+    }),
+  )
+  assert_true(
+    report.suggested_mappings.any(fn(s) {
+      s.as_is == ["T_Manual"] &&
+      s.to_be == ["S_Auto"] &&
+      s.suggested_kind == "automated" &&
+      s.reasons.contains("automation-candidate")
+    }),
+  )
+  assert_true(report.effort.enabled)
+  assert_eq(report.effort.as_is_minutes_per_case, 25.0)
+  assert_eq(report.effort.to_be_minutes_per_case, 5.5)
+  assert_eq(report.effort.saved_minutes_per_case, 19.5)
+  assert_eq(report.effort.saved_hours_per_month, 195.0)
+  assert_eq(report.effort.saved_cost_per_month, 585000.0)
+  assert_eq(report.effort.saved_cost_per_year, 7020000.0)
+
+  let md = render_comparison_markdown(report)
+  assert_true(md.contains("## Effort & Cost Estimate"))
+  assert_true(md.contains("## Suggested Correspondences"))
+}
+
+///|
 test "compare_processes reports invalid mapping IDs as error diagnostics" {
   let xml =
     #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:example">

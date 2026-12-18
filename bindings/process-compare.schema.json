@@ -14,6 +14,31 @@
       "type": "boolean",
       "default": true
     },
+    "suggestMinScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.35
+    },
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "monthlyVolume": { "type": "number", "minimum": 0 },
+        "hourlyRate": { "type": "number", "minimum": 0 },
+        "currency": { "type": "string", "minLength": 1 },
+        "defaultHumanMinutes": { "type": "number", "minimum": 0 },
+        "defaultAutoMinutes": { "type": "number", "minimum": 0 },
+        "asIsMinutes": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        },
+        "toBeMinutes": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
     "mapping": {
       "type": "array",
       "items": {
