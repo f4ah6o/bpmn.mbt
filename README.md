@@ -13,6 +13,81 @@ A Pure MoonBit toolkit for parsing, linting, laying out, editing, diffing, simul
 
 > The npm package uses calendar versions (such as `2027.1.0`), while the MoonBit module maintains its own version (`0.1.0`).
 
+## Business Flow View
+
+In Viewer or Compare, choose **Business Flow** in the display profile menu.
+Use **Expand** to see the individual steps. Returning to **Standard** restores
+the BPMN notation. The alternate view is a projection and never edits the
+source, lane ownership, subprocess scope or DI. A shortened path describes
+the visible steps, not the elapsed time.
+
+![Business Flow example](compat/fixtures/BFV-001.svg)
+
+[BFV-001](compat/fixtures/BFV-001.bpmn) is an original, synthetic regression
+fixture inspired by the structure of [BPMN MIWG interchange tests](https://github.com/bpmn-miwg/bpmn-miwg-test-suite).
+It is independent of that suite and carries no endorsement.
+
+```js
+import { bpmn } from '@f12o/bpmn';
+const doc = bpmn.parse(xml);
+const options = { profile: 'business-flow', direction: 'vertical',
+  systemLane: 'right', collapseProcedures: true, optimizeServicePlacement: true };
+const findings = bpmn.lintView(doc, options);
+const view = bpmn.formatView(doc, options);
+const svg = bpmn.renderView(doc, options);
+```
+
+MoonBit exposes `lint_view`, `format_view` and `render_view` with a JSON
+`options` argument. The JS and Wasm APIs accept the same options. Use
+`bpmn.lint(doc, {preset:'business-flow'})` for default profile diagnostics.
+Standard lint and semantic validation remain separate checks.
+
+```sh
+dist/bin/bpmn lint compat/fixtures/BFV-001.bpmn --profile business-flow --strict
+dist/bin/bpmn fmt compat/fixtures/BFV-001.bpmn --profile business-flow > view.json
+dist/bin/bpmn render compat/fixtures/BFV-001.bpmn --profile business-flow > view.svg
+```
+
+The CLI accepts `--view-config FILE`. Errors fail the command, warnings
+fail with `--strict`, and informational findings do not affect status.
+For JS pass the same JSON as `options.config`. The [profile schema](bindings/business-flow.schema.json)
+ships as `@f12o/bpmn/business-flow.schema.json`.
+
+```json
+{"version":"1.0","profile":"business-flow","elements":{
+  "L1":{"role":"system"},"T6":{"operation":"share"}
+}}
+```
+
+For embedded metadata add a child such as
+`<bf:view xmlns:bf="https://github.com/f4ah6o/bpmn.mbt/business-flow/1" medium="paper"/>`
+inside the element's BPMN extensionElements. External fields take priority
+over embedded attributes; conflicts generate diagnostics. Defaults use
+structure only. Labels never drive classification.
+
+- Regular tasks on a single linear path in one lane form virtual groups.
+  A group's ID is its first member. Pass `expanded: ['T1']` to reveal its
+  steps. Authored subprocesses retain their kind and scope. Counts include
+  the underlying tasks once. Service tasks and tasks in system lanes count as automatic.
+- Data object inputs and outputs, messages, branches, joins, events,
+  service work, explicit operations and `collapse: "never"` stop grouping.
+  Use `system` IDs to detect possible reentry. Unknown transfers keep
+  steps separate. A data store can participate in a group.
+- A unique direct object handoff can replace the visible sequence line.
+  A sequence's `handoff` field selects a shared object by ID. Conditions
+  and defaults keep their line. Store access keeps both sequence and data
+  paths. Missing medium uses a neutral symbol.
+- Coordinates are top left in SVG units. Lanes are 320 units wide with an
+  18-unit system gap. Nodes use a 220 by 100 box on a 146-unit row pitch.
+  The formatter uses stable document order, reserves free rows and scores
+  candidate columns by intersections, bends and length. It makes local
+  choices and does not guarantee a globally minimal routing.
+- `nodes[].lane` records ownership and `column` records display placement.
+  `members` links grouped nodes to source IDs. Edges retain the original
+  endpoints and an `omitted` reason for hidden paths. A diagnostic includes
+  a code, severity, element ID and corrective hint. Check unresolved references
+  before relying on a projection of an incomplete model.
+
 ## Quick Start
 
 ### JavaScript / TypeScript (`@f12o/bpmn`)

@@ -1,3 +1,4 @@
+import { BusinessFlow, Profile } from './business-flow';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
@@ -892,6 +893,7 @@ function Diagram({
 }
 
 function Compare() {
+  const [business, setBusiness] = useState(false);
   const [files, setFiles] = useState<(Document | null)[]>([null, null]);
   const [names, setNames] = useState(['', '']);
   const [error, setError] = useState('');
@@ -901,6 +903,7 @@ function Compare() {
   const result: DetailedDiff | null = useMemo(() => files[0] && files[1] ? bpmn.diffDetailed(files[0], files[1]) : null, [files]);
   return <main class="comparison">
     <h1>Compare diagrams</h1>
+    <Profile active={business} change={setBusiness}/>
     <div class="compare-files">
       {['Before', 'After'].map((label, index) => <section class="panel compare-file" key={label}>
         <label class="file-button">{label}
@@ -926,6 +929,7 @@ function Compare() {
       </section>)}
     </div>
     {error && <p role="alert" class="error">{error}</p>}
+    {business && <div class="compare-files">{files.map((doc,i)=>doc ? <BusinessFlow key={i+names[i]} doc={doc}/> : <div key={i}/>)}</div>}
     {result && <>
       <div class="summary-row">
         {Object.entries(result).map(([key, changes]) =>
@@ -998,6 +1002,7 @@ function ProcessExecutableSelect({ rawValue, onSave }: {
 }
 
 function App() {
+  const [business, setBusiness] = useState(false);
   const [editor, setEditor] = useState(() => bpmn.createEditor(bpmn.layout(bpmn.parse(sample))));
   const [state, setState] = useState<EditorState>(() => editor.state());
   const editorRef = useRef(editor);
@@ -1858,6 +1863,7 @@ function App() {
             if (item !== 'Modeler') setProcessSettingsSelection('');
             setMode(item);
           }}>{item}</button>)}
+        {mode === 'Viewer' && <Profile active={business} change={setBusiness}/>}
       </nav>
       <div class="file-actions">
         <button onClick={() => {
@@ -1889,7 +1895,7 @@ function App() {
     {mode === 'Compare' ? <>
       {error?.source === 'open' && errorNotice}
       <Compare />
-    </> : <>
+    </> : mode === 'Viewer' && business ? <main class="comparison">{errorNotice}<BusinessFlow key={generation} doc={state}/></main> : <>
       <div class="document-bar">
         <div class="document-title"><h1>{filename}</h1><span>{drawing.shapes.length} shapes · {drawing.edges.length} connections</span></div>
         <div class="document-actions">

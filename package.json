@@ -84,6 +84,7 @@
       "types": "./dist/bindings/expressions.d.mts",
       "import": "./dist/bindings/expressions.mjs"
     },
+    "./business-flow.schema.json": "./bindings/business-flow.schema.json",
     "./schema": {
       "types": "./dist/bindings/schema.d.mts",
       "import": "./dist/bindings/schema.mjs"
@@ -91,6 +92,7 @@
   },
   "files": [
     "dist/bindings",
+    "bindings/business-flow.schema.json",
     "upstream/licenses",
     "upstream/revisions.json",
     "upstream/README.md"

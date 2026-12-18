@@ -38,6 +38,9 @@ export function createApi(invoke) {
     layout: (doc, options) => ({
       ...call('layout', { ...document(doc), ...options }), extensions: doc.extensions ?? []
     }),
+    renderView: (doc, options = {}) => call('renderView', { ...document(doc), options }),
+    lintView: (doc, options = {}) => call('lintView', { ...document(doc), options }),
+    formatView: (doc, options = {}) => call('formatView', { ...document(doc), options }),
     renderSvg: (doc, diagramId) => call('renderSvg', { ...document(doc), diagramId }),
     draw: (doc, diagramId) => call('draw', { ...document(doc), diagramId }),
     drawDetailed: (doc, diagramKey) => call('drawDetailed', { ...document(doc), diagramKey }),

@@ -509,7 +509,9 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
         rules[key] = @schema.string(value)
       }
       let preset = optional(args, "preset").unwrap_or("recommended")
-      if !["recommended", "correctness", "none"].contains(preset) {
+      if !["recommended", "correctness", "none", "business-flow"].contains(
+          preset,
+        ) {
         raise issue("invalid-preset", "Unknown lint preset")
       }
       json(@bpmn.lint(document(args), config={ preset, rules, }))
@@ -527,6 +529,18 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       })
       result(doc, diagnostics)
     }
+    "renderView" =>
+      json(
+        @bpmn.render_view(document(args), options=@schema.get(args, "options")),
+      )
+    "lintView" =>
+      json(
+        @bpmn.lint_view(document(args), options=@schema.get(args, "options")),
+      )
+    "formatView" =>
+      json(
+        @bpmn.format_view(document(args), options=@schema.get(args, "options")),
+      )
     "renderSvg" =>
       json(
         @bpmn.render_svg(
