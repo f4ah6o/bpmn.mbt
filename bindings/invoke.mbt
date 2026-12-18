@@ -566,6 +566,14 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
           ),
         ),
       )
+    "renderComparisonSvg" =>
+      json(
+        @bpmn.render_comparison_svg(
+          parse_document(@schema.get(args, "asIs")),
+          parse_document(@schema.get(args, "toBe")),
+          options=@schema.get(args, "options"),
+        ),
+      )
     "renderSvg" =>
       json(
         @bpmn.render_svg(

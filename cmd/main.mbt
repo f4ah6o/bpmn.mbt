@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn usage() -> Int32 {
   err(
-    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE] [--format json|md] [--no-label-match] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
+    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE] [--format json|md|svg] [--no-label-match] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
   )
   2
 }
@@ -106,7 +106,7 @@ fn run(args : Array[String]) -> Int32 raise {
           i += 2
         }
         "--format" if i + 1 < args.length() &&
-          ["json", "md"].contains(args[i + 1]) => {
+          ["json", "md", "svg"].contains(args[i + 1]) => {
           format = args[i + 1]
           i += 2
         }
@@ -119,16 +119,13 @@ fn run(args : Array[String]) -> Int32 raise {
     }
     let as_is = read(args[1])
     let to_be = read(args[2])
-    let report = @bpmn.compare_processes(
-      as_is,
-      to_be,
-      options=Json::object(opts),
-    )
+    let options = Json::object(opts)
+    let report = @bpmn.compare_processes(as_is, to_be, options~)
     diagnostics(report.diagnostics)
-    if format == "md" {
-      println(@bpmn.render_comparison_markdown(report))
-    } else {
-      println(@json.ToJson::to_json(report).stringify())
+    match format {
+      "md" => println(@bpmn.render_comparison_markdown(report))
+      "svg" => println(@bpmn.render_comparison_svg(as_is, to_be, options~))
+      _ => println(@json.ToJson::to_json(report).stringify())
     }
     return if (as_is.diagnostics + to_be.diagnostics + report.diagnostics).any(fn(
         d,

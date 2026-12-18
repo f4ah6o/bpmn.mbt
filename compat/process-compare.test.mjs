@@ -99,7 +99,7 @@ const compareOptions = {
   ],
 };
 
-test('compareProcesses and processMetrics match across native CLI, JS ESM, and Wasm-GC', async (t) => {
+test('compareProcesses, processMetrics, Markdown, and SVG match across native CLI, JS ESM, and Wasm-GC', async (t) => {
   const ajv = new Ajv();
   ajv.addSchema(
     JSON.parse(readFileSync('bindings/business-flow.schema.json', 'utf8')),
@@ -129,6 +129,15 @@ test('compareProcesses and processMetrics match across native CLI, JS ESM, and W
     ['compare', asIsPath, toBePath, '--mapping', optionsPath, '--format', 'md'],
     { encoding: 'utf8' },
   ).trim();
+  const cliSvg = execFileSync(
+    cli,
+    ['compare', asIsPath, toBePath, '--mapping', optionsPath, '--format', 'svg'],
+    { encoding: 'utf8' },
+  ).trim();
+
+  assert.match(cliSvg, /data-compare-panel='as-is'/);
+  assert.match(cliSvg, /data-compare-panel='to-be'/);
+  assert.match(cliSvg, /data-compare-kind='automated'/);
 
   const wasm = await loadBpmn(readFileSync('dist/bindings/core.wasm'));
   for (const api of [bpmn, wasm]) {
@@ -176,6 +185,10 @@ test('compareProcesses and processMetrics match across native CLI, JS ESM, and W
     assert.equal(
       api.renderComparisonMarkdown(asIsDoc, toBeDoc, compareOptions).trim(),
       cliMd,
+    );
+    assert.equal(
+      api.renderComparisonSvg(asIsDoc, toBeDoc, compareOptions).trim(),
+      cliSvg,
     );
   }
 

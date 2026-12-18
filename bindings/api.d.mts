@@ -303,6 +303,7 @@ export interface BpmnApi {
   processMetrics(doc: XmlDocument, options?: { config?: ViewOptions['config'] }): ProcessMetrics;
   compareProcesses(asIs: XmlDocument, toBe: XmlDocument, options?: CompareOptions): ProcessComparison;
   renderComparisonMarkdown(asIs: XmlDocument, toBe: XmlDocument, options?: CompareOptions): string;
+  renderComparisonSvg(asIs: XmlDocument, toBe: XmlDocument, options?: CompareOptions): string;
   parse(xml: string, extensions?: Json[]): Document;
   stringify(doc: XmlDocument): string;
   stringifyInteroperable(doc: XmlDocument, options?: { preserveDocumentation?: boolean }): string;

@@ -44,6 +44,7 @@ export function createApi(invoke) {
     processMetrics: (doc, options = {}) => call('processMetrics', { ...document(doc), options }),
     compareProcesses: (asIs, toBe, options = {}) => call('compareProcesses', { asIs: document(asIs), toBe: document(toBe), options }),
     renderComparisonMarkdown: (asIs, toBe, options = {}) => call('renderComparisonMarkdown', { asIs: document(asIs), toBe: document(toBe), options }),
+    renderComparisonSvg: (asIs, toBe, options = {}) => call('renderComparisonSvg', { asIs: document(asIs), toBe: document(toBe), options }),
     renderSvg: (doc, diagramId) => call('renderSvg', { ...document(doc), diagramId }),
     draw: (doc, diagramId) => call('draw', { ...document(doc), diagramId }),
     drawDetailed: (doc, diagramKey) => call('drawDetailed', { ...document(doc), diagramKey }),
