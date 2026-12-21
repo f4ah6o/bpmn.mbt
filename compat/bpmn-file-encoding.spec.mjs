@@ -27,7 +27,7 @@ const withLabelBytes = (declaration, label) => {
   return Buffer.concat([Buffer.from(before, 'ascii'), label, Buffer.from(after, 'ascii')]);
 };
 const shiftJis = withLabelBytes(shiftDeclaration, japaneseShiftJis);
-const ascii = withLabelBytes(asciiDeclaration, Buffer.from('&#24037;&#20107;&#25215;&#35469;', 'ascii'));
+const ascii = withLabelBytes(asciiDeclaration, Buffer.from('&#25215;&#35469;&#30906;&#35469;', 'ascii'));
 const jisSymbols = '〜‖−¢£¬';
 const windowsSymbols = '～∥－￠￡￢';
 const windowsReferences = '&#xFF5E;&#x2225;&#xFF0D;&#xFFE0;&#xFFE1;&#xFFE2;';
