@@ -12,6 +12,7 @@ import { poolPalettePosition, poolPaletteSize } from './pool-placement';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 import { ModelEditor } from './model-editor';
+import { SvgExportDialog } from './svg-export-dialog';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI';
@@ -1010,6 +1011,7 @@ function App() {
   useLayoutEffect(() => () => window.removeEventListener('beforeunload', confirmBeforeUnload), []);
   const [filename, setFilename] = useState('Request intake');
   const [mode, setMode] = useState<Mode>('Modeler');
+  const [svgExportOpen, setSvgExportOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('properties');
   const [diagramKey, setDiagramKey] = useState('');
   const [generation, setGeneration] = useState(0);
@@ -1932,6 +1934,7 @@ function App() {
             }
           }}>Save BPMN with preview layout</button>}
           <button onClick={() => download(filename + '.svg', svg, 'image/svg+xml')}>SVG ↓</button>
+          <button type="button" onClick={() => setSvgExportOpen(true)}>Interactive SVG…</button>
           {editable && <ModelEditor key={generation} elements={elements} selected={selected} apply={apply} error={error?.text}/>}
         </div>
       </div>
@@ -2422,6 +2425,7 @@ function App() {
         </aside>
       </main>
     </>}
+    {svgExportOpen && <SvgExportDialog doc={state} filename={filename} onClose={() => setSvgExportOpen(false)} />}
   </div>;
 }
 

@@ -10,6 +10,14 @@ import {
 }
 
 // Values
+pub fn build_diff_animation(@bpmn_moddle.Document, @bpmn_moddle.Document, options? : SvgOptions) -> DiffAnimationPlan raise @bpmn_moddle.Failure
+
+pub fn build_playback_trace(@bpmn_moddle.Document, scenario? : Map[String, String], max_steps? : Int32, step_duration_ms? : Int32) -> PlaybackTrace
+
+pub fn build_scene(@bpmn_moddle.Document, options? : SvgOptions) -> SceneGraph raise @bpmn_moddle.Failure
+
+pub fn compare_processes(@bpmn_moddle.Document, @bpmn_moddle.Document, options? : @json.Json) -> ProcessComparison
+
 pub fn diagram_ids(@bpmn_moddle.Document) -> Array[String]
 
 pub fn diff(@bpmn_moddle.Document, @bpmn_moddle.Document) -> Diff
@@ -26,7 +34,11 @@ pub fn drawing_svg(Drawing) -> String
 
 pub fn drawing_svg_detailed(DetailedDrawing) -> String
 
+pub fn extract_gateway_branches(SceneGraph) -> Array[GatewayBranch]
+
 pub fn format_view(@bpmn_moddle.Document, options? : @json.Json) -> BusinessView
+
+pub fn is_safe_url(String) -> Bool
 
 pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
@@ -34,13 +46,35 @@ pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.D
 
 pub fn lint_view(@bpmn_moddle.Document, options? : @json.Json) -> Array[@bpmn_moddle.Diagnostic]
 
+pub fn normalize_polyline(Array[Point], Int32) -> Array[Point]
+
 pub fn parse(String, extensions? : Array[@json.Json]) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
+pub fn parse_svg_options_json(@json.Json) -> SvgOptions
+
+pub fn plan_transition(SceneGraph, SceneGraph, options? : AnimationOptions) -> TransitionPlan
+
+pub fn process_metrics(@bpmn_moddle.Document, options? : @json.Json) -> ProcessMetrics
+
 pub fn properties(@bpmn_moddle.Document, String) -> Array[PropertyField] raise @bpmn_moddle.Failure
+
+pub fn render_animated_svg(@bpmn_moddle.Document, options? : SvgOptions) -> String raise @bpmn_moddle.Failure
+
+pub fn render_comparison_markdown(ProcessComparison) -> String
+
+pub fn render_comparison_svg(@bpmn_moddle.Document, @bpmn_moddle.Document, options? : @json.Json) -> String
+
+pub fn render_diff_svg(@bpmn_moddle.Document, @bpmn_moddle.Document, options? : SvgOptions) -> String raise @bpmn_moddle.Failure
+
+pub fn render_interactive_svg(@bpmn_moddle.Document, options? : SvgOptions) -> String raise @bpmn_moddle.Failure
+
+pub fn render_simulation_svg(@bpmn_moddle.Document, options? : SvgOptions) -> String raise @bpmn_moddle.Failure
 
 pub fn render_svg(@bpmn_moddle.Document, diagram_id? : String) -> String raise @bpmn_moddle.Failure
 
 pub fn render_svg_detailed(@bpmn_moddle.Document, diagram_key? : String) -> String raise @bpmn_moddle.Failure
+
+pub fn render_svg_with_options(@bpmn_moddle.Document, options? : SvgOptions) -> String raise @bpmn_moddle.Failure
 
 pub fn render_view(@bpmn_moddle.Document, options? : @json.Json) -> String
 
@@ -62,9 +96,34 @@ pub fn validate_simulation(@bpmn_moddle.Document, String, start_id? : String) ->
 
 pub fn validate_template(@json.Json) -> Array[@bpmn_moddle.Diagnostic]
 
+pub fn validate_tour_steps(Array[TourStep]) -> Array[@bpmn_moddle.Diagnostic]
+
 // Errors
 
 // Types and methods
+#derive(Eq, @json.ToJson)
+pub(all) enum AnimationKind {
+  ExpandCollapse
+  ProcessPlayback
+  PathHighlight
+  Diff
+  SemanticZoom
+  GuidedTour
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct AnimationOptions {
+  duration_ms : Int32
+  delay_ms : Int32
+  easing : String
+  stagger_ms : Int32
+  repeat : Bool
+  speed : Double
+  reduced_motion : Bool
+  kind : AnimationKind
+}
+pub fn AnimationOptions::default() -> Self
+
 pub(all) enum ArrangeMode {
   AlignLeft
   AlignTop
@@ -190,6 +249,28 @@ pub struct Diff {
 }
 
 #derive(@json.ToJson)
+pub(all) struct DiffAnimationEntry {
+  id : String
+  change_kind : String
+  label_before : String
+  label_after : String
+  bounds_before : Bounds?
+  bounds_after : Bounds?
+  detail : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct DiffAnimationPlan {
+  scene_before : SceneGraph
+  scene_after : SceneGraph
+  entries : Array[DiffAnimationEntry]
+  added_count : Int32
+  removed_count : Int32
+  modified_count : Int32
+  unchanged_count : Int32
+}
+
+#derive(@json.ToJson)
 pub struct Drawing {
   diagram_id : String?
   shapes : Array[Shape]
@@ -240,6 +321,36 @@ pub fn Editor::undo(Self) -> Bool
 pub fn Editor::user_task_default_options(Self, String) -> @modeling.UserTaskDefaultOptions?
 
 #derive(@json.ToJson)
+pub struct EffortSummary {
+  enabled : Bool
+  currency : String
+  monthly_volume : Double
+  hourly_rate : Double
+  as_is_minutes_per_case : Double
+  to_be_minutes_per_case : Double
+  saved_minutes_per_case : Double
+  as_is_hours_per_month : Double
+  to_be_hours_per_month : Double
+  saved_hours_per_month : Double
+  as_is_cost_per_month : Double
+  to_be_cost_per_month : Double
+  saved_cost_per_month : Double
+  saved_cost_per_year : Double
+  by_lane : Array[LaneEffortSummary]
+}
+
+#derive(@json.ToJson)
+pub(all) struct GatewayBranch {
+  gateway_id : String
+  gateway_type : String
+  flow_id : String
+  target_id : String
+  label : String
+  condition_expr : String
+  is_default : Bool
+}
+
+#derive(@json.ToJson)
 pub struct GeometryChange {
   id : String
   diagram_id : String
@@ -262,6 +373,14 @@ pub struct LabelStyle {
   strike : Bool
 }
 
+#derive(@json.ToJson)
+pub struct LaneEffortSummary {
+  lane : String
+  as_is_minutes : Double
+  to_be_minutes : Double
+  delta_minutes : Double
+}
+
 pub(all) struct LayoutOptions {
   root_id : String?
   regenerate : Bool
@@ -272,10 +391,96 @@ pub(all) struct LintConfig {
   rules : Map[String, String]
 }
 
+#derive(@json.ToJson)
+pub struct ManualUpdateItem {
+  id : String
+  name : String
+  lane : String
+  reason : String
+  as_is_ids : Array[String]
+}
+
+#derive(@json.ToJson)
+pub struct MetricsDiff {
+  as_is : ProcessMetrics
+  to_be : ProcessMetrics
+  delta : Map[String, Int32]
+}
+
+#derive(@json.ToJson)
+pub(all) struct PlaybackStep {
+  step_index : Int32
+  token : Int32
+  from_id : String?
+  to_id : String?
+  via_flow : String?
+  action : String
+  active_nodes : Array[String]
+  completed_nodes : Array[String]
+  waiting_nodes : Array[String]
+  start_ms : Int32
+  duration_ms : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct PlaybackTrace {
+  process_id : String
+  steps : Array[PlaybackStep]
+  total_duration_ms : Int32
+  truncated : Bool
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+}
+
 #derive(Eq, @json.ToJson)
 pub(all) struct Point {
   x : Double
   y : Double
+}
+
+#derive(@json.ToJson)
+pub struct ProcessComparison {
+  metrics : MetricsDiff
+  correspondences : Array[ProcessCorrespondence]
+  suggested_mappings : Array[SuggestedMapping]
+  effort : EffortSummary
+  summary : Map[String, Int32]
+  transition_risks : Array[TransitionRisk]
+  manual_updates : Array[ManualUpdateItem]
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+}
+
+#derive(@json.ToJson)
+pub struct ProcessCorrespondence {
+  as_is : Array[String]
+  to_be : Array[String]
+  source : String
+  kind : String
+  tags : Array[String]
+  note : String
+}
+
+#derive(@json.ToJson)
+pub struct ProcessMetrics {
+  tasks : Int32
+  human_tasks : Int32
+  automatic_tasks : Int32
+  subprocesses : Int32
+  gateways : Int32
+  events : Int32
+  lanes : Int32
+  pools : Int32
+  lane_handoffs : Int32
+  pool_handoffs : Int32
+  system_handoffs : Int32
+  data_objects : Int32
+  paper_objects : Int32
+  electronic_objects : Int32
+  data_stores : Int32
+  approvals : Int32
+  reentries : Int32
+  prints : Int32
+  scans : Int32
+  systems : Array[String]
 }
 
 #derive(@json.ToJson)
@@ -284,6 +489,81 @@ pub struct PropertyField {
   value : String
   kind : String
   condition_edit : String?
+}
+
+#derive(@json.ToJson)
+pub(all) struct SceneEdge {
+  id : String
+  di_key : String
+  source_id : String?
+  target_id : String?
+  kind : String
+  label : String
+  points : Array[Point]
+  label_bounds : Bounds?
+  stroke : String
+  marker : String
+  visible : Bool
+  opacity : Double
+  proxy_source : String?
+  proxy_target : String?
+  condition_expr : String
+  is_default : Bool
+  highlighted : Bool
+  handoff : Bool
+}
+
+#derive(@json.ToJson)
+pub(all) struct SceneGraph {
+  instance_id : String
+  diagram_id : String?
+  viewport : Bounds
+  nodes : Array[SceneNode]
+  edges : Array[SceneEdge]
+  view_state : SvgViewState
+  diagnostics : Array[@bpmn_moddle.Diagnostic]
+}
+
+#derive(@json.ToJson)
+pub(all) struct SceneNode {
+  id : String
+  di_key : String
+  bpmn_type : String
+  kind : String
+  label : String
+  parent_scope : String?
+  lane_id : String?
+  pool_id : String?
+  attached_to : String?
+  children : Array[String]
+  bounds : Bounds
+  expanded_bounds : Bounds
+  collapsed_bounds : Bounds
+  label_bounds : Bounds?
+  visible : Bool
+  opacity : Double
+  transform : String
+  fill : String
+  stroke : String
+  symbol : String
+  markers : Array[String]
+  expanded : Bool
+  collapsible : Bool
+  pool_with_process : Bool
+  horizontal : Bool
+  marked : Bool
+  throwing : Bool
+  dashed : Bool
+  depth : Int32
+  detail_level : Int32
+  z_order : Int32
+  focused : Bool
+  dimmed : Bool
+  collapsed_count : Int32
+  called_process : String?
+  meta : SvgElementMeta
+  incoming_ids : Array[String]
+  outgoing_ids : Array[String]
 }
 
 #derive(@json.ToJson)
@@ -335,11 +615,115 @@ pub fn Simulator::step_inclusive(Self, Array[String], serial? : Int32) -> Simula
 pub fn Simulator::trigger_boundary(Self, String, host? : BoundaryHost) -> SimulationState raise @bpmn_moddle.Failure
 
 #derive(@json.ToJson)
+pub struct SuggestedMapping {
+  as_is : Array[String]
+  to_be : Array[String]
+  score : Double
+  confidence : String
+  suggested_kind : String
+  reasons : Array[String]
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct SvgElementMeta {
+  documentation : String
+  procedures : Array[String]
+  inputs : Array[String]
+  outputs : Array[String]
+  systems : Array[String]
+  forms : Array[String]
+  notes : Array[String]
+  assignee : String
+  department : String
+  links : Array[SvgLink]
+}
+pub fn SvgElementMeta::empty() -> Self
+
+#derive(Eq, @json.ToJson)
+pub(all) struct SvgLink {
+  label : String
+  href : String
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) enum SvgMode {
+  Static
+  Autoplay
+  Interactive
+}
+
+#derive(@json.ToJson)
+pub(all) struct SvgOptions {
+  mode : SvgMode
+  diagram_id : String?
+  animation : AnimationOptions
+  view_state : SvgViewState
+  expand_depth : Int32?
+  collapse_all : Bool
+  dim_others : Bool
+  collapse_others : Bool
+  semantic_zoom : Bool
+  zoom_thresholds : Array[Double]
+  include_documentation : Bool
+  include_links : Bool
+  enable_external_links : Bool
+  include_playback : Bool
+  max_playback_steps : Int32
+  scenario : Map[String, String]
+  metadata : Map[String, SvgElementMeta]
+  tour_steps : Array[TourStep]
+  instance_id : String
+}
+pub fn SvgOptions::default() -> Self
+
+#derive(Eq, @json.ToJson)
+pub(all) struct SvgViewState {
+  expanded_subprocesses : Array[String]
+  collapsed_pools : Array[String]
+  collapsed_lanes : Array[String]
+  expanded_procedure_groups : Array[String]
+  focused_lanes : Array[String]
+  focused_elements : Array[String]
+  selected_elements : Array[String]
+  highlighted_paths : Array[String]
+  active_tokens : Array[String]
+  zoom_level : Double
+  detail_level : Int32
+  active_documentation : String?
+  animation_state : String
+}
+pub fn SvgViewState::default() -> Self
+
+#derive(@json.ToJson)
 pub struct Token {
   serial : Int32
   at : String
   arrived_by : String?
   frame : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct TourStep {
+  action : String
+  target : String?
+  duration_ms : Int32
+  label : String?
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) enum TrackKind {
+  Enter
+  Exit
+  Move
+  Resize
+  FadeIn
+  FadeOut
+  EdgeReroute
+  LabelMove
+  Highlight
+  ViewBox
+  GroupExpand
+  GroupCollapse
 }
 
 #derive(@json.ToJson)
@@ -349,6 +733,38 @@ pub struct Transition {
   to : String?
   via : String?
   action : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct TransitionPlan {
+  from_viewport : Bounds
+  to_viewport : Bounds
+  tracks : Array[TransitionTrack]
+  total_duration_ms : Int32
+}
+
+#derive(@json.ToJson)
+pub struct TransitionRisk {
+  code : String
+  severity : String
+  element_id : String
+  message : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct TransitionTrack {
+  element_id : String
+  di_key : String
+  kind : TrackKind
+  from_bounds : Bounds?
+  to_bounds : Bounds?
+  from_points : Array[Point]
+  to_points : Array[Point]
+  from_opacity : Double
+  to_opacity : Double
+  delay_ms : Int32
+  duration_ms : Int32
+  easing : String
 }
 
 #derive(@json.ToJson)

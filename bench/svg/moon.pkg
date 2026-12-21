@@ -1,0 +1,7 @@
+import {
+  "f4ah6o/bpmn",
+}
+
+options(
+  "is-main": true,
+)

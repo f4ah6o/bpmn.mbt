@@ -1,0 +1,10 @@
+import {
+  "f4ah6o/bpmn",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+  "moonbitlang/x/sys",
+}
+
+options(
+  "is-main": true,
+)

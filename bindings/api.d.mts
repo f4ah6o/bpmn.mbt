@@ -340,6 +340,66 @@ export interface ProcessComparison {
   manual_updates: ManualUpdateItem[];
   diagnostics: Diagnostic[];
 }
+export type SvgMode = 'static' | 'autoplay' | 'interactive';
+export type AnimationKind = 'expand-collapse' | 'process-playback' | 'path-highlight' | 'diff' | 'semantic-zoom' | 'guided-tour';
+export interface SvgAnimationOptions {
+  kind?: AnimationKind;
+  duration?: number;
+  delay?: number;
+  stagger?: number;
+  easing?: string;
+  repeat?: boolean;
+  speed?: number;
+  reducedMotion?: boolean;
+}
+export interface SvgLink { label: string; href: string; }
+export interface SvgElementMeta {
+  documentation?: string;
+  procedures?: string[];
+  inputs?: string[];
+  outputs?: string[];
+  systems?: string[];
+  forms?: string[];
+  notes?: string[];
+  assignee?: string;
+  department?: string;
+  links?: SvgLink[];
+}
+export interface TourStep {
+  action: 'fit' | 'zoom' | 'pan' | 'focus' | 'unfocus' | 'expand' | 'collapse' | 'highlight' | 'clear-highlight' | 'play-path' | 'show-documentation' | 'hide-documentation' | 'wait';
+  target?: string;
+  duration?: number;
+  label?: string;
+}
+export interface SvgOptions {
+  mode?: SvgMode;
+  diagramId?: string;
+  animation?: SvgAnimationOptions;
+  expanded?: string[];
+  collapsedPools?: string[];
+  collapsedLanes?: string[];
+  focusedLanes?: string[];
+  focusedElements?: string[];
+  highlightedPaths?: string[];
+  expandDepth?: number;
+  collapseAll?: boolean;
+  dimOthers?: boolean;
+  collapseOthers?: boolean;
+  semanticZoom?: boolean;
+  zoomThresholds?: [number, number, number, number];
+  documentation?: boolean;
+  includeDocumentation?: boolean;
+  links?: boolean;
+  includeLinks?: boolean;
+  enableExternalLinks?: boolean;
+  playback?: boolean;
+  includePlayback?: boolean;
+  maxPlaybackSteps?: number;
+  scenario?: Record<string, string> | { name?: string; choices: Record<string, string> };
+  metadata?: { elements?: Record<string, SvgElementMeta> } | Record<string, SvgElementMeta>;
+  tour?: { steps: TourStep[] } | TourStep[];
+  instanceId?: string;
+}
 export interface BpmnApi {
   lintView(doc:XmlDocument, options?:ViewOptions): Diagnostic[];
   formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
@@ -357,7 +417,14 @@ export interface BpmnApi {
   validateSemantics(doc: XmlDocument): Diagnostic[];
   lint(doc: XmlDocument, options?: LintOptions): Diagnostic[];
   layout(doc: XmlDocument, options?: LayoutOptions): Document;
-  renderSvg(doc: XmlDocument, diagramId?: string): string;
+  renderSvg(doc: XmlDocument, diagramIdOrOptions?: string | SvgOptions): string;
+  renderSvgWithOptions(doc: XmlDocument, options?: SvgOptions): string;
+  renderAnimatedSvg(doc: XmlDocument, options?: SvgOptions): string;
+  renderInteractiveSvg(doc: XmlDocument, options?: SvgOptions): string;
+  renderSimulationSvg(doc: XmlDocument, options?: SvgOptions): string;
+  renderDiffSvg(before: XmlDocument, after: XmlDocument, options?: SvgOptions): string;
+  buildScene(doc: XmlDocument, options?: SvgOptions): Json;
+  planTransition(doc: XmlDocument, optionsA?: SvgOptions, optionsB?: SvgOptions): Json;
   draw(doc: XmlDocument, diagramId?: string): Drawing;
   drawDetailed(doc: XmlDocument, diagramKey?: string): DetailedDrawing;
   renderSvgDetailed(doc: XmlDocument, diagramKey?: string): string;

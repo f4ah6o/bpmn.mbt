@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interactive SVG Gallery — bpmn.mbt</title>
+  <meta name="description" content="Pure MoonBit で生成された Interactive / Autoplay BPMN 2.0 SVG ギャラリー。展開・折りたたみ、プロセス再生、Animated Diff、Semantic Zoom をブラウザで直接操作できます。">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .gallery-shell { padding: 36px 0 64px; }
+    .gallery-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 16px; }
+    .gallery-stage {
+      background: #ffffff;
+      border: 1px solid #d0d7de;
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 460px;
+      overflow: auto;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+    }
+    .gallery-stage object, .gallery-stage img {
+      width: 100%;
+      min-height: 440px;
+      display: block;
+      border: 0;
+    }
+    .gallery-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .gallery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .source-drawer {
+      margin-top: 16px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 14px;
+      max-height: 360px;
+      overflow: auto;
+      font-size: 12px;
+      display: none;
+    }
+    .source-drawer.open { display: block; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-name">bpmn.mbt</span>
+        <span class="brand-tag">Interactive SVG Gallery</span>
+      </a>
+      <nav class="site-nav">
+        <a href="./index.html">ホーム</a>
+        <a href="./gallery.html" aria-current="page">Interactive SVG ギャラリー</a>
+        <a href="./workbench/">Workbench</a>
+        <a href="./workbench/compare.html">As-Is / To-Be 比較</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container gallery-shell">
+    <div class="section-head">
+      <span class="section-kicker">Pure MoonBit SVG Engine</span>
+      <h1>Animated &amp; Interactive BPMN SVG Gallery</h1>
+      <p class="section-desc">
+        外部 CDN・JavaScript フレームワーク不要の自己完結 SVG デモです。サブプロセス展開、レーン折りたたみ、トークン再生、Before → After アニメーション差分、Semantic Zoom（L0–L4）、ネイティブ SVG 業務マニュアルパネルをそのまま操作できます。
+      </p>
+    </div>
+
+    <div class="gallery-tabs" role="tablist" aria-label="SVG デモ切替">
+      <button class="tab-btn active" type="button" data-demo="showcase-interactive">汎用プロセス・ショーケース（Interactive）</button>
+      <button class="tab-btn" type="button" data-demo="showcase-autoplay">汎用プロセス・ショーケース（Autoplay / No-JS）</button>
+      <button class="tab-btn" type="button" data-demo="diff-interactive">Animated BPMN Diff（Interactive）</button>
+      <button class="tab-btn" type="button" data-demo="diff-autoplay">Animated BPMN Diff（Autoplay）</button>
+      <button class="tab-btn" type="button" data-demo="semantic-zoom">Semantic Zoom L0–L4（Interactive）</button>
+    </div>
+
+    <div class="gallery-meta">
+      <div id="demo-caption"><strong>汎用プロセス・ショーケース（Interactive）</strong> — クリックでサブプロセス展開・レーン折りたたみ・業務マニュアル表示・トークン再生が可能</div>
+      <div class="gallery-actions">
+        <a id="download-svg-btn" class="btn-primary btn-sm" href="./demos/process-showcase.interactive.svg" download>Download SVG ↓</a>
+        <button id="toggle-source-btn" class="btn-secondary btn-sm" type="button">View BPMN Source</button>
+        <a class="btn-ghost btn-sm" href="./workbench/">Workbench で開く →</a>
+      </div>
+    </div>
+
+    <div class="gallery-stage" id="gallery-stage">
+      <object id="svg-viewer" type="image/svg+xml" data="./demos/process-showcase.interactive.svg" aria-label="Interactive BPMN SVG"></object>
+    </div>
+
+    <pre id="source-drawer" class="source-drawer"><code id="source-code">Loading BPMN source…</code></pre>
+  </main>
+
+  <script type="module">
+    const DEMOS = {
+      'showcase-interactive': {
+        title: '汎用プロセス・ショーケース（Interactive）',
+        desc: 'クリックでサブプロセス展開・レーン折りたたみ・業務マニュアル表示・トークン再生が可能',
+        src: './demos/process-showcase.interactive.svg',
+        mode: 'object',
+      },
+      'showcase-autoplay': {
+        title: '汎用プロセス・ショーケース（Autoplay / No-JS）',
+        desc: 'JavaScript ゼロの純粋 CSS/SMIL 自動アニメーション。<img> タグや GitHub README でも安全に表示可能',
+        src: './demos/process-showcase.autoplay.svg',
+        mode: 'img',
+      },
+      'diff-interactive': {
+        title: 'Animated BPMN Diff（Interactive）',
+        desc: 'Before ↔ After 切替・Added / Removed / Modified のアニメーション差分表示',
+        src: './demos/diff.interactive.svg',
+        mode: 'object',
+      },
+      'diff-autoplay': {
+        title: 'Animated BPMN Diff（Autoplay）',
+        desc: 'JavaScript ゼロで Before → After の差分遷移をループ再生',
+        src: './demos/diff.autoplay.svg',
+        mode: 'img',
+      },
+      'semantic-zoom': {
+        title: 'Semantic Zoom L0–L4（Interactive）',
+        desc: 'ホイールズーム・パン・詳細度ロックで L0（俯瞰）〜 L4（詳細）を段階切替',
+        src: './demos/semantic-zoom.interactive.svg',
+        mode: 'object',
+      },
+    };
+
+    const stage = document.getElementById('gallery-stage');
+    const caption = document.getElementById('demo-caption');
+    const dlBtn = document.getElementById('download-svg-btn');
+    const sourceBtn = document.getElementById('toggle-source-btn');
+    const sourceDrawer = document.getElementById('source-drawer');
+    const sourceCode = document.getElementById('source-code');
+    let sourceLoaded = false;
+
+    function selectDemo(key) {
+      const demo = DEMOS[key];
+      if (!demo) return;
+      document.querySelectorAll('[data-demo]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-demo') === key);
+      });
+      caption.innerHTML = `<strong>${demo.title}</strong> — ${demo.desc}`;
+      dlBtn.setAttribute('href', demo.src);
+      stage.innerHTML = '';
+      if (demo.mode === 'img') {
+        const img = document.createElement('img');
+        img.src = demo.src;
+        img.alt = demo.title;
+        stage.appendChild(img);
+      } else {
+        const obj = document.createElement('object');
+        obj.type = 'image/svg+xml';
+        obj.data = demo.src;
+        obj.setAttribute('aria-label', demo.title);
+        stage.appendChild(obj);
+      }
+    }
+
+    document.querySelectorAll('[data-demo]').forEach((btn) => {
+      btn.addEventListener('click', () => selectDemo(btn.getAttribute('data-demo')));
+    });
+
+    sourceBtn.addEventListener('click', async () => {
+      sourceDrawer.classList.toggle('open');
+      if (!sourceLoaded && sourceDrawer.classList.contains('open')) {
+        try {
+          const res = await fetch('./demos/process-showcase.bpmn');
+          sourceCode.textContent = await res.text();
+          sourceLoaded = true;
+        } catch {
+          sourceCode.textContent = 'BPMN source could not be loaded.';
+        }
+      }
+    });
+  </script>
+</body>
+</html>

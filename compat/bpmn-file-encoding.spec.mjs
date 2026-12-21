@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-const japanese = '工事承認';
-// Shift_JIS bytes from the XSD-validated reproduction, independent of TextDecoder.
-const japaneseShiftJis = Buffer.from('8d488e968fb39446', 'hex');
+const japanese = '承認確認';
+// Shift_JIS bytes for '承認確認', independent of TextDecoder.
+const japaneseShiftJis = Buffer.from('8fb394468a6d9446', 'hex');
 const utf8Declaration = '<?xml version="1.0" encoding="UTF-8"?>';
 const shiftDeclaration = '<?xml version="1.0" encoding="Shift_JIS"?>';
 const asciiDeclaration = '<?xml version="1.0" encoding="uS-aScIi"?>';

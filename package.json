@@ -22,7 +22,10 @@
     "package:local": "npm run build && moon package && npm pack --pack-destination dist",
     "test:miwg": "node compat/miwg.mjs",
     "test:inventory": "bash scripts/check-inventory.sh",
-    "benchmark:scale": "moon build bench/native --target native --release && node scripts/scale-benchmark.mjs"
+    "benchmark:scale": "moon build bench/native --target native --release && node scripts/scale-benchmark.mjs",
+    "generate:svg-demos": "moon run cmd/demos --target native -- generate",
+    "verify:svg-demos": "moon run cmd/demos --target native -- verify",
+    "benchmark:svg": "moon run bench/svg --target native"
   },
   "repository": {
     "type": "git",

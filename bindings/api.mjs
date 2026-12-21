@@ -45,7 +45,17 @@ export function createApi(invoke) {
     compareProcesses: (asIs, toBe, options = {}) => call('compareProcesses', { asIs: document(asIs), toBe: document(toBe), options }),
     renderComparisonMarkdown: (asIs, toBe, options = {}) => call('renderComparisonMarkdown', { asIs: document(asIs), toBe: document(toBe), options }),
     renderComparisonSvg: (asIs, toBe, options = {}) => call('renderComparisonSvg', { asIs: document(asIs), toBe: document(toBe), options }),
-    renderSvg: (doc, diagramId) => call('renderSvg', { ...document(doc), diagramId }),
+    renderSvg: (doc, diagramIdOrOptions) =>
+      diagramIdOrOptions && typeof diagramIdOrOptions === 'object'
+        ? call('renderSvgWithOptions', { ...document(doc), options: diagramIdOrOptions })
+        : call('renderSvg', { ...document(doc), diagramId: diagramIdOrOptions }),
+    renderSvgWithOptions: (doc, options = {}) => call('renderSvgWithOptions', { ...document(doc), options }),
+    renderAnimatedSvg: (doc, options = {}) => call('renderAnimatedSvg', { ...document(doc), options }),
+    renderInteractiveSvg: (doc, options = {}) => call('renderInteractiveSvg', { ...document(doc), options }),
+    renderSimulationSvg: (doc, options = {}) => call('renderSimulationSvg', { ...document(doc), options }),
+    renderDiffSvg: (before, after, options = {}) => call('renderDiffSvg', { before: document(before), after: document(after), options }),
+    buildScene: (doc, options = {}) => call('buildScene', { ...document(doc), options }),
+    planTransition: (doc, optionsA = {}, optionsB = {}) => call('planTransition', { ...document(doc), optionsA, optionsB }),
     draw: (doc, diagramId) => call('draw', { ...document(doc), diagramId }),
     drawDetailed: (doc, diagramKey) => call('drawDetailed', { ...document(doc), diagramKey }),
     renderSvgDetailed: (doc, diagramKey) => call('renderSvgDetailed', { ...document(doc), diagramKey }),

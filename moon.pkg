@@ -1,4 +1,7 @@
 import {
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/json",
+  "moonbitlang/core/math",
   "Milky2018/xml",
   "f4ah6o/bpmn/moddle_xml" @tree,
   "f4ah6o/bpmn/internal/graph",
@@ -14,7 +17,3 @@ import {
   "f4ah6o/bpmn/internal/extensions",
   "f4ah6o/bpmn/internal/simulation",
 }
-
-import {
-  "moonbitlang/core/json",
-} for "wbtest"

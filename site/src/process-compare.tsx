@@ -126,6 +126,7 @@ export function ProcessCompareView({ asIs, toBe }: { asIs: Document; toBe: Docum
       }}>Clear mappings</button>}
       <div class="button-group">
         <button type="button" onClick={() => downloadText('as-is-to-be.svg', svg, 'image/svg+xml')}>SVG ↓</button>
+        <button type="button" onClick={() => downloadText('as-is-to-be.animated.svg', bpmn.renderDiffSvg(asIs, toBe, { mode: 'autoplay', animation: { repeat: true } }), 'image/svg+xml')}>Animated Diff SVG ↓</button>
         <button type="button" onClick={() => downloadText('as-is-to-be.md', bpmn.renderComparisonMarkdown(asIs, toBe, options), 'text/markdown')}>Markdown ↓</button>
         <button type="button" onClick={() => downloadText('as-is-to-be.json', JSON.stringify(report, null, 2), 'application/json')}>JSON ↓</button>
       </div>

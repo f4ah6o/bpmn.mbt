@@ -1,0 +1,556 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-label="BPMN diagram" data-bpmn-instance="pages-zoom" data-bpmn-mode="interactive" data-detail-level="2" viewBox="-36 -67.2 1334.6 831.2" font-family="system-ui, -apple-system, 'Noto Sans JP', sans-serif" font-size="12" stroke-linejoin="round"><title>BPMN 2.0 Diagram (interactive)</title><defs><marker id="pages-zoom-sequence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5 0 10Z" fill="context-stroke"/></marker><marker id="pages-zoom-open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="white" stroke="context-stroke"/></marker><marker id="pages-zoom-association-arrow" viewBox="0 0 20 20" refX="11" refY="10" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M1 5L11 10L1 15" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker><marker id="pages-zoom-source-circle" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="7" markerHeight="7"><circle cx="5" cy="5" r="4" fill="white" stroke="context-stroke"/></marker><marker id="pages-zoom-default-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M3 9L8 1" stroke="context-stroke"/></marker><marker id="pages-zoom-conditional-flow" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 5L5 1 10 5 5 9Z" fill="white" stroke="context-stroke"/></marker></defs><style>svg[data-bpmn-instance="pages-zoom"]{background:#ffffff;color:#0f172a;font-family:system-ui,-apple-system,'Noto Sans JP',sans-serif;}svg[data-bpmn-instance="pages-zoom"] .bpmn-node{transition:opacity 180ms ease,transform 260ms ease;}svg[data-bpmn-instance="pages-zoom"] .bpmn-edge{transition:opacity 180ms ease;}svg[data-bpmn-instance="pages-zoom"] .bpmn-node:focus-visible{outline:2px solid #2563eb;outline-offset:2px;}svg[data-bpmn-instance="pages-zoom"] .bpmn-toggle:hover rect{fill:#dbeafe;stroke:#2563eb;}svg[data-bpmn-instance="pages-zoom"] [data-play-state="active"] .bpmn-frame{stroke:#2563eb!important;stroke-width:3!important;fill:#eff6ff!important;}svg[data-bpmn-instance="pages-zoom"] [data-play-state="completed"] .bpmn-frame{stroke:#16a34a!important;stroke-width:2.2!important;fill:#f0fdf4!important;}svg[data-bpmn-instance="pages-zoom"] [data-play-state="waiting"] .bpmn-frame{stroke:#d97706!important;stroke-width:2.5!important;stroke-dasharray:6 3!important;fill:#fffbeb!important;}svg[data-bpmn-instance="pages-zoom"] [data-play-state="error"] .bpmn-frame{stroke:#dc2626!important;stroke-width:2.5!important;fill:#fef2f2!important;}svg[data-bpmn-instance="pages-zoom"] .bpmn-flow-dash{stroke-dasharray:8 4;animation:pages-zoom-dash 1.2s linear infinite;}@keyframes pages-zoom-dash{from{stroke-dashoffset:24;}to{stroke-dashoffset:0;}}@keyframes pages-zoom-pulse{0%,100%{stroke-width:2;opacity:1;}50%{stroke-width:3.5;opacity:0.85;}}@keyframes pages-zoom-fadein{0%,15%{opacity:0.08;}45%,85%{opacity:1;}100%{opacity:0.08;}}@keyframes pages-zoom-fadeout{0%,15%{opacity:1;}45%,85%{opacity:0.1;}100%{opacity:1;}}@media (prefers-color-scheme:dark){svg[data-bpmn-instance="pages-zoom"]{background:#0f172a;color:#f1f5f9;}svg[data-bpmn-instance="pages-zoom"] .bpmn-bg-card{fill:#1e293b;stroke:#334155;}svg[data-bpmn-instance="pages-zoom"] .bpmn-label{fill:#f1f5f9;}svg[data-bpmn-instance="pages-zoom"] .bpmn-pool-bg{fill:#1e293b;stroke:#64748b;}svg[data-bpmn-instance="pages-zoom"] .bpmn-task-bg{fill:#1e293b;stroke:#94a3b8;}}@media (prefers-reduced-motion:reduce){svg[data-bpmn-instance="pages-zoom"] *{animation:none!important;transition:none!important;}}@media print{svg[data-bpmn-instance="pages-zoom"] .bpmn-hud-layer,svg[data-bpmn-instance="pages-zoom"] .bpmn-overlay-layer{display:none!important;}}</style><rect class="bpmn-bg-card" x="-36" y="-67.2" width="1334.6" height="831.2" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/><g class="bpmn-layer-backdrop"><g id="pages-zoom-node-Pool_Main" class="bpmn-node" data-bpmn-id="Pool_Main" data-element="Pool_Main" data-di-key="Sh_Pool" data-bpmn-type="bpmn:Participant" data-kind="pool" data-detail-level="0" data-scope-id="Collab_Main"><title>サンプル組織</title><rect class="bpmn-frame bpmn-pool-bg" x="20" y="20" width="1220" height="680" fill="#f8fafc" stroke="#1e293b" stroke-width="1.6"/><line x1="50" y1="20" x2="50" y2="700" stroke="#1e293b" stroke-width="1.2"/><text class="bpmn-label" x="35" y="360" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="600" fill="#0f172a" transform="rotate(-90 35 360)">サンプル組織</text><g class="bpmn-toggle" data-toggle-id="Pool_Main" tabindex="0" role="button" aria-expanded="false" aria-label="Toggle サンプル組織" style="cursor:pointer"><rect x="28" y="28" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="36" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">+</text></g></g><g id="pages-zoom-node-Lane_Intake" class="bpmn-node" data-bpmn-id="Lane_Intake" data-element="Lane_Intake" data-di-key="Sh_LIntake" data-bpmn-type="bpmn:Lane" data-kind="lane" data-detail-level="1" data-scope-id="LS_Main" tabindex="0" role="button" aria-label="受付部門"><title>受付部門</title><rect class="bpmn-frame bpmn-pool-bg" x="50" y="20" width="1190" height="145" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><line x1="80" y1="20" x2="80" y2="165" stroke="#1e293b" stroke-width="1.2"/><text class="bpmn-label" x="65" y="92.5" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="600" fill="#0f172a" transform="rotate(-90 65 92.5)">受付部門</text><g class="bpmn-toggle" data-toggle-id="Lane_Intake" tabindex="0" role="button" aria-expanded="false" aria-label="Toggle 受付部門" style="cursor:pointer"><rect x="58" y="28" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="66" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">+</text></g><g class="bpmn-count-badge"><rect x="1212" y="24" width="24" height="16" rx="8" fill="#e2e8f0"/><text x="1224" y="35" text-anchor="middle" font-size="10" font-weight="600" fill="#334155">4</text></g></g><g id="pages-zoom-node-Lane_Approval" class="bpmn-node" data-bpmn-id="Lane_Approval" data-element="Lane_Approval" data-di-key="Sh_LApproval" data-bpmn-type="bpmn:Lane" data-kind="lane" data-detail-level="1" data-scope-id="LS_Main" tabindex="0" role="button" aria-label="承認部門"><title>承認部門</title><rect class="bpmn-frame bpmn-pool-bg" x="50" y="165" width="1190" height="145" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><line x1="80" y1="165" x2="80" y2="310" stroke="#1e293b" stroke-width="1.2"/><text class="bpmn-label" x="65" y="237.5" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="600" fill="#0f172a" transform="rotate(-90 65 237.5)">承認部門</text><g class="bpmn-toggle" data-toggle-id="Lane_Approval" tabindex="0" role="button" aria-expanded="false" aria-label="Toggle 承認部門" style="cursor:pointer"><rect x="58" y="173" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="66" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">+</text></g><g class="bpmn-count-badge"><rect x="1212" y="169" width="24" height="16" rx="8" fill="#e2e8f0"/><text x="1224" y="180" text-anchor="middle" font-size="10" font-weight="600" fill="#334155">4</text></g></g><g id="pages-zoom-node-Lane_Registry" class="bpmn-node" data-bpmn-id="Lane_Registry" data-element="Lane_Registry" data-di-key="Sh_LReg" data-bpmn-type="bpmn:Lane" data-kind="lane" data-detail-level="1" data-scope-id="LS_Main" tabindex="0" role="button" aria-label="登録部門"><title>登録部門</title><rect class="bpmn-frame bpmn-pool-bg" x="50" y="310" width="1190" height="220" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><line x1="80" y1="310" x2="80" y2="530" stroke="#1e293b" stroke-width="1.2"/><text class="bpmn-label" x="65" y="420" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="600" fill="#0f172a" transform="rotate(-90 65 420)">登録部門</text><g class="bpmn-toggle" data-toggle-id="Lane_Registry" tabindex="0" role="button" aria-expanded="false" aria-label="Toggle 登録部門" style="cursor:pointer"><rect x="58" y="318" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="66" y="330" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">+</text></g><g class="bpmn-count-badge"><rect x="1212" y="314" width="24" height="16" rx="8" fill="#e2e8f0"/><text x="1224" y="325" text-anchor="middle" font-size="10" font-weight="600" fill="#334155">9</text></g></g><g id="pages-zoom-node-Lane_Execution" class="bpmn-node" data-bpmn-id="Lane_Execution" data-element="Lane_Execution" data-di-key="Sh_LExec" data-bpmn-type="bpmn:Lane" data-kind="lane" data-detail-level="1" data-scope-id="LS_Main" tabindex="0" role="button" aria-label="担当部門"><title>担当部門</title><rect class="bpmn-frame bpmn-pool-bg" x="50" y="530" width="1190" height="170" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><line x1="80" y1="530" x2="80" y2="700" stroke="#1e293b" stroke-width="1.2"/><text class="bpmn-label" x="65" y="615" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="600" fill="#0f172a" transform="rotate(-90 65 615)">担当部門</text><g class="bpmn-toggle" data-toggle-id="Lane_Execution" tabindex="0" role="button" aria-expanded="false" aria-label="Toggle 担当部門" style="cursor:pointer"><rect x="58" y="538" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="66" y="550" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">+</text></g><g class="bpmn-count-badge"><rect x="1212" y="534" width="24" height="16" rx="8" fill="#e2e8f0"/><text x="1224" y="545" text-anchor="middle" font-size="10" font-weight="600" fill="#334155">5</text></g></g><g id="pages-zoom-node-Sub_DataReg" class="bpmn-node" data-bpmn-id="Sub_DataReg" data-element="Sub_DataReg" data-di-key="Sh_SubR" data-bpmn-type="bpmn:SubProcess" data-kind="subprocess" data-detail-level="1" data-scope-id="Proc_Showcase" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="データ登録"><title>データ登録</title><desc>承認済み申請に基づきマスタ項目別の管理データを基幹システムへ登録する。</desc><rect class="bpmn-frame bpmn-task-bg" x="420" y="330" width="520" height="175" rx="8" fill="#f8fafc" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="432" y="350" font-size="12" font-weight="600" fill="#0f172a">データ登録</text><g class="bpmn-toggle" data-toggle-id="Sub_DataReg" tabindex="0" role="button" aria-expanded="true" aria-label="Toggle データ登録" style="cursor:pointer"><rect x="672" y="486" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="680" y="498" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">−</text></g><g class="bpmn-count-badge" style="display:none"><rect x="912" y="334" width="24" height="16" rx="8" fill="#e2e8f0"/><text x="924" y="345" text-anchor="middle" font-size="10" font-weight="600" fill="#334155">4</text></g><a href="https://example.com/erp/register" target="_blank" rel="noopener noreferrer" aria-label="基幹システム 登録画面"><rect x="922" y="334" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/><text x="929" y="344" text-anchor="middle" font-size="9" fill="#2563eb">↗</text></a></g><g id="pages-zoom-node-Sub_R_Verify" class="bpmn-node" data-bpmn-id="Sub_R_Verify" data-element="Sub_R_Verify" data-di-key="Sh_SubV" data-bpmn-type="bpmn:SubProcess" data-kind="subprocess" data-detail-level="1" data-scope-id="Sub_DataReg" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="整合性チェック"><title>整合性チェック</title><rect class="bpmn-frame bpmn-task-bg" x="625" y="355" width="230" height="125" rx="8" fill="#f8fafc" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="637" y="375" font-size="12" font-weight="600" fill="#0f172a">整合性チェック</text><g class="bpmn-toggle" data-toggle-id="Sub_R_Verify" tabindex="0" role="button" aria-expanded="true" aria-label="Toggle 整合性チェック" style="cursor:pointer"><rect x="732" y="461" width="16" height="16" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/><text x="740" y="473" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">−</text></g><g class="bpmn-count-badge" style="display:none"><rect x="827" y="359" width="24" height="16" rx="8" fill="#e2e8f0"/><text x="839" y="370" text-anchor="middle" font-size="10" font-weight="600" fill="#334155">3</text></g></g></g><g class="bpmn-layer-edges"><g class="bpmn-edge" data-bpmn-edge="Flow_01" data-element="Flow_01" data-di-key="Ed_01"><path id="pages-zoom-flow-Flow_01" class="bpmn-edge-path" d="M136 92 L180 92" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_02" data-element="Flow_02" data-di-key="Ed_02"><path id="pages-zoom-flow-Flow_02" class="bpmn-edge-path" d="M320 92 L365 92" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_03" data-element="Flow_03" data-di-key="Ed_03"><path id="pages-zoom-flow-Flow_03" class="bpmn-edge-path" d="M430 132 L430 198" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_04" data-element="Flow_04" data-di-key="Ed_04"><path id="pages-zoom-flow-Flow_04" class="bpmn-edge-path" d="M495 238 L545 238" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_Approved" data-element="Flow_Approved" data-di-key="Ed_Ap"><path id="pages-zoom-flow-Flow_Approved" class="bpmn-edge-path" d="M595 238 L650 238" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)" marker-start="url(#pages-zoom-default-flow)"/><text class="bpmn-label" x="622.5" y="232" text-anchor="middle" font-size="10.5" fill="#334155">承認</text></g><g class="bpmn-edge" data-bpmn-edge="Flow_Rework" data-element="Flow_Rework" data-di-key="Ed_Rew"><path id="pages-zoom-flow-Flow_Rework" class="bpmn-edge-path" d="M570 213 L570 34 L250 34 L250 52" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)" marker-start="url(#pages-zoom-conditional-flow)"/><text class="bpmn-label" x="410" y="28" text-anchor="middle" font-size="10.5" fill="#334155">差戻し</text></g><g class="bpmn-edge" data-bpmn-edge="Flow_ToAssign" data-element="Flow_ToAssign" data-di-key="Ed_Assign"><path id="pages-zoom-flow-Flow_ToAssign" class="bpmn-edge-path" d="M675 263 L675 575" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_ToId" data-element="Flow_ToId" data-di-key="Ed_Id"><path id="pages-zoom-flow-Flow_ToId" class="bpmn-edge-path" d="M700 238 L750 238" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_ToReg" data-element="Flow_ToReg" data-di-key="Ed_Reg"><path id="pages-zoom-flow-Flow_ToReg" class="bpmn-edge-path" d="M815 278 L815 330" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_AssignJoin" data-element="Flow_AssignJoin" data-di-key="Ed_AJ"><path id="pages-zoom-flow-Flow_AssignJoin" class="bpmn-edge-path" d="M745 615 L890 615" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_RegJoin" data-element="Flow_RegJoin" data-di-key="Ed_RJ"><path id="pages-zoom-flow-Flow_RegJoin" class="bpmn-edge-path" d="M915 505 L915 590" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_ToPrep" data-element="Flow_ToPrep" data-di-key="Ed_Prep"><path id="pages-zoom-flow-Flow_ToPrep" class="bpmn-edge-path" d="M940 615 L990 615" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_ToEnd" data-element="Flow_ToEnd" data-di-key="Ed_End"><path id="pages-zoom-flow-Flow_ToEnd" class="bpmn-edge-path" d="M1110 615 L1155 615" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="Flow_Escalate" data-element="Flow_Escalate" data-di-key="Ed_Esc"><path id="pages-zoom-flow-Flow_Escalate" class="bpmn-edge-path" d="M596 505 L1155 505" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/><text class="bpmn-label" x="875.5" y="499" text-anchor="middle" font-size="10.5" fill="#334155">期限超過</text></g><g class="bpmn-edge" data-bpmn-edge="SF_R1" data-element="SF_R1" data-di-key="Ed_SR1"><path id="pages-zoom-flow-SF_R1" class="bpmn-edge-path" d="M472 418 L495 418" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="SF_R2" data-element="SF_R2" data-di-key="Ed_SR2"><path id="pages-zoom-flow-SF_R2" class="bpmn-edge-path" d="M600 418 L625 418" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="SF_R3" data-element="SF_R3" data-di-key="Ed_SR3"><path id="pages-zoom-flow-SF_R3" class="bpmn-edge-path" d="M855 418 L885 418" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="SF_V1" data-element="SF_V1" data-di-key="Ed_SV1"><path id="pages-zoom-flow-SF_V1" class="bpmn-edge-path" d="M668 419 L688 419" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g><g class="bpmn-edge" data-bpmn-edge="SF_V2" data-element="SF_V2" data-di-key="Ed_SV2"><path id="pages-zoom-flow-SF_V2" class="bpmn-edge-path" d="M783 419 L806 419" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#pages-zoom-sequence-arrow)"/></g></g><g class="bpmn-layer-elements"><g id="pages-zoom-node-Start_Request" class="bpmn-node" data-bpmn-id="Start_Request" data-element="Start_Request" data-di-key="Sh_Start" data-bpmn-type="bpmn:StartEvent" data-kind="start" data-detail-level="0" data-scope-id="Proc_Showcase" data-lane-id="Lane_Intake" tabindex="0" role="button" aria-label="申請受付"><title>申請受付</title><desc>依頼元から新規申請を受領し、社内処理ワークフローを開始する。</desc><circle class="bpmn-frame" cx="118" cy="92" r="18" fill="#ecfdf5" stroke="#15803d" stroke-width="1.6"/><text class="bpmn-label" x="118" y="124" text-anchor="middle" font-size="11" fill="#1e293b">申請受付</text></g><g id="pages-zoom-node-Task_CreateSheet" class="bpmn-node" data-bpmn-id="Task_CreateSheet" data-element="Task_CreateSheet" data-di-key="Sh_Sheet" data-bpmn-type="bpmn:UserTask" data-kind="activity" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Intake" tabindex="0" role="button" aria-label="申請書作成"><title>申請書作成</title><desc>件名・期限・要件・詳細項目を申請データへ登録する。</desc><rect class="bpmn-frame bpmn-task-bg" x="180" y="52" width="140" height="80" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="250" y="92" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="250">申請書作成</tspan></text><a href="https://example.com/apps/request/" target="_blank" rel="noopener noreferrer" aria-label="業務管理アプリを開く"><rect x="302" y="56" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/><text x="309" y="66" text-anchor="middle" font-size="9" fill="#2563eb">↗</text></a></g><g id="pages-zoom-node-Data_RequestSheet" class="bpmn-node" data-bpmn-id="Data_RequestSheet" data-element="Data_RequestSheet" data-di-key="Sh_Data" data-bpmn-type="bpmn:DataObjectReference" data-kind="data" data-detail-level="3" data-scope-id="Proc_Showcase" data-lane-id="Lane_Intake" tabindex="0" role="button" aria-label="申請データ"><title>申請データ</title><path class="bpmn-frame" transform="translate(232 142)" d="M0 0H26L36 10V44H0ZM26 0V10H36" fill="#f1f5f9" stroke="#1e293b" stroke-width="1.5"/><text class="bpmn-label" x="250" y="200" text-anchor="middle" font-size="11" fill="#1e293b">申請データ</text></g><g id="pages-zoom-node-Task_ReviewRequest" class="bpmn-node" data-bpmn-id="Task_ReviewRequest" data-element="Task_ReviewRequest" data-di-key="Sh_Review" data-bpmn-type="bpmn:UserTask" data-kind="activity" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Intake" tabindex="0" role="button" aria-label="内容確認"><title>内容確認</title><desc>受付責任者が記載内容・条件・スケジュールリスクを検証する。</desc><rect class="bpmn-frame bpmn-task-bg" x="365" y="52" width="130" height="80" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="430" y="92" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="430">内容確認</tspan></text></g><g id="pages-zoom-node-Task_Approval" class="bpmn-node" data-bpmn-id="Task_Approval" data-element="Task_Approval" data-di-key="Sh_Approve" data-bpmn-type="bpmn:UserTask" data-kind="activity" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Approval" tabindex="0" role="button" aria-label="承認審査"><title>承認審査</title><desc>承認部門にて要件と審査結果を確認し、社内稟議承認を行う。</desc><rect class="bpmn-frame bpmn-task-bg" x="365" y="198" width="130" height="80" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="430" y="238" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="430">承認審査</tspan></text><a href="https://example.com/workflow/approval" target="_blank" rel="noopener noreferrer" aria-label="電子稟議システム"><rect x="477" y="202" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/><text x="484" y="212" text-anchor="middle" font-size="9" fill="#2563eb">↗</text></a></g><g id="pages-zoom-node-Gw_Approval" class="bpmn-node" data-bpmn-id="Gw_Approval" data-element="Gw_Approval" data-di-key="Sh_GwAp" data-bpmn-type="bpmn:ExclusiveGateway" data-kind="gateway" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Approval" tabindex="0" role="button" aria-label="承認判定"><title>承認判定</title><polygon class="bpmn-frame" points="570,213 595,238 570,263 545,238" fill="#fffbeb" stroke="#b45309" stroke-width="1.6"/><path transform="translate(570 238)" d="M-6-6L6 6M6-6L-6 6" fill="none" stroke="#b45309" stroke-width="2"/><text class="bpmn-label" x="570" y="277" text-anchor="middle" font-size="11" fill="#1e293b">承認判定</text></g><g id="pages-zoom-node-Gw_ParallelSplit" class="bpmn-node" data-bpmn-id="Gw_ParallelSplit" data-element="Gw_ParallelSplit" data-di-key="Sh_GwPS" data-bpmn-type="bpmn:ParallelGateway" data-kind="gateway" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Approval" tabindex="0" role="button" aria-label="並行手配"><title>並行手配</title><polygon class="bpmn-frame" points="675,213 700,238 675,263 650,238" fill="#fffbeb" stroke="#b45309" stroke-width="1.6"/><path transform="translate(675 238)" d="M-8 0H8M0-8V8" fill="none" stroke="#b45309" stroke-width="2"/><text class="bpmn-label" x="675" y="277" text-anchor="middle" font-size="11" fill="#1e293b">並行手配</text></g><g id="pages-zoom-node-Task_IssueId" class="bpmn-node" data-bpmn-id="Task_IssueId" data-element="Task_IssueId" data-di-key="Sh_Id" data-bpmn-type="bpmn:ServiceTask" data-kind="activity" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Approval" tabindex="0" role="button" aria-label="案件ID発行"><title>案件ID発行</title><desc>基幹システムで案件IDを自動採番し、関係部門へ通知する。</desc><rect class="bpmn-frame bpmn-task-bg" x="750" y="198" width="130" height="80" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="815" y="238" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="815">案件ID発行</tspan></text></g><g id="pages-zoom-node-Sub_R_Start" class="bpmn-node" data-bpmn-id="Sub_R_Start" data-element="Sub_R_Start" data-di-key="Sh_SRStart" data-bpmn-type="bpmn:StartEvent" data-kind="start" data-detail-level="2" data-scope-id="Sub_DataReg" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="開始"><title>開始</title><circle class="bpmn-frame" cx="456" cy="418" r="16" fill="#ecfdf5" stroke="#15803d" stroke-width="1.6"/><text class="bpmn-label" x="456" y="448" text-anchor="middle" font-size="11" fill="#1e293b">開始</text></g><g id="pages-zoom-node-Sub_R_Input" class="bpmn-node" data-bpmn-id="Sub_R_Input" data-element="Sub_R_Input" data-di-key="Sh_SRIn" data-bpmn-type="bpmn:UserTask" data-kind="activity" data-detail-level="3" data-scope-id="Sub_DataReg" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="基本情報入力"><title>基本情報入力</title><rect class="bpmn-frame bpmn-task-bg" x="495" y="382" width="105" height="72" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="547.5" y="418" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="547.5">基本情報入力</tspan></text></g><g id="pages-zoom-node-Sub_V_Start" class="bpmn-node" data-bpmn-id="Sub_V_Start" data-element="Sub_V_Start" data-di-key="Sh_SVStart" data-bpmn-type="bpmn:StartEvent" data-kind="start" data-detail-level="2" data-scope-id="Sub_R_Verify" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="照合開始"><title>照合開始</title><circle class="bpmn-frame" cx="654" cy="419" r="14" fill="#ecfdf5" stroke="#15803d" stroke-width="1.6"/><text class="bpmn-label" x="654" y="447" text-anchor="middle" font-size="11" fill="#1e293b">照合開始</text></g><g id="pages-zoom-node-Sub_V_Check" class="bpmn-node" data-bpmn-id="Sub_V_Check" data-element="Sub_V_Check" data-di-key="Sh_SVChk" data-bpmn-type="bpmn:ServiceTask" data-kind="activity" data-detail-level="3" data-scope-id="Sub_R_Verify" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="自動検証"><title>自動検証</title><rect class="bpmn-frame bpmn-task-bg" x="688" y="388" width="95" height="62" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="735.5" y="419" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="735.5">自動検証</tspan></text></g><g id="pages-zoom-node-Sub_V_End" class="bpmn-node" data-bpmn-id="Sub_V_End" data-element="Sub_V_End" data-di-key="Sh_SVEnd" data-bpmn-type="bpmn:EndEvent" data-kind="end" data-detail-level="2" data-scope-id="Sub_R_Verify" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="照合完了"><title>照合完了</title><circle class="bpmn-frame" cx="820" cy="419" r="14" fill="#fef2f2" stroke="#b91c1c" stroke-width="3"/><text class="bpmn-label" x="820" y="447" text-anchor="middle" font-size="11" fill="#1e293b">照合完了</text></g><g id="pages-zoom-node-Sub_R_End" class="bpmn-node" data-bpmn-id="Sub_R_End" data-element="Sub_R_End" data-di-key="Sh_SREnd" data-bpmn-type="bpmn:EndEvent" data-kind="end" data-detail-level="2" data-scope-id="Sub_DataReg" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="登録完了"><title>登録完了</title><circle class="bpmn-frame" cx="901" cy="418" r="16" fill="#fef2f2" stroke="#b91c1c" stroke-width="3"/><text class="bpmn-label" x="901" y="448" text-anchor="middle" font-size="11" fill="#1e293b">登録完了</text></g><g id="pages-zoom-node-Bnd_RegDeadline" class="bpmn-node" data-bpmn-id="Bnd_RegDeadline" data-element="Bnd_RegDeadline" data-di-key="Sh_BndR" data-bpmn-type="bpmn:BoundaryEvent" data-kind="boundary" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Registry" tabindex="0" role="button" aria-label="登録期限超過"><title>登録期限超過</title><circle class="bpmn-frame" cx="578" cy="505" r="18" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><circle cx="578" cy="505" r="14.5" fill="none" stroke="#1e293b" stroke-width="1.2"/><text class="bpmn-label" x="578" y="537" text-anchor="middle" font-size="11" fill="#1e293b">登録期限超過</text></g><g id="pages-zoom-node-Task_AssignOwner" class="bpmn-node" data-bpmn-id="Task_AssignOwner" data-element="Task_AssignOwner" data-di-key="Sh_Owner" data-bpmn-type="bpmn:UserTask" data-kind="activity" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Execution" tabindex="0" role="button" aria-label="担当者割当"><title>担当者割当</title><desc>部門責任者が実行担当者およびレビュアーをアサインする。</desc><rect class="bpmn-frame bpmn-task-bg" x="615" y="575" width="130" height="80" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="680" y="615" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="680">担当者割当</tspan></text></g><g id="pages-zoom-node-Gw_ParallelJoin" class="bpmn-node" data-bpmn-id="Gw_ParallelJoin" data-element="Gw_ParallelJoin" data-di-key="Sh_GwPJ" data-bpmn-type="bpmn:ParallelGateway" data-kind="gateway" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Execution" tabindex="0" role="button" aria-label="手配合流"><title>手配合流</title><polygon class="bpmn-frame" points="915,590 940,615 915,640 890,615" fill="#fffbeb" stroke="#b45309" stroke-width="1.6"/><path transform="translate(915 615)" d="M-8 0H8M0-8V8" fill="none" stroke="#b45309" stroke-width="2"/><text class="bpmn-label" x="915" y="654" text-anchor="middle" font-size="11" fill="#1e293b">手配合流</text></g><g id="pages-zoom-node-Task_Prepare" class="bpmn-node" data-bpmn-id="Task_Prepare" data-element="Task_Prepare" data-di-key="Sh_Prep" data-bpmn-type="bpmn:UserTask" data-kind="activity" data-detail-level="2" data-scope-id="Proc_Showcase" data-lane-id="Lane_Execution" tabindex="0" role="button" aria-label="実行準備"><title>実行準備</title><desc>実行計画作成、関係者キックオフ、必要リソース手配を実施する。</desc><rect class="bpmn-frame bpmn-task-bg" x="990" y="575" width="120" height="80" rx="8" fill="#ffffff" stroke="#1e293b" stroke-width="1.6"/><text class="bpmn-label" x="1050" y="615" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#0f172a"><tspan x="1050">実行準備</tspan></text><a href="https://example.com/docs/plan.pdf" target="_blank" rel="noopener noreferrer" aria-label="実行計画テンプレート"><rect x="1092" y="579" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1"/><text x="1099" y="589" text-anchor="middle" font-size="9" fill="#2563eb">↗</text></a></g><g id="pages-zoom-node-End_Complete" class="bpmn-node" data-bpmn-id="End_Complete" data-element="End_Complete" data-di-key="Sh_EndW" data-bpmn-type="bpmn:EndEvent" data-kind="end" data-detail-level="0" data-scope-id="Proc_Showcase" data-lane-id="Lane_Execution" tabindex="0" role="button" aria-label="処理完了"><title>処理完了</title><circle class="bpmn-frame" cx="1173" cy="615" r="18" fill="#fef2f2" stroke="#b91c1c" stroke-width="3"/><text class="bpmn-label" x="1173" y="647" text-anchor="middle" font-size="11" fill="#1e293b">処理完了</text></g><g id="pages-zoom-node-End_Escalation" class="bpmn-node" data-bpmn-id="End_Escalation" data-element="End_Escalation" data-di-key="Sh_EndE" data-bpmn-type="bpmn:EndEvent" data-kind="end" data-detail-level="0" data-scope-id="Proc_Showcase" data-lane-id="Lane_Execution" tabindex="0" role="button" aria-label="遅延エスカレーション"><title>遅延エスカレーション</title><circle class="bpmn-frame" cx="1173" cy="505" r="18" fill="#fef2f2" stroke="#b91c1c" stroke-width="3"/><text class="bpmn-label" x="1173" y="537" text-anchor="middle" font-size="11" fill="#1e293b">遅延エスカレーション</text></g></g><g class="bpmn-token-layer"></g><g class="bpmn-overlay-layer"></g><g class="bpmn-hud-layer"></g><metadata class="bpmn-mbt-data">{&quot;instanceId&quot;:&quot;pages-zoom&quot;,&quot;viewport&quot;:{&quot;x&quot;:-28,&quot;y&quot;:-29.200000000000003,&quot;width&quot;:1318.6,&quot;height&quot;:781.2},&quot;durationMs&quot;:350,&quot;speed&quot;:1,&quot;repeat&quot;:true,&quot;reducedMotion&quot;:false,&quot;semanticZoom&quot;:true,&quot;zoomThresholds&quot;:[0.35,0.7,1.25,1.8],&quot;includeDocumentation&quot;:true,&quot;expanded&quot;:[&quot;Sub_DataReg&quot;,&quot;Sub_R_Verify&quot;],&quot;collapsedLanes&quot;:[],&quot;collapsedPools&quot;:[],&quot;focusedLanes&quot;:[],&quot;nodes&quot;:[{&quot;id&quot;:&quot;Pool_Main&quot;,&quot;diKey&quot;:&quot;Sh_Pool&quot;,&quot;bpmnType&quot;:&quot;bpmn:Participant&quot;,&quot;kind&quot;:&quot;pool&quot;,&quot;label&quot;:&quot;サンプル組織&quot;,&quot;parentScope&quot;:&quot;Collab_Main&quot;,&quot;laneId&quot;:null,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:20,&quot;y&quot;:20,&quot;width&quot;:1220,&quot;height&quot;:680},&quot;collapsedBounds&quot;:{&quot;x&quot;:20,&quot;y&quot;:20,&quot;width&quot;:1220,&quot;height&quot;:36},&quot;poolWithProcess&quot;:true,&quot;detailLevel&quot;:0,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;サンプル組織&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Lane_Intake&quot;,&quot;diKey&quot;:&quot;Sh_LIntake&quot;,&quot;bpmnType&quot;:&quot;bpmn:Lane&quot;,&quot;kind&quot;:&quot;lane&quot;,&quot;label&quot;:&quot;受付部門&quot;,&quot;parentScope&quot;:&quot;LS_Main&quot;,&quot;laneId&quot;:null,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Data_RequestSheet&quot;,&quot;Task_ReviewRequest&quot;],&quot;expandedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:20,&quot;width&quot;:1190,&quot;height&quot;:145},&quot;collapsedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:20,&quot;width&quot;:1190,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:1,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Lane_Approval&quot;,&quot;diKey&quot;:&quot;Sh_LApproval&quot;,&quot;bpmnType&quot;:&quot;bpmn:Lane&quot;,&quot;kind&quot;:&quot;lane&quot;,&quot;label&quot;:&quot;承認部門&quot;,&quot;parentScope&quot;:&quot;LS_Main&quot;,&quot;laneId&quot;:null,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[&quot;Task_Approval&quot;,&quot;Gw_Approval&quot;,&quot;Gw_ParallelSplit&quot;,&quot;Task_IssueId&quot;],&quot;expandedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:165,&quot;width&quot;:1190,&quot;height&quot;:145},&quot;collapsedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:165,&quot;width&quot;:1190,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:1,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Lane_Registry&quot;,&quot;diKey&quot;:&quot;Sh_LReg&quot;,&quot;bpmnType&quot;:&quot;bpmn:Lane&quot;,&quot;kind&quot;:&quot;lane&quot;,&quot;label&quot;:&quot;登録部門&quot;,&quot;parentScope&quot;:&quot;LS_Main&quot;,&quot;laneId&quot;:null,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[&quot;Sub_DataReg&quot;,&quot;Sub_R_Start&quot;,&quot;Sub_R_Input&quot;,&quot;Sub_R_Verify&quot;,&quot;Sub_V_Start&quot;,&quot;Sub_V_Check&quot;,&quot;Sub_V_End&quot;,&quot;Sub_R_End&quot;,&quot;Bnd_RegDeadline&quot;],&quot;expandedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:310,&quot;width&quot;:1190,&quot;height&quot;:220},&quot;collapsedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:310,&quot;width&quot;:1190,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:1,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Lane_Execution&quot;,&quot;diKey&quot;:&quot;Sh_LExec&quot;,&quot;bpmnType&quot;:&quot;bpmn:Lane&quot;,&quot;kind&quot;:&quot;lane&quot;,&quot;label&quot;:&quot;担当部門&quot;,&quot;parentScope&quot;:&quot;LS_Main&quot;,&quot;laneId&quot;:null,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[&quot;Task_AssignOwner&quot;,&quot;Gw_ParallelJoin&quot;,&quot;Task_Prepare&quot;,&quot;End_Complete&quot;,&quot;End_Escalation&quot;],&quot;expandedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:530,&quot;width&quot;:1190,&quot;height&quot;:170},&quot;collapsedBounds&quot;:{&quot;x&quot;:50,&quot;y&quot;:530,&quot;width&quot;:1190,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:1,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Start_Request&quot;,&quot;diKey&quot;:&quot;Sh_Start&quot;,&quot;bpmnType&quot;:&quot;bpmn:StartEvent&quot;,&quot;kind&quot;:&quot;start&quot;,&quot;label&quot;:&quot;申請受付&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Intake&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:100,&quot;y&quot;:74,&quot;width&quot;:36,&quot;height&quot;:36},&quot;collapsedBounds&quot;:{&quot;x&quot;:100,&quot;y&quot;:74,&quot;width&quot;:36,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:0,&quot;meta&quot;:{&quot;documentation&quot;:&quot;依頼元から新規申請を受領し、社内処理ワークフローを開始する。&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;受付部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Task_CreateSheet&quot;,&quot;diKey&quot;:&quot;Sh_Sheet&quot;,&quot;bpmnType&quot;:&quot;bpmn:UserTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;申請書作成&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Intake&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:180,&quot;y&quot;:52,&quot;width&quot;:140,&quot;height&quot;:80},&quot;collapsedBounds&quot;:{&quot;x&quot;:180,&quot;y&quot;:52,&quot;width&quot;:140,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;件名・期限・要件・詳細項目を申請データへ登録する。&quot;,&quot;procedures&quot;:[&quot;依頼内容と要件資料を突合する&quot;,&quot;申請データへ期限・項目・特記事項を入力する&quot;,&quot;上長へ確認依頼を送付する&quot;],&quot;inputs&quot;:[&quot;依頼通知&quot;,&quot;要件メモ&quot;],&quot;outputs&quot;:[&quot;申請データ&quot;],&quot;systems&quot;:[&quot;業務管理アプリ&quot;],&quot;forms&quot;:[&quot;標準申請書（様式A-01）&quot;],&quot;notes&quot;:[&quot;長期案件はリスク評価シートを添付すること&quot;],&quot;assignee&quot;:&quot;受付担当&quot;,&quot;department&quot;:&quot;受付部門&quot;,&quot;links&quot;:[{&quot;label&quot;:&quot;業務管理アプリを開く&quot;,&quot;href&quot;:&quot;https://example.com/apps/request/&quot;},{&quot;label&quot;:&quot;申請書 記入マニュアル (PDF)&quot;,&quot;href&quot;:&quot;https://example.com/manuals/request.pdf&quot;}]}},{&quot;id&quot;:&quot;Data_RequestSheet&quot;,&quot;diKey&quot;:&quot;Sh_Data&quot;,&quot;bpmnType&quot;:&quot;bpmn:DataObjectReference&quot;,&quot;kind&quot;:&quot;data&quot;,&quot;label&quot;:&quot;申請データ&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Intake&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:232,&quot;y&quot;:142,&quot;width&quot;:36,&quot;height&quot;:44},&quot;collapsedBounds&quot;:{&quot;x&quot;:232,&quot;y&quot;:142,&quot;width&quot;:36,&quot;height&quot;:44},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:3,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;サンプル組織&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Task_ReviewRequest&quot;,&quot;diKey&quot;:&quot;Sh_Review&quot;,&quot;bpmnType&quot;:&quot;bpmn:UserTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;内容確認&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Intake&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:365,&quot;y&quot;:52,&quot;width&quot;:130,&quot;height&quot;:80},&quot;collapsedBounds&quot;:{&quot;x&quot;:365,&quot;y&quot;:52,&quot;width&quot;:130,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;受付責任者が記載内容・条件・スケジュールリスクを検証する。&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;受付部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Task_Approval&quot;,&quot;diKey&quot;:&quot;Sh_Approve&quot;,&quot;bpmnType&quot;:&quot;bpmn:UserTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;承認審査&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Approval&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:365,&quot;y&quot;:198,&quot;width&quot;:130,&quot;height&quot;:80},&quot;collapsedBounds&quot;:{&quot;x&quot;:365,&quot;y&quot;:198,&quot;width&quot;:130,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;承認部門にて要件と審査結果を確認し、社内稟議承認を行う。&quot;,&quot;procedures&quot;:[&quot;審査要件を確認する&quot;,&quot;コンプライアンス確認完了を確認する&quot;,&quot;電子稟議を承認する&quot;],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[&quot;電子稟議システム&quot;],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;承認責任者&quot;,&quot;department&quot;:&quot;承認部門&quot;,&quot;links&quot;:[{&quot;label&quot;:&quot;電子稟議システム&quot;,&quot;href&quot;:&quot;https://example.com/workflow/approval&quot;}]}},{&quot;id&quot;:&quot;Gw_Approval&quot;,&quot;diKey&quot;:&quot;Sh_GwAp&quot;,&quot;bpmnType&quot;:&quot;bpmn:ExclusiveGateway&quot;,&quot;kind&quot;:&quot;gateway&quot;,&quot;label&quot;:&quot;承認判定&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Approval&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:545,&quot;y&quot;:213,&quot;width&quot;:50,&quot;height&quot;:50},&quot;collapsedBounds&quot;:{&quot;x&quot;:545,&quot;y&quot;:213,&quot;width&quot;:50,&quot;height&quot;:50},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;承認部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Gw_ParallelSplit&quot;,&quot;diKey&quot;:&quot;Sh_GwPS&quot;,&quot;bpmnType&quot;:&quot;bpmn:ParallelGateway&quot;,&quot;kind&quot;:&quot;gateway&quot;,&quot;label&quot;:&quot;並行手配&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Approval&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:650,&quot;y&quot;:213,&quot;width&quot;:50,&quot;height&quot;:50},&quot;collapsedBounds&quot;:{&quot;x&quot;:650,&quot;y&quot;:213,&quot;width&quot;:50,&quot;height&quot;:50},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;承認部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Task_IssueId&quot;,&quot;diKey&quot;:&quot;Sh_Id&quot;,&quot;bpmnType&quot;:&quot;bpmn:ServiceTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;案件ID発行&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Approval&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:750,&quot;y&quot;:198,&quot;width&quot;:130,&quot;height&quot;:80},&quot;collapsedBounds&quot;:{&quot;x&quot;:750,&quot;y&quot;:198,&quot;width&quot;:130,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;基幹システムで案件IDを自動採番し、関係部門へ通知する。&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;承認部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_DataReg&quot;,&quot;diKey&quot;:&quot;Sh_SubR&quot;,&quot;bpmnType&quot;:&quot;bpmn:SubProcess&quot;,&quot;kind&quot;:&quot;subprocess&quot;,&quot;label&quot;:&quot;データ登録&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[&quot;Sub_R_Start&quot;,&quot;Sub_R_Input&quot;,&quot;Sub_R_Verify&quot;,&quot;Sub_R_End&quot;],&quot;expandedBounds&quot;:{&quot;x&quot;:420,&quot;y&quot;:330,&quot;width&quot;:520,&quot;height&quot;:175},&quot;collapsedBounds&quot;:{&quot;x&quot;:420,&quot;y&quot;:330,&quot;width&quot;:100,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:1,&quot;meta&quot;:{&quot;documentation&quot;:&quot;承認済み申請に基づきマスタ項目別の管理データを基幹システムへ登録する。&quot;,&quot;procedures&quot;:[&quot;案件IDを受領する&quot;,&quot;基本情報を区分別に入力する&quot;,&quot;自動検証を実行する&quot;],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[&quot;基幹システム&quot;],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;登録担当&quot;,&quot;department&quot;:&quot;登録部門&quot;,&quot;links&quot;:[{&quot;label&quot;:&quot;基幹システム 登録画面&quot;,&quot;href&quot;:&quot;https://example.com/erp/register&quot;}]}},{&quot;id&quot;:&quot;Sub_R_Start&quot;,&quot;diKey&quot;:&quot;Sh_SRStart&quot;,&quot;bpmnType&quot;:&quot;bpmn:StartEvent&quot;,&quot;kind&quot;:&quot;start&quot;,&quot;label&quot;:&quot;開始&quot;,&quot;parentScope&quot;:&quot;Sub_DataReg&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:440,&quot;y&quot;:402,&quot;width&quot;:32,&quot;height&quot;:32},&quot;collapsedBounds&quot;:{&quot;x&quot;:440,&quot;y&quot;:402,&quot;width&quot;:32,&quot;height&quot;:32},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_R_Input&quot;,&quot;diKey&quot;:&quot;Sh_SRIn&quot;,&quot;bpmnType&quot;:&quot;bpmn:UserTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;基本情報入力&quot;,&quot;parentScope&quot;:&quot;Sub_DataReg&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:495,&quot;y&quot;:382,&quot;width&quot;:105,&quot;height&quot;:72},&quot;collapsedBounds&quot;:{&quot;x&quot;:495,&quot;y&quot;:382,&quot;width&quot;:105,&quot;height&quot;:72},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:3,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_R_Verify&quot;,&quot;diKey&quot;:&quot;Sh_SubV&quot;,&quot;bpmnType&quot;:&quot;bpmn:SubProcess&quot;,&quot;kind&quot;:&quot;subprocess&quot;,&quot;label&quot;:&quot;整合性チェック&quot;,&quot;parentScope&quot;:&quot;Sub_DataReg&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[&quot;Sub_V_Start&quot;,&quot;Sub_V_Check&quot;,&quot;Sub_V_End&quot;],&quot;expandedBounds&quot;:{&quot;x&quot;:625,&quot;y&quot;:355,&quot;width&quot;:230,&quot;height&quot;:125},&quot;collapsedBounds&quot;:{&quot;x&quot;:625,&quot;y&quot;:355,&quot;width&quot;:100,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:1,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_V_Start&quot;,&quot;diKey&quot;:&quot;Sh_SVStart&quot;,&quot;bpmnType&quot;:&quot;bpmn:StartEvent&quot;,&quot;kind&quot;:&quot;start&quot;,&quot;label&quot;:&quot;照合開始&quot;,&quot;parentScope&quot;:&quot;Sub_R_Verify&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:640,&quot;y&quot;:405,&quot;width&quot;:28,&quot;height&quot;:28},&quot;collapsedBounds&quot;:{&quot;x&quot;:640,&quot;y&quot;:405,&quot;width&quot;:28,&quot;height&quot;:28},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_V_Check&quot;,&quot;diKey&quot;:&quot;Sh_SVChk&quot;,&quot;bpmnType&quot;:&quot;bpmn:ServiceTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;自動検証&quot;,&quot;parentScope&quot;:&quot;Sub_R_Verify&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:688,&quot;y&quot;:388,&quot;width&quot;:95,&quot;height&quot;:62},&quot;collapsedBounds&quot;:{&quot;x&quot;:688,&quot;y&quot;:388,&quot;width&quot;:95,&quot;height&quot;:62},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:3,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_V_End&quot;,&quot;diKey&quot;:&quot;Sh_SVEnd&quot;,&quot;bpmnType&quot;:&quot;bpmn:EndEvent&quot;,&quot;kind&quot;:&quot;end&quot;,&quot;label&quot;:&quot;照合完了&quot;,&quot;parentScope&quot;:&quot;Sub_R_Verify&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:806,&quot;y&quot;:405,&quot;width&quot;:28,&quot;height&quot;:28},&quot;collapsedBounds&quot;:{&quot;x&quot;:806,&quot;y&quot;:405,&quot;width&quot;:28,&quot;height&quot;:28},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Sub_R_End&quot;,&quot;diKey&quot;:&quot;Sh_SREnd&quot;,&quot;bpmnType&quot;:&quot;bpmn:EndEvent&quot;,&quot;kind&quot;:&quot;end&quot;,&quot;label&quot;:&quot;登録完了&quot;,&quot;parentScope&quot;:&quot;Sub_DataReg&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:null,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:885,&quot;y&quot;:402,&quot;width&quot;:32,&quot;height&quot;:32},&quot;collapsedBounds&quot;:{&quot;x&quot;:885,&quot;y&quot;:402,&quot;width&quot;:32,&quot;height&quot;:32},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Bnd_RegDeadline&quot;,&quot;diKey&quot;:&quot;Sh_BndR&quot;,&quot;bpmnType&quot;:&quot;bpmn:BoundaryEvent&quot;,&quot;kind&quot;:&quot;boundary&quot;,&quot;label&quot;:&quot;登録期限超過&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Registry&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:&quot;Sub_DataReg&quot;,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:560,&quot;y&quot;:487,&quot;width&quot;:36,&quot;height&quot;:36},&quot;collapsedBounds&quot;:{&quot;x&quot;:560,&quot;y&quot;:487,&quot;width&quot;:36,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;登録部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Task_AssignOwner&quot;,&quot;diKey&quot;:&quot;Sh_Owner&quot;,&quot;bpmnType&quot;:&quot;bpmn:UserTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;担当者割当&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Execution&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:615,&quot;y&quot;:575,&quot;width&quot;:130,&quot;height&quot;:80},&quot;collapsedBounds&quot;:{&quot;x&quot;:615,&quot;y&quot;:575,&quot;width&quot;:130,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;部門責任者が実行担当者およびレビュアーをアサインする。&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;担当部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Gw_ParallelJoin&quot;,&quot;diKey&quot;:&quot;Sh_GwPJ&quot;,&quot;bpmnType&quot;:&quot;bpmn:ParallelGateway&quot;,&quot;kind&quot;:&quot;gateway&quot;,&quot;label&quot;:&quot;手配合流&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Execution&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:890,&quot;y&quot;:590,&quot;width&quot;:50,&quot;height&quot;:50},&quot;collapsedBounds&quot;:{&quot;x&quot;:890,&quot;y&quot;:590,&quot;width&quot;:50,&quot;height&quot;:50},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;担当部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;Task_Prepare&quot;,&quot;diKey&quot;:&quot;Sh_Prep&quot;,&quot;bpmnType&quot;:&quot;bpmn:UserTask&quot;,&quot;kind&quot;:&quot;activity&quot;,&quot;label&quot;:&quot;実行準備&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Execution&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:990,&quot;y&quot;:575,&quot;width&quot;:120,&quot;height&quot;:80},&quot;collapsedBounds&quot;:{&quot;x&quot;:990,&quot;y&quot;:575,&quot;width&quot;:120,&quot;height&quot;:80},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:2,&quot;meta&quot;:{&quot;documentation&quot;:&quot;実行計画作成、関係者キックオフ、必要リソース手配を実施する。&quot;,&quot;procedures&quot;:[&quot;実行計画書を作成する&quot;,&quot;関係先へ着手連絡を行う&quot;,&quot;キックオフ確認を実施する&quot;],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[&quot;タスク管理システム&quot;],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;実行担当&quot;,&quot;department&quot;:&quot;担当部門&quot;,&quot;links&quot;:[{&quot;label&quot;:&quot;実行計画テンプレート&quot;,&quot;href&quot;:&quot;https://example.com/docs/plan.pdf&quot;}]}},{&quot;id&quot;:&quot;End_Complete&quot;,&quot;diKey&quot;:&quot;Sh_EndW&quot;,&quot;bpmnType&quot;:&quot;bpmn:EndEvent&quot;,&quot;kind&quot;:&quot;end&quot;,&quot;label&quot;:&quot;処理完了&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Execution&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:1155,&quot;y&quot;:597,&quot;width&quot;:36,&quot;height&quot;:36},&quot;collapsedBounds&quot;:{&quot;x&quot;:1155,&quot;y&quot;:597,&quot;width&quot;:36,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:0,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;担当部門&quot;,&quot;links&quot;:[]}},{&quot;id&quot;:&quot;End_Escalation&quot;,&quot;diKey&quot;:&quot;Sh_EndE&quot;,&quot;bpmnType&quot;:&quot;bpmn:EndEvent&quot;,&quot;kind&quot;:&quot;end&quot;,&quot;label&quot;:&quot;遅延エスカレーション&quot;,&quot;parentScope&quot;:&quot;Proc_Showcase&quot;,&quot;laneId&quot;:&quot;Lane_Execution&quot;,&quot;poolId&quot;:&quot;Pool_Main&quot;,&quot;attachedTo&quot;:null,&quot;children&quot;:[],&quot;expandedBounds&quot;:{&quot;x&quot;:1155,&quot;y&quot;:487,&quot;width&quot;:36,&quot;height&quot;:36},&quot;collapsedBounds&quot;:{&quot;x&quot;:1155,&quot;y&quot;:487,&quot;width&quot;:36,&quot;height&quot;:36},&quot;poolWithProcess&quot;:false,&quot;detailLevel&quot;:0,&quot;meta&quot;:{&quot;documentation&quot;:&quot;&quot;,&quot;procedures&quot;:[],&quot;inputs&quot;:[],&quot;outputs&quot;:[],&quot;systems&quot;:[],&quot;forms&quot;:[],&quot;notes&quot;:[],&quot;assignee&quot;:&quot;&quot;,&quot;department&quot;:&quot;担当部門&quot;,&quot;links&quot;:[]}}],&quot;edges&quot;:[{&quot;id&quot;:&quot;Flow_01&quot;,&quot;sourceId&quot;:&quot;Start_Request&quot;,&quot;targetId&quot;:&quot;Task_CreateSheet&quot;,&quot;points&quot;:[{&quot;x&quot;:136,&quot;y&quot;:92},{&quot;x&quot;:180,&quot;y&quot;:92}]},{&quot;id&quot;:&quot;Flow_02&quot;,&quot;sourceId&quot;:&quot;Task_CreateSheet&quot;,&quot;targetId&quot;:&quot;Task_ReviewRequest&quot;,&quot;points&quot;:[{&quot;x&quot;:320,&quot;y&quot;:92},{&quot;x&quot;:365,&quot;y&quot;:92}]},{&quot;id&quot;:&quot;Flow_03&quot;,&quot;sourceId&quot;:&quot;Task_ReviewRequest&quot;,&quot;targetId&quot;:&quot;Task_Approval&quot;,&quot;points&quot;:[{&quot;x&quot;:430,&quot;y&quot;:132},{&quot;x&quot;:430,&quot;y&quot;:198}]},{&quot;id&quot;:&quot;Flow_04&quot;,&quot;sourceId&quot;:&quot;Task_Approval&quot;,&quot;targetId&quot;:&quot;Gw_Approval&quot;,&quot;points&quot;:[{&quot;x&quot;:495,&quot;y&quot;:238},{&quot;x&quot;:545,&quot;y&quot;:238}]},{&quot;id&quot;:&quot;Flow_Approved&quot;,&quot;sourceId&quot;:&quot;Gw_Approval&quot;,&quot;targetId&quot;:&quot;Gw_ParallelSplit&quot;,&quot;points&quot;:[{&quot;x&quot;:595,&quot;y&quot;:238},{&quot;x&quot;:650,&quot;y&quot;:238}]},{&quot;id&quot;:&quot;Flow_Rework&quot;,&quot;sourceId&quot;:&quot;Gw_Approval&quot;,&quot;targetId&quot;:&quot;Task_CreateSheet&quot;,&quot;points&quot;:[{&quot;x&quot;:570,&quot;y&quot;:213},{&quot;x&quot;:570,&quot;y&quot;:34},{&quot;x&quot;:250,&quot;y&quot;:34},{&quot;x&quot;:250,&quot;y&quot;:52}]},{&quot;id&quot;:&quot;Flow_ToAssign&quot;,&quot;sourceId&quot;:&quot;Gw_ParallelSplit&quot;,&quot;targetId&quot;:&quot;Task_AssignOwner&quot;,&quot;points&quot;:[{&quot;x&quot;:675,&quot;y&quot;:263},{&quot;x&quot;:675,&quot;y&quot;:575}]},{&quot;id&quot;:&quot;Flow_ToId&quot;,&quot;sourceId&quot;:&quot;Gw_ParallelSplit&quot;,&quot;targetId&quot;:&quot;Task_IssueId&quot;,&quot;points&quot;:[{&quot;x&quot;:700,&quot;y&quot;:238},{&quot;x&quot;:750,&quot;y&quot;:238}]},{&quot;id&quot;:&quot;Flow_ToReg&quot;,&quot;sourceId&quot;:&quot;Task_IssueId&quot;,&quot;targetId&quot;:&quot;Sub_DataReg&quot;,&quot;points&quot;:[{&quot;x&quot;:815,&quot;y&quot;:278},{&quot;x&quot;:815,&quot;y&quot;:330}]},{&quot;id&quot;:&quot;Flow_AssignJoin&quot;,&quot;sourceId&quot;:&quot;Task_AssignOwner&quot;,&quot;targetId&quot;:&quot;Gw_ParallelJoin&quot;,&quot;points&quot;:[{&quot;x&quot;:745,&quot;y&quot;:615},{&quot;x&quot;:890,&quot;y&quot;:615}]},{&quot;id&quot;:&quot;Flow_RegJoin&quot;,&quot;sourceId&quot;:&quot;Sub_DataReg&quot;,&quot;targetId&quot;:&quot;Gw_ParallelJoin&quot;,&quot;points&quot;:[{&quot;x&quot;:915,&quot;y&quot;:505},{&quot;x&quot;:915,&quot;y&quot;:590}]},{&quot;id&quot;:&quot;Flow_ToPrep&quot;,&quot;sourceId&quot;:&quot;Gw_ParallelJoin&quot;,&quot;targetId&quot;:&quot;Task_Prepare&quot;,&quot;points&quot;:[{&quot;x&quot;:940,&quot;y&quot;:615},{&quot;x&quot;:990,&quot;y&quot;:615}]},{&quot;id&quot;:&quot;Flow_ToEnd&quot;,&quot;sourceId&quot;:&quot;Task_Prepare&quot;,&quot;targetId&quot;:&quot;End_Complete&quot;,&quot;points&quot;:[{&quot;x&quot;:1110,&quot;y&quot;:615},{&quot;x&quot;:1155,&quot;y&quot;:615}]},{&quot;id&quot;:&quot;Flow_Escalate&quot;,&quot;sourceId&quot;:&quot;Bnd_RegDeadline&quot;,&quot;targetId&quot;:&quot;End_Escalation&quot;,&quot;points&quot;:[{&quot;x&quot;:596,&quot;y&quot;:505},{&quot;x&quot;:1155,&quot;y&quot;:505}]},{&quot;id&quot;:&quot;SF_R1&quot;,&quot;sourceId&quot;:&quot;Sub_R_Start&quot;,&quot;targetId&quot;:&quot;Sub_R_Input&quot;,&quot;points&quot;:[{&quot;x&quot;:472,&quot;y&quot;:418},{&quot;x&quot;:495,&quot;y&quot;:418}]},{&quot;id&quot;:&quot;SF_R2&quot;,&quot;sourceId&quot;:&quot;Sub_R_Input&quot;,&quot;targetId&quot;:&quot;Sub_R_Verify&quot;,&quot;points&quot;:[{&quot;x&quot;:600,&quot;y&quot;:418},{&quot;x&quot;:625,&quot;y&quot;:418}]},{&quot;id&quot;:&quot;SF_R3&quot;,&quot;sourceId&quot;:&quot;Sub_R_Verify&quot;,&quot;targetId&quot;:&quot;Sub_R_End&quot;,&quot;points&quot;:[{&quot;x&quot;:855,&quot;y&quot;:418},{&quot;x&quot;:885,&quot;y&quot;:418}]},{&quot;id&quot;:&quot;SF_V1&quot;,&quot;sourceId&quot;:&quot;Sub_V_Start&quot;,&quot;targetId&quot;:&quot;Sub_V_Check&quot;,&quot;points&quot;:[{&quot;x&quot;:668,&quot;y&quot;:419},{&quot;x&quot;:688,&quot;y&quot;:419}]},{&quot;id&quot;:&quot;SF_V2&quot;,&quot;sourceId&quot;:&quot;Sub_V_Check&quot;,&quot;targetId&quot;:&quot;Sub_V_End&quot;,&quot;points&quot;:[{&quot;x&quot;:783,&quot;y&quot;:419},{&quot;x&quot;:806,&quot;y&quot;:419}]}],&quot;branches&quot;:[{&quot;gatewayId&quot;:&quot;Gw_Approval&quot;,&quot;flowId&quot;:&quot;Flow_Approved&quot;,&quot;targetId&quot;:&quot;Gw_ParallelSplit&quot;,&quot;label&quot;:&quot;承認&quot;,&quot;conditionExpr&quot;:&quot;&quot;,&quot;isDefault&quot;:true},{&quot;gatewayId&quot;:&quot;Gw_Approval&quot;,&quot;flowId&quot;:&quot;Flow_Rework&quot;,&quot;targetId&quot;:&quot;Task_CreateSheet&quot;,&quot;label&quot;:&quot;差戻し&quot;,&quot;conditionExpr&quot;:&quot;approved == false&quot;,&quot;isDefault&quot;:false},{&quot;gatewayId&quot;:&quot;Gw_ParallelSplit&quot;,&quot;flowId&quot;:&quot;Flow_ToAssign&quot;,&quot;targetId&quot;:&quot;Task_AssignOwner&quot;,&quot;label&quot;:&quot;&quot;,&quot;conditionExpr&quot;:&quot;&quot;,&quot;isDefault&quot;:false},{&quot;gatewayId&quot;:&quot;Gw_ParallelSplit&quot;,&quot;flowId&quot;:&quot;Flow_ToId&quot;,&quot;targetId&quot;:&quot;Task_IssueId&quot;,&quot;label&quot;:&quot;&quot;,&quot;conditionExpr&quot;:&quot;&quot;,&quot;isDefault&quot;:false},{&quot;gatewayId&quot;:&quot;Gw_ParallelJoin&quot;,&quot;flowId&quot;:&quot;Flow_ToPrep&quot;,&quot;targetId&quot;:&quot;Task_Prepare&quot;,&quot;label&quot;:&quot;&quot;,&quot;conditionExpr&quot;:&quot;&quot;,&quot;isDefault&quot;:false}],&quot;playback&quot;:{&quot;processId&quot;:&quot;Proc_Showcase&quot;,&quot;steps&quot;:[{&quot;stepIndex&quot;:0,&quot;action&quot;:&quot;start&quot;,&quot;activeNodes&quot;:[&quot;Start_Request&quot;],&quot;completedNodes&quot;:[],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:1,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Task_CreateSheet&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:2,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Task_ReviewRequest&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:3,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Task_Approval&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:4,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Gw_Approval&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;,&quot;Task_Approval&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:5,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Gw_ParallelSplit&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;,&quot;Task_Approval&quot;,&quot;Gw_Approval&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:6,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Task_AssignOwner&quot;,&quot;Task_IssueId&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;,&quot;Task_Approval&quot;,&quot;Gw_Approval&quot;,&quot;Gw_ParallelSplit&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:7,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Task_AssignOwner&quot;,&quot;Task_IssueId&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;,&quot;Task_Approval&quot;,&quot;Gw_Approval&quot;,&quot;Gw_ParallelSplit&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:8,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Task_IssueId&quot;,&quot;Gw_ParallelJoin&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;,&quot;Task_Approval&quot;,&quot;Gw_Approval&quot;,&quot;Gw_ParallelSplit&quot;,&quot;Task_AssignOwner&quot;],&quot;waitingNodes&quot;:[]},{&quot;stepIndex&quot;:9,&quot;action&quot;:&quot;flow&quot;,&quot;activeNodes&quot;:[&quot;Gw_ParallelJoin&quot;,&quot;Sub_DataReg&quot;],&quot;completedNodes&quot;:[&quot;Start_Request&quot;,&quot;Task_CreateSheet&quot;,&quot;Task_ReviewRequest&quot;,&quot;Task_Approval&quot;,&quot;Gw_Approval&quot;,&quot;Gw_ParallelSplit&quot;,&quot;Task_AssignOwner&quot;,&quot;Task_IssueId&quot;],&quot;waitingNodes&quot;:[]}],&quot;truncated&quot;:false},&quot;tourSteps&quot;:[{&quot;action&quot;:&quot;fit&quot;,&quot;target&quot;:null,&quot;durationMs&quot;:600},{&quot;action&quot;:&quot;focus&quot;,&quot;target&quot;:&quot;Lane_Intake&quot;,&quot;durationMs&quot;:900},{&quot;action&quot;:&quot;expand&quot;,&quot;target&quot;:&quot;Sub_DataReg&quot;,&quot;durationMs&quot;:450},{&quot;action&quot;:&quot;show-documentation&quot;,&quot;target&quot;:&quot;Task_CreateSheet&quot;,&quot;durationMs&quot;:1800},{&quot;action&quot;:&quot;hide-documentation&quot;,&quot;target&quot;:null,&quot;durationMs&quot;:300},{&quot;action&quot;:&quot;unfocus&quot;,&quot;target&quot;:null,&quot;durationMs&quot;:400},{&quot;action&quot;:&quot;fit&quot;,&quot;target&quot;:null,&quot;durationMs&quot;:600}]}</metadata><script type="application/ecmascript"><![CDATA[
+(function(){
+"use strict";
+var NS="http://www.w3.org/2000/svg";
+var XLINK="http://www.w3.org/1999/xlink";
+var cs=document.currentScript;
+var svg=(cs&&cs.closest&&cs.closest("svg"))||document.querySelector('svg[data-bpmn-instance='+"pages-zoom"+']');
+if(!svg||svg.__bpmnInit)return;
+svg.__bpmnInit=true;
+var metaEl=svg.querySelector("metadata.bpmn-mbt-data");
+if(!metaEl)return;
+var data;
+try{data=JSON.parse(metaEl.textContent||"{}");}catch(_){return;}
+var prefReduced=!!(data.reducedMotion||(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+var dur=prefReduced?1:(data.durationMs||350);
+var nodes=new Map();
+(data.nodes||[]).forEach(function(n){nodes.set(n.id,n);});
+var edges=new Map();
+(data.edges||[]).forEach(function(e){edges.set(e.id,e);});
+var state={
+  expanded:new Set(data.expanded||[]),
+  collapsedLanes:new Set(data.collapsedLanes||[]),
+  collapsedPools:new Set(data.collapsedPools||[]),
+  focusedLanes:new Set(data.focusedLanes||[]),
+  selectedId:null,
+  docId:null,
+  docPage:0,
+  zoom:1,
+  detailLevel:2,
+  detailLock:false,
+  vb:Object.assign({},data.viewport),
+  origVb:Object.assign({},data.viewport),
+  history:[Object.assign({},data.viewport)],
+  breadcrumbs:["Process"],
+  playing:false,
+  playIdx:0,
+  playSpeed:data.speed||1,
+  playTimer:null,
+  tourPlaying:false,
+  tourIdx:0,
+  tourTimer:null,
+  diffPhase:"after",
+  diffOnly:false,
+  diffIdx:0,
+  rafId:0,
+  gatewayOpen:null,
+  activeBranch:null
+};
+function el(tag,attrs,text){
+  var e=document.createElementNS(NS,tag);
+  if(attrs)for(var k in attrs)if(attrs[k]!=null)e.setAttribute(k,String(attrs[k]));
+  if(text!=null)e.textContent=String(text);
+  return e;
+}
+function clear(node){while(node&&node.firstChild)node.removeChild(node.firstChild);}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function ease(t){return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+function safeUrl(u){
+  if(!u||typeof u!=="string")return false;
+  var s=u.trim().toLowerCase();
+  if(s.startsWith("javascript:")||s.startsWith("data:")||s.startsWith("vbscript:")||s.startsWith("file:"))return false;
+  return s.startsWith("https://")||s.startsWith("http://")||s.startsWith("mailto:")||s.startsWith("#")||s.startsWith("/")||s.startsWith("./")||s.startsWith("../");
+}
+function setViewBox(v){
+  state.vb={x:v.x,y:v.y,width:Math.max(40,v.width),height:Math.max(40,v.height)};
+  svg.setAttribute("viewBox",[state.vb.x.toFixed(1),state.vb.y.toFixed(1),state.vb.width.toFixed(1),state.vb.height.toFixed(1)].join(" "));
+  state.zoom=state.origVb.width/state.vb.width;
+  if(data.semanticZoom&&!state.detailLock)updateSemanticZoom();
+  updateHud();
+}
+function animateViewBox(target,ms){
+  if(state.rafId){cancelAnimationFrame(state.rafId);state.rafId=0;}
+  var d=prefReduced?1:(ms||dur);
+  var start=Object.assign({},state.vb);
+  var t0=performance.now();
+  function step(now){
+    var p=clamp((now-t0)/d,0,1),k=ease(p);
+    setViewBox({
+      x:start.x+(target.x-start.x)*k,
+      y:start.y+(target.y-start.y)*k,
+      width:start.width+(target.width-start.width)*k,
+      height:start.height+(target.height-start.height)*k
+    });
+    if(p<1)state.rafId=requestAnimationFrame(step);
+    else state.rafId=0;
+  }
+  state.rafId=requestAnimationFrame(step);
+}
+function updateSemanticZoom(){
+  var th=data.zoomThresholds||[0.35,0.7,1.25,1.8];
+  var h=0.06,z=state.zoom,cur=state.detailLevel,next=cur;
+  if(z<th[0]-(cur===0?-h:h))next=0;
+  else if(z<th[1]-(cur<=1?-h:h))next=1;
+  else if(z<th[2]-(cur<=2?-h:h))next=2;
+  else if(z<th[3]-(cur<=3?-h:h))next=3;
+  else next=4;
+  if(next!==cur){
+    state.detailLevel=next;
+    svg.setAttribute("data-detail-level",String(next));
+    applyVisibility();
+  }
+}
+function ptOnBounds(b,t){
+  var cx=b.x+b.width/2,cy=b.y+b.height/2,dx=t.x-cx,dy=t.y-cy;
+  if(Math.abs(dx)*b.height>=Math.abs(dy)*b.width){
+    return dx>=0?{x:b.x+b.width,y:cy}:{x:b.x,y:cy};
+  }
+  return dy>=0?{x:cx,y:b.y+b.height}:{x:cx,y:b.y};
+}
+function ortho(s,e){
+  if(Math.abs(s.x-e.x)<1||Math.abs(s.y-e.y)<1)return [s,e];
+  var mx=(s.x+e.x)/2;
+  return [s,{x:mx,y:s.y},{x:mx,y:e.y},e];
+}
+function computeLayout(){
+  var hiddenBy=new Map();
+  var curBounds=new Map();
+  nodes.forEach(function(n){
+    var isSub=n.kind==="subprocess"||n.bpmnType==="bpmn:SubProcess"||n.bpmnType==="bpmn:Transaction";
+    if(isSub){
+      var exp=state.expanded.has(n.id);
+      curBounds.set(n.id,Object.assign({},exp?n.expandedBounds:n.collapsedBounds));
+      if(!exp){
+        var q=(n.children||[]).slice();
+        while(q.length){
+          var cid=q.shift();
+          if(!hiddenBy.has(cid)){
+            hiddenBy.set(cid,n.id);
+            var cn=nodes.get(cid);
+            if(cn&&cn.children)cn.children.forEach(function(g){q.push(g);});
+          }
+        }
+      }
+    }else{
+      curBounds.set(n.id,Object.assign({},n.expandedBounds));
+    }
+  });
+  var yShift=0;
+  (data.nodes||[]).forEach(function(n){
+    var isCP=n.kind==="pool"&&n.poolWithProcess&&state.collapsedPools.has(n.id);
+    var isCL=n.kind==="lane"&&state.collapsedLanes.has(n.id);
+    var b=curBounds.get(n.id);
+    if(isCP||isCL){
+      var origH=b.height;
+      curBounds.set(n.id,{x:b.x,y:b.y-yShift,width:b.width,height:36});
+      (data.nodes||[]).forEach(function(ch){
+        if(ch.id===n.id)return;
+        var belongs=isCL?(ch.laneId===n.id):(ch.poolId===n.id);
+        if(belongs)hiddenBy.set(ch.id,n.id);
+      });
+      if(origH>36)yShift+=(origH-36);
+    }else if(yShift>0&&!hiddenBy.has(n.id)){
+      curBounds.set(n.id,{x:b.x,y:b.y-yShift,width:b.width,height:b.height});
+    }
+  });
+  nodes.forEach(function(n){
+    if(n.attachedTo&&curBounds.has(n.attachedTo)){
+      var hb=curBounds.get(n.attachedTo),bb=curBounds.get(n.id);
+      var cx=clamp(bb.x,hb.x-bb.width/2,hb.x+hb.width-bb.width/2);
+      curBounds.set(n.id,{x:cx,y:hb.y+hb.height-bb.height/2,width:bb.width,height:bb.height});
+    }
+  });
+  return {hiddenBy:hiddenBy,curBounds:curBounds};
+}
+function applyVisibility(){
+  var layout=computeLayout();
+  var hiddenBy=layout.hiddenBy,curBounds=layout.curBounds;
+  var hasFocus=state.focusedLanes.size>0;
+  nodes.forEach(function(n){
+    var g=svg.querySelector('g[data-bpmn-id="'+CSS.escape(n.id)+'"]');
+    if(!g)return;
+    var hidden=hiddenBy.has(n.id);
+    if(data.semanticZoom&&!hidden&&n.detailLevel>state.detailLevel&&!state.expanded.has(n.parentScope||"")){
+      hidden=true;
+    }
+    if(state.diffOnly&&n.diffKind==="unchanged"&&n.kind!=="pool"&&n.kind!=="lane"){
+      g.style.opacity="0.15";
+    }else{
+      var dimmed=false;
+      if(hasFocus&&n.kind!=="pool"){
+        var inF=state.focusedLanes.has(n.id)||state.focusedLanes.has(n.laneId||"")||state.focusedLanes.has(n.poolId||"");
+        dimmed=!inF;
+      }
+      if(state.activeBranch&&!state.activeBranch.nodes.has(n.id)&&n.kind!=="pool"&&n.kind!=="lane"){
+        dimmed=true;
+      }
+      g.style.opacity=hidden?"0":(dimmed?"0.22":"1");
+    }
+    g.style.display=hidden?"none":"";
+    var b=curBounds.get(n.id),ob=n.expandedBounds;
+    var frame=g.querySelector(".bpmn-frame");
+    if(frame&&b){
+      if(frame.tagName==="rect"){
+        frame.setAttribute("x",b.x);
+        frame.setAttribute("y",b.y);
+        frame.setAttribute("width",b.width);
+        frame.setAttribute("height",b.height);
+      }
+      var dx=b.x-ob.x,dy=b.y-ob.y;
+      if(frame.tagName!=="rect"&&(Math.abs(dx)>0.5||Math.abs(dy)>0.5)){
+        g.setAttribute("transform","translate("+dx.toFixed(1)+","+dy.toFixed(1)+")");
+      }else if(frame.tagName!=="rect"){
+        g.removeAttribute("transform");
+      }
+    }
+    var tgl=g.querySelector(".bpmn-toggle");
+    if(tgl){
+      var isSub=n.kind==="subprocess"||n.bpmnType==="bpmn:SubProcess"||n.bpmnType==="bpmn:Transaction";
+      var isExp=isSub?state.expanded.has(n.id):!(state.collapsedLanes.has(n.id)||state.collapsedPools.has(n.id));
+      tgl.setAttribute("aria-expanded",isExp?"true":"false");
+      var sym=tgl.querySelector("text");
+      if(sym)sym.textContent=isExp?"\u2212":"+";
+    }
+    var badge=g.querySelector(".bpmn-count-badge");
+    if(badge){
+      var isSub2=n.kind==="subprocess"||n.bpmnType==="bpmn:SubProcess"||n.bpmnType==="bpmn:Transaction";
+      var isCol=isSub2?!state.expanded.has(n.id):(state.collapsedLanes.has(n.id)||state.collapsedPools.has(n.id));
+      badge.style.display=isCol?"":"none";
+    }
+  });
+  edges.forEach(function(e){
+    var g=svg.querySelector('g[data-bpmn-edge="'+CSS.escape(e.id)+'"]');
+    if(!g)return;
+    var sp=hiddenBy.get(e.sourceId||""),tp=hiddenBy.get(e.targetId||"");
+    if(sp&&tp&&sp===tp){
+      g.style.display="none";
+      return;
+    }
+    g.style.display="";
+    var effS=sp||e.sourceId,effT=tp||e.targetId;
+    var line=g.querySelector("polyline,path.bpmn-edge-path");
+    if(line&&(sp||tp||state.collapsedLanes.size>0||state.collapsedPools.size>0)){
+      var sb=curBounds.get(effS),tb=curBounds.get(effT);
+      if(sb&&tb){
+        var pts=ortho(ptOnBounds(sb,{x:tb.x+tb.width/2,y:tb.y+tb.height/2}),ptOnBounds(tb,{x:sb.x+sb.width/2,y:sb.y+sb.height/2}));
+        var pstr=pts.map(function(p){return p.x.toFixed(1)+","+p.y.toFixed(1);}).join(" ");
+        if(line.tagName==="polyline")line.setAttribute("points",pstr);
+      }
+    }else if(line&&e.points&&line.tagName==="polyline"){
+      line.setAttribute("points",e.points.map(function(p){return p.x.toFixed(1)+","+p.y.toFixed(1);}).join(" "));
+    }
+    var dimE=false;
+    if(state.activeBranch&&!state.activeBranch.edges.has(e.id))dimE=true;
+    if(hasFocus){
+      var sn=nodes.get(e.sourceId||""),tn=nodes.get(e.targetId||"");
+      var sf=sn&&(state.focusedLanes.has(sn.laneId||"")||state.focusedLanes.has(sn.id));
+      var tf=tn&&(state.focusedLanes.has(tn.laneId||"")||state.focusedLanes.has(tn.id));
+      if(!sf&&!tf)dimE=true;
+    }
+    g.style.opacity=dimE?"0.18":"1";
+  });
+}
+function toggleNode(id){
+  var n=nodes.get(id);
+  if(!n)return;
+  var isSub=n.kind==="subprocess"||n.bpmnType==="bpmn:SubProcess"||n.bpmnType==="bpmn:Transaction";
+  if(isSub){
+    if(state.expanded.has(id))state.expanded.delete(id);
+    else state.expanded.add(id);
+  }else if(n.kind==="lane"){
+    if(state.collapsedLanes.has(id))state.collapsedLanes.delete(id);
+    else state.collapsedLanes.add(id);
+  }else if(n.kind==="pool"&&n.poolWithProcess){
+    if(state.collapsedPools.has(id))state.collapsedPools.delete(id);
+    else state.collapsedPools.add(id);
+  }
+  applyVisibility();
+}
+function expandAll(){
+  nodes.forEach(function(n){
+    if(n.kind==="subprocess"||n.bpmnType==="bpmn:SubProcess"||n.bpmnType==="bpmn:Transaction")state.expanded.add(n.id);
+  });
+  state.collapsedLanes.clear();
+  state.collapsedPools.clear();
+  applyVisibility();
+}
+function collapseAll(){
+  state.expanded.clear();
+  applyVisibility();
+}
+function wrapLines(text,maxChars){
+  var lines=[],paras=String(text||"").split("\n");
+  paras.forEach(function(p){
+    var cur="",w=0;
+    for(var i=0;i<p.length;i++){
+      var ch=p[i],cw=ch.charCodeAt(0)>255?2:1;
+      if(w+cw>maxChars&&cur.length>0){lines.push(cur);cur=ch;w=cw;}
+      else{cur+=ch;w+=cw;}
+    }
+    if(cur.length>0)lines.push(cur);
+  });
+  return lines;
+}
+var overlayLayer=svg.querySelector(".bpmn-overlay-layer")||svg.appendChild(el("g",{"class":"bpmn-overlay-layer"}));
+var tokenLayer=svg.querySelector(".bpmn-token-layer")||svg.appendChild(el("g",{"class":"bpmn-token-layer"}));
+var hudLayer=svg.querySelector(".bpmn-hud-layer")||svg.appendChild(el("g",{"class":"bpmn-hud-layer"}));
+function closeOverlays(){state.docId=null;state.gatewayOpen=null;clear(overlayLayer);}
+function showDocPanel(id){
+  var n=nodes.get(id);
+  if(!n)return;
+  state.docId=id;
+  state.selectedId=id;
+  clear(overlayLayer);
+  var pw=Math.min(340,state.vb.width*0.42),ph=Math.min(360,state.vb.height*0.84);
+  var px=state.vb.x+state.vb.width-pw-12,py=state.vb.y+44;
+  var panel=el("g",{"class":"bpmn-doc-panel","data-doc-target":id,"role":"dialog","aria-label":n.label||n.id});
+  panel.appendChild(el("rect",{x:px,y:py,width:pw,height:ph,rx:8,fill:"#ffffff",stroke:"#1e3a5f","stroke-width":1.5,opacity:"0.98"}));
+  panel.appendChild(el("rect",{x:px,y:py,width:pw,height:34,rx:8,fill:"#1e3a5f"}));
+  panel.appendChild(el("text",{x:px+12,y:py+22,fill:"#ffffff","font-weight":"700","font-size":13},((n.label||n.id)+"").slice(0,28)));
+  var closeBtn=el("g",{"class":"bpmn-btn",tabindex:"0",role:"button","aria-label":"Close",style:"cursor:pointer"});
+  closeBtn.appendChild(el("rect",{x:px+pw-30,y:py+5,width:24,height:24,rx:4,fill:"#334155"}));
+  closeBtn.appendChild(el("text",{x:px+pw-18,y:py+21,fill:"#ffffff","text-anchor":"middle","font-size":13},"\u00d7"));
+  closeBtn.addEventListener("click",function(ev){ev.stopPropagation();closeOverlays();});
+  panel.appendChild(closeBtn);
+  var rows=[];
+  rows.push("ID: "+n.id+" ("+n.bpmnType.replace("bpmn:","")+")");
+  if(n.meta&&n.meta.department)rows.push("Department: "+n.meta.department);
+  if(n.meta&&n.meta.assignee)rows.push("Assignee: "+n.meta.assignee);
+  if(n.meta&&n.meta.documentation)wrapLines(n.meta.documentation,36).forEach(function(l){rows.push(l);});
+  if(n.meta&&n.meta.procedures&&n.meta.procedures.length){
+    rows.push("--- Procedures ---");
+    n.meta.procedures.forEach(function(s,idx){wrapLines((idx+1)+". "+s,36).forEach(function(l){rows.push(l);});});
+  }
+  if(n.meta&&n.meta.inputs&&n.meta.inputs.length)rows.push("Inputs: "+n.meta.inputs.join(", "));
+  if(n.meta&&n.meta.outputs&&n.meta.outputs.length)rows.push("Outputs: "+n.meta.outputs.join(", "));
+  if(n.meta&&n.meta.systems&&n.meta.systems.length)rows.push("Systems: "+n.meta.systems.join(", "));
+  if(n.meta&&n.meta.forms&&n.meta.forms.length)rows.push("Forms: "+n.meta.forms.join(", "));
+  if(n.meta&&n.meta.notes&&n.meta.notes.length)n.meta.notes.forEach(function(nt){wrapLines("Note: "+nt,36).forEach(function(l){rows.push(l);});});
+  var perPage=Math.max(6,Math.floor((ph-100)/16));
+  var maxPage=Math.max(0,Math.ceil(rows.length/perPage)-1);
+  state.docPage=clamp(state.docPage,0,maxPage);
+  var slice=rows.slice(state.docPage*perPage,(state.docPage+1)*perPage);
+  var ty=py+52;
+  slice.forEach(function(line){
+    panel.appendChild(el("text",{x:px+12,y:ty,fill:"#1e293b","font-size":11},line));
+    ty+=16;
+  });
+  if(n.meta&&n.meta.links&&n.meta.links.length){
+    ty+=4;
+    n.meta.links.forEach(function(lnk){
+      if(!safeUrl(lnk.href))return;
+      var a=el("a",{href:lnk.href,target:"_blank",rel:"noopener noreferrer"});
+      a.setAttributeNS(XLINK,"xlink:href",lnk.href);
+      a.appendChild(el("text",{x:px+12,y:ty,fill:"#2563eb","text-decoration":"underline","font-size":11},"\u2197 "+(lnk.label||lnk.href)));
+      panel.appendChild(a);
+      ty+=16;
+    });
+  }
+  if(maxPage>0){
+    var prevB=el("g",{style:"cursor:pointer"});
+    prevB.appendChild(el("rect",{x:px+12,y:py+ph-28,width:54,height:20,rx:4,fill:"#e2e8f0"}));
+    prevB.appendChild(el("text",{x:px+39,y:py+ph-14,fill:"#1e293b","text-anchor":"middle","font-size":10},"Prev"));
+    prevB.addEventListener("click",function(ev){ev.stopPropagation();state.docPage=Math.max(0,state.docPage-1);showDocPanel(id);});
+    panel.appendChild(prevB);
+    var nextB=el("g",{style:"cursor:pointer"});
+    nextB.appendChild(el("rect",{x:px+74,y:py+ph-28,width:54,height:20,rx:4,fill:"#e2e8f0"}));
+    nextB.appendChild(el("text",{x:px+101,y:py+ph-14,fill:"#1e293b","text-anchor":"middle","font-size":10},"Next"));
+    nextB.addEventListener("click",function(ev){ev.stopPropagation();state.docPage=Math.min(maxPage,state.docPage+1);showDocPanel(id);});
+    panel.appendChild(nextB);
+  }
+  overlayLayer.appendChild(panel);
+}
+function highlightBranch(gatewayId,flowId){
+  var bNodes=new Set([gatewayId]),bEdges=new Set([flowId]);
+  var edge=edges.get(flowId);
+  if(edge&&edge.targetId){
+    var q=[edge.targetId];
+    while(q.length){
+      var cur=q.shift();
+      if(bNodes.has(cur))continue;
+      bNodes.add(cur);
+      edges.forEach(function(e){
+        if(e.sourceId===cur&&!bEdges.has(e.id)){
+          bEdges.add(e.id);
+          if(e.targetId)q.push(e.targetId);
+        }
+      });
+    }
+  }
+  state.activeBranch={gatewayId:gatewayId,flowId:flowId,nodes:bNodes,edges:bEdges};
+  applyVisibility();
+}
+function showGatewayPicker(gwId){
+  var branches=(data.branches||[]).filter(function(b){return b.gatewayId===gwId;});
+  if(!branches.length)return;
+  clear(overlayLayer);
+  state.gatewayOpen=gwId;
+  var gw=nodes.get(gwId);
+  var px=gw.expandedBounds.x+gw.expandedBounds.width+8,py=gw.expandedBounds.y;
+  var box=el("g",{"class":"bpmn-branch-picker"});
+  box.appendChild(el("rect",{x:px,y:py,width:200,height:36+branches.length*26,rx:6,fill:"#ffffff",stroke:"#2563eb","stroke-width":1.5}));
+  box.appendChild(el("text",{x:px+10,y:py+18,fill:"#1e3a5f","font-weight":"700","font-size":11},"Select branch"));
+  branches.forEach(function(br,i){
+    var row=el("g",{style:"cursor:pointer"});
+    row.appendChild(el("rect",{x:px+8,y:py+26+i*24,width:184,height:20,rx:4,fill:"#eff6ff"}));
+    row.appendChild(el("text",{x:px+14,y:py+40+i*24,fill:"#1d4ed8","font-size":10},(br.label||br.conditionExpr||br.flowId).slice(0,26)));
+    row.addEventListener("click",function(ev){ev.stopPropagation();highlightBranch(gwId,br.flowId);closeOverlays();});
+    box.appendChild(row);
+  });
+  overlayLayer.appendChild(box);
+}
+function renderPlaybackStep(idx){
+  var steps=(data.playback&&data.playback.steps)||[];
+  clear(tokenLayer);
+  svg.querySelectorAll("[data-play-state]").forEach(function(n){n.removeAttribute("data-play-state");});
+  if(!steps.length)return;
+  state.playIdx=clamp(idx,0,steps.length-1);
+  var st=steps[state.playIdx];
+  (st.completedNodes||[]).forEach(function(id){
+    var g=svg.querySelector('g[data-bpmn-id="'+CSS.escape(id)+'"]');
+    if(g)g.setAttribute("data-play-state","completed");
+  });
+  (st.waitingNodes||[]).forEach(function(id){
+    var g=svg.querySelector('g[data-bpmn-id="'+CSS.escape(id)+'"]');
+    if(g)g.setAttribute("data-play-state","waiting");
+  });
+  (st.activeNodes||[]).forEach(function(id){
+    var g=svg.querySelector('g[data-bpmn-id="'+CSS.escape(id)+'"]');
+    if(g)g.setAttribute("data-play-state","active");
+    var n=nodes.get(id);
+    if(n){
+      var cx=n.expandedBounds.x+n.expandedBounds.width/2,cy=n.expandedBounds.y+n.expandedBounds.height/2;
+      tokenLayer.appendChild(el("circle",{cx:cx,cy:cy,r:7,fill:"#2563eb",stroke:"#ffffff","stroke-width":2,"class":"bpmn-token"}));
+    }
+  });
+  updateHud();
+}
+function stopPlayback(){state.playing=false;if(state.playTimer){clearInterval(state.playTimer);state.playTimer=null;}updateHud();}
+function togglePlayback(){
+  var steps=(data.playback&&data.playback.steps)||[];
+  if(!steps.length)return;
+  if(state.playing){stopPlayback();return;}
+  state.playing=true;
+  if(state.playIdx>=steps.length-1)state.playIdx=0;
+  renderPlaybackStep(state.playIdx);
+  state.playTimer=setInterval(function(){
+    if(state.playIdx+1<steps.length){renderPlaybackStep(state.playIdx+1);}
+    else if(data.repeat){renderPlaybackStep(0);}
+    else{stopPlayback();}
+  },Math.max(150,Math.round(700/state.playSpeed)));
+  updateHud();
+}
+function runTourStep(idx){
+  var steps=data.tourSteps||[];
+  if(!steps.length)return;
+  state.tourIdx=clamp(idx,0,steps.length-1);
+  var s=steps[state.tourIdx];
+  if(s.action==="fit")animateViewBox(state.origVb,s.durationMs);
+  else if(s.action==="focus"&&s.target){state.focusedLanes=new Set([s.target]);applyVisibility();}
+  else if(s.action==="unfocus"){state.focusedLanes.clear();applyVisibility();}
+  else if(s.action==="expand"&&s.target){state.expanded.add(s.target);applyVisibility();}
+  else if(s.action==="collapse"&&s.target){state.expanded.delete(s.target);applyVisibility();}
+  else if(s.action==="show-documentation"&&s.target){showDocPanel(s.target);}
+  else if(s.action==="hide-documentation"){closeOverlays();}
+  else if(s.action==="zoom"&&s.target&&nodes.has(s.target)){
+    var b=nodes.get(s.target).expandedBounds;
+    animateViewBox({x:b.x-40,y:b.y-40,width:b.width+80,height:b.height+80},s.durationMs);
+  }
+  updateHud();
+}
+function updateHud(){
+  clear(hudLayer);
+  var x0=state.vb.x+8,y0=state.vb.y+8;
+  var scale=state.vb.width/Math.max(1,state.origVb.width);
+  var bar=el("g",{"class":"bpmn-toolbar",transform:"translate("+x0.toFixed(1)+","+y0.toFixed(1)+") scale("+scale.toFixed(4)+")"});
+  var bx=0;
+  function addBtn(label,aria,fn,active){
+    var w=Math.max(28,label.length*7+14);
+    var b=el("g",{"class":"bpmn-hud-btn",tabindex:"0",role:"button","aria-label":aria,style:"cursor:pointer"});
+    b.appendChild(el("rect",{x:bx,y:0,width:w,height:24,rx:5,fill:active?"#2563eb":"#f8fafc",stroke:"#94a3b8","stroke-width":1}));
+    b.appendChild(el("text",{x:bx+w/2,y:16,fill:active?"#ffffff":"#0f172a","text-anchor":"middle","font-size":11,"font-weight":"600"},label));
+    b.addEventListener("click",function(ev){ev.stopPropagation();fn();});
+    b.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();fn();}});
+    bar.appendChild(b);
+    bx+=w+5;
+  }
+  addBtn("+","Zoom in",function(){animateViewBox({x:state.vb.x+state.vb.width*0.1,y:state.vb.y+state.vb.height*0.1,width:state.vb.width*0.8,height:state.vb.height*0.8},220);});
+  addBtn("\u2212","Zoom out",function(){animateViewBox({x:state.vb.x-state.vb.width*0.125,y:state.vb.y-state.vb.height*0.125,width:state.vb.width*1.25,height:state.vb.height*1.25},220);});
+  addBtn("Fit","Reset view",function(){state.focusedLanes.clear();state.activeBranch=null;applyVisibility();animateViewBox(state.origVb,260);});
+  addBtn("Expand","Expand all",expandAll);
+  addBtn("Collapse","Collapse all",collapseAll);
+  if(data.playback&&data.playback.steps&&data.playback.steps.length){
+    addBtn(state.playing?"Pause":"Play","Toggle playback",togglePlayback,state.playing);
+    addBtn("Step","Next step",function(){stopPlayback();renderPlaybackStep((state.playIdx+1)%data.playback.steps.length);});
+  }
+  if(data.semanticZoom){
+    addBtn("L"+state.detailLevel+(state.detailLock?"*":""),"Toggle detail lock",function(){state.detailLock=!state.detailLock;updateHud();},state.detailLock);
+  }
+  if(data.tourSteps&&data.tourSteps.length){
+    addBtn("Tour "+(state.tourIdx+1)+"/"+data.tourSteps.length,"Next tour step",function(){runTourStep((state.tourIdx+1)%data.tourSteps.length);});
+  }
+  hudLayer.appendChild(bar);
+}
+svg.addEventListener("click",function(ev){
+  var tgl=ev.target.closest&&ev.target.closest(".bpmn-toggle");
+  if(tgl){
+    ev.stopPropagation();
+    var tid=tgl.getAttribute("data-toggle-id");
+    if(tid)toggleNode(tid);
+    return;
+  }
+  var nodeG=ev.target.closest&&ev.target.closest("g[data-bpmn-id]");
+  if(nodeG){
+    var id=nodeG.getAttribute("data-bpmn-id");
+    var n=nodes.get(id);
+    if(!n)return;
+    if(n.kind==="gateway"&&(data.branches||[]).some(function(b){return b.gatewayId===id;})){
+      showGatewayPicker(id);
+    }else if(n.kind==="lane"){
+      if(state.focusedLanes.has(id))state.focusedLanes.delete(id);
+      else{state.focusedLanes.clear();state.focusedLanes.add(id);}
+      applyVisibility();
+    }else if(data.includeDocumentation){
+      state.docPage=0;
+      showDocPanel(id);
+    }
+    return;
+  }
+  closeOverlays();
+});
+svg.addEventListener("wheel",function(ev){
+  if(!ev.ctrlKey&&!data.semanticZoom)return;
+  ev.preventDefault();
+  var rect=svg.getBoundingClientRect();
+  var rx=(ev.clientX-rect.left)/Math.max(1,rect.width);
+  var ry=(ev.clientY-rect.top)/Math.max(1,rect.height);
+  var factor=ev.deltaY>0?1.15:0.87;
+  var nw=clamp(state.vb.width*factor,state.origVb.width*0.18,state.origVb.width*4);
+  var nh=clamp(state.vb.height*factor,state.origVb.height*0.18,state.origVb.height*4);
+  var nx=state.vb.x+(state.vb.width-nw)*rx;
+  var ny=state.vb.y+(state.vb.height-nh)*ry;
+  setViewBox({x:nx,y:ny,width:nw,height:nh});
+},{passive:false});
+var drag=null;
+svg.addEventListener("pointerdown",function(ev){
+  if(ev.target.closest&&ev.target.closest(".bpmn-hud-btn,.bpmn-toggle,.bpmn-doc-panel,.bpmn-branch-picker"))return;
+  drag={x:ev.clientX,y:ev.clientY,vb:Object.assign({},state.vb)};
+});
+svg.addEventListener("pointermove",function(ev){
+  if(!drag)return;
+  var rect=svg.getBoundingClientRect();
+  var dx=(ev.clientX-drag.x)*(drag.vb.width/Math.max(1,rect.width));
+  var dy=(ev.clientY-drag.y)*(drag.vb.height/Math.max(1,rect.height));
+  if(Math.abs(dx)>2||Math.abs(dy)>2)setViewBox({x:drag.vb.x-dx,y:drag.vb.y-dy,width:drag.vb.width,height:drag.vb.height});
+});
+svg.addEventListener("pointerup",function(){drag=null;});
+svg.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape")closeOverlays();
+  else if(ev.key==="0")animateViewBox(state.origVb,240);
+  else if(ev.key==="+"||ev.key==="=")animateViewBox({x:state.vb.x+state.vb.width*0.1,y:state.vb.y+state.vb.height*0.1,width:state.vb.width*0.8,height:state.vb.height*0.8},200);
+  else if(ev.key==="-")animateViewBox({x:state.vb.x-state.vb.width*0.125,y:state.vb.y-state.vb.height*0.125,width:state.vb.width*1.25,height:state.vb.height*1.25},200);
+});
+applyVisibility();
+updateHud();
+})();
+]]></script></svg>

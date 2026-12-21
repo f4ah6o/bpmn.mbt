@@ -566,6 +566,43 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
           ),
         ),
       )
+    "renderSvgWithOptions" => {
+      let opts = @bpmn.parse_svg_options_json(@schema.get(args, "options"))
+      json(@bpmn.render_svg_with_options(document(args), options=opts))
+    }
+    "renderAnimatedSvg" => {
+      let opts = @bpmn.parse_svg_options_json(@schema.get(args, "options"))
+      json(@bpmn.render_animated_svg(document(args), options=opts))
+    }
+    "renderInteractiveSvg" => {
+      let opts = @bpmn.parse_svg_options_json(@schema.get(args, "options"))
+      json(@bpmn.render_interactive_svg(document(args), options=opts))
+    }
+    "renderSimulationSvg" => {
+      let opts = @bpmn.parse_svg_options_json(@schema.get(args, "options"))
+      json(@bpmn.render_simulation_svg(document(args), options=opts))
+    }
+    "renderDiffSvg" => {
+      let opts = @bpmn.parse_svg_options_json(@schema.get(args, "options"))
+      json(
+        @bpmn.render_diff_svg(
+          parse_document(@schema.get(args, "before")),
+          parse_document(@schema.get(args, "after")),
+          options=opts,
+        ),
+      )
+    }
+    "buildScene" => {
+      let opts = @bpmn.parse_svg_options_json(@schema.get(args, "options"))
+      json(@bpmn.build_scene(document(args), options=opts))
+    }
+    "planTransition" => {
+      let opts_a = @bpmn.parse_svg_options_json(@schema.get(args, "optionsA"))
+      let opts_b = @bpmn.parse_svg_options_json(@schema.get(args, "optionsB"))
+      let scene_a = @bpmn.build_scene(document(args), options=opts_a)
+      let scene_b = @bpmn.build_scene(document(args), options=opts_b)
+      json(@bpmn.plan_transition(scene_a, scene_b, options=opts_b.animation))
+    }
     "renderComparisonSvg" =>
       json(
         @bpmn.render_comparison_svg(

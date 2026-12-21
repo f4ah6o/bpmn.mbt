@@ -15,10 +15,33 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 }
 
 ///|
-fn usage() -> Int32 {
-  err(
-    "Usage: bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict] | compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE] [--effort FILE] [--monthly-volume N] [--hourly-rate N] [--currency CODE] [--format json|md|svg] [--no-label-match] | normalize [--interoperable] FILE | lint FILE [recommended|correctness] | layout FILE [--regenerate ROOT_ID] | render FILE [DIAGRAM_ID] | diff [--xml|--di-identity] BEFORE AFTER | inspect FILE",
+fn help_text() -> String {
+  (
+    #|Usage:
+    #|  bpmn render FILE [DIAGRAM_ID] [--animation static|autoplay|interactive]
+    #|    [--kind expand-collapse|process-playback|path-highlight|diff|semantic-zoom|guided-tour]
+    #|    [--expand ID] [--collapse-all] [--expand-depth N]
+    #|    [--collapse-lane ID] [--collapse-pool ID]
+    #|    [--focus-lane ID] [--focus-element ID] [--dim-others] [--collapse-others]
+    #|    [--playback] [--scenario FILE] [--metadata FILE] [--tour FILE]
+    #|    [--semantic-zoom] [--duration MS] [--speed N] [--repeat|--no-repeat]
+    #|    [--reduced-motion] [--no-links]
+    #|  bpmn diff BEFORE AFTER [--xml|--di-identity|--format json|svg]
+    #|    [--animation static|autoplay|interactive] [--duration MS] [--speed N]
+    #|    [--repeat|--no-repeat] [--reduced-motion]
+    #|  bpmn (lint|fmt|render) FILE --profile business-flow [--view-config FILE] [--strict]
+    #|  bpmn compare AS_IS TO_BE [--as-is-config FILE] [--to-be-config FILE] [--mapping FILE]
+    #|    [--effort FILE] [--monthly-volume N] [--hourly-rate N] [--currency CODE]
+    #|    [--format json|md|svg] [--no-label-match]
+    #|  bpmn normalize [--interoperable] FILE
+    #|  bpmn lint FILE [recommended|correctness]
+    #|  bpmn layout FILE [--regenerate ROOT_ID]
+    #|  bpmn inspect FILE
   )
+}
+
+fn usage() -> Int32 {
+  err(help_text())
   2
 }
 
@@ -31,6 +54,191 @@ fn read(path : String) -> @bpmn.Document raise {
 
 ///|
 fn run(args : Array[String]) -> Int32 raise {
+  if args.length() == 1 && (args[0] == "--help" || args[0] == "-h") {
+    println(help_text())
+    return 0
+  }
+  if args.length() >= 3 && args[0] == "render" && !args.contains("--profile") {
+    let mut has_flag = false
+    for idx in 2..<args.length() {
+      if args[idx].has_prefix("--") {
+        has_flag = true
+        break
+      }
+    }
+    if has_flag {
+      let opts : Map[String, Json] = Map([])
+      let anim : Map[String, Json] = Map([])
+      let expanded : Array[Json] = []
+      let collapsed_lanes : Array[Json] = []
+      let collapsed_pools : Array[Json] = []
+      let focused_lanes : Array[Json] = []
+      let focused_elements : Array[Json] = []
+      let mut i = 2
+      while i < args.length() {
+        match args[i] {
+          "--animation" if i + 1 < args.length() => {
+            opts["mode"] = Json::string(args[i + 1])
+            i += 2
+          }
+          "--kind" if i + 1 < args.length() => {
+            anim["kind"] = Json::string(args[i + 1])
+            i += 2
+          }
+          "--expand" if i + 1 < args.length() => {
+            expanded.push(Json::string(args[i + 1]))
+            i += 2
+          }
+          "--collapse-all" => {
+            opts["collapseAll"] = Json::boolean(true)
+            i += 1
+          }
+          "--expand-depth" if i + 1 < args.length() => {
+            opts["expandDepth"] = @json.parse(args[i + 1])
+            i += 2
+          }
+          "--collapse-lane" if i + 1 < args.length() => {
+            collapsed_lanes.push(Json::string(args[i + 1]))
+            i += 2
+          }
+          "--collapse-pool" if i + 1 < args.length() => {
+            collapsed_pools.push(Json::string(args[i + 1]))
+            i += 2
+          }
+          "--focus-lane" if i + 1 < args.length() => {
+            focused_lanes.push(Json::string(args[i + 1]))
+            i += 2
+          }
+          "--focus-element" if i + 1 < args.length() => {
+            focused_elements.push(Json::string(args[i + 1]))
+            i += 2
+          }
+          "--dim-others" => {
+            opts["dimOthers"] = Json::boolean(true)
+            i += 1
+          }
+          "--collapse-others" => {
+            opts["collapseOthers"] = Json::boolean(true)
+            i += 1
+          }
+          "--playback" => {
+            opts["playback"] = Json::boolean(true)
+            if !anim.contains("kind") {
+              anim["kind"] = Json::string("process-playback")
+            }
+            i += 1
+          }
+          "--scenario" if i + 1 < args.length() => {
+            opts["scenario"] = @json.parse(@fs.read_file_to_string(args[i + 1]))
+            i += 2
+          }
+          "--metadata" if i + 1 < args.length() => {
+            opts["metadata"] = @json.parse(@fs.read_file_to_string(args[i + 1]))
+            i += 2
+          }
+          "--tour" if i + 1 < args.length() => {
+            opts["tour"] = @json.parse(@fs.read_file_to_string(args[i + 1]))
+            if !anim.contains("kind") {
+              anim["kind"] = Json::string("guided-tour")
+            }
+            i += 2
+          }
+          "--semantic-zoom" => {
+            opts["semanticZoom"] = Json::boolean(true)
+            i += 1
+          }
+          "--duration" if i + 1 < args.length() => {
+            anim["duration"] = @json.parse(args[i + 1])
+            i += 2
+          }
+          "--speed" if i + 1 < args.length() => {
+            anim["speed"] = @json.parse(args[i + 1])
+            i += 2
+          }
+          "--repeat" => {
+            anim["repeat"] = Json::boolean(true)
+            i += 1
+          }
+          "--no-repeat" => {
+            anim["repeat"] = Json::boolean(false)
+            i += 1
+          }
+          "--reduced-motion" => {
+            anim["reducedMotion"] = Json::boolean(true)
+            i += 1
+          }
+          "--no-links" => {
+            opts["enableExternalLinks"] = Json::boolean(false)
+            i += 1
+          }
+          arg if !arg.has_prefix("--") && !opts.contains("diagramId") => {
+            opts["diagramId"] = Json::string(arg)
+            i += 1
+          }
+          _ => return usage()
+        }
+      }
+      if expanded.length() > 0 { opts["expanded"] = Json::array(expanded) }
+      if collapsed_lanes.length() > 0 { opts["collapsedLanes"] = Json::array(collapsed_lanes) }
+      if collapsed_pools.length() > 0 { opts["collapsedPools"] = Json::array(collapsed_pools) }
+      if focused_lanes.length() > 0 { opts["focusedLanes"] = Json::array(focused_lanes) }
+      if focused_elements.length() > 0 { opts["focusedElements"] = Json::array(focused_elements) }
+      if anim.length() > 0 { opts["animation"] = Json::object(anim) }
+      let doc = read(args[1])
+      let parsed_opts = @bpmn.parse_svg_options_json(Json::object(opts))
+      println(@bpmn.render_svg_with_options(doc, options=parsed_opts))
+      return 0
+    }
+  }
+  if args.length() >= 4 && args[0] == "diff" && args.contains("--format") {
+    let mut format = "json"
+    let opts : Map[String, Json] = Map([])
+    let anim : Map[String, Json] = Map([])
+    let mut i = 3
+    while i < args.length() {
+      match args[i] {
+        "--format" if i + 1 < args.length() && ["json", "svg"].contains(args[i + 1]) => {
+          format = args[i + 1]
+          i += 2
+        }
+        "--animation" if i + 1 < args.length() => {
+          opts["mode"] = Json::string(args[i + 1])
+          i += 2
+        }
+        "--duration" if i + 1 < args.length() => {
+          anim["duration"] = @json.parse(args[i + 1])
+          i += 2
+        }
+        "--speed" if i + 1 < args.length() => {
+          anim["speed"] = @json.parse(args[i + 1])
+          i += 2
+        }
+        "--repeat" => {
+          anim["repeat"] = Json::boolean(true)
+          i += 1
+        }
+        "--no-repeat" => {
+          anim["repeat"] = Json::boolean(false)
+          i += 1
+        }
+        "--reduced-motion" => {
+          anim["reducedMotion"] = Json::boolean(true)
+          i += 1
+        }
+        _ => return usage()
+      }
+    }
+    if anim.length() > 0 { opts["animation"] = Json::object(anim) }
+    let before = read(args[1])
+    let after = read(args[2])
+    if format == "svg" {
+      let parsed_opts = @bpmn.parse_svg_options_json(Json::object(opts))
+      println(@bpmn.render_diff_svg(before, after, options=parsed_opts))
+    } else {
+      println(@json.ToJson::to_json(@bpmn.diff(before, after)).stringify())
+    }
+    return 0
+  }
   if args.length() >= 3 &&
     ["lint", "fmt", "render"].contains(args[0]) &&
     args.contains("--profile") {
