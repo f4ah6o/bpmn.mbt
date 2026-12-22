@@ -1,4 +1,4 @@
-import { BusinessFlow, Profile } from './business-flow';
+import { BusinessComparison, BusinessFlow, Profile } from './business-flow';
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bpmn } from '../../dist/bindings/js.mjs';
@@ -930,7 +930,7 @@ function Compare() {
       </section>)}
     </div>
     {error && <p role="alert" class="error">{error}</p>}
-    {business && <div class="compare-files">{files.map((doc,i)=>doc ? <BusinessFlow key={i+names[i]} doc={doc}/> : <div key={i}/>)}</div>}
+    {business && files[0] && files[1] ? <BusinessComparison before={files[0]} after={files[1]}/> : business && <div class="compare-files">{files.map((doc,i)=>doc ? <BusinessFlow key={i+names[i]} doc={doc}/> : <div key={i}/>)}</div>}
     {result && <>
       <div class="summary-row">
         {Object.entries(result).map(([key, changes]) =>

@@ -113,6 +113,43 @@ const view = bpmn.formatView(doc, options);
 const svg = bpmn.renderView(doc, options);
 ```
 
+### Comparing vertical views
+
+In **Compare**, load both files and select **Business Flow**. Use the highlight,
+alignment and expansion controls independently. Matching numbers identify the
+same row on each side. Added elements appear in green, removed elements in red
+and modified elements in amber. Data associations follow their object's color.
+
+```js
+const result = bpmn.compareViews({ xml: first }, { xml: second }, {
+  before: options, after: options, align: true
+});
+const { before, after, changes, matches, guides } = result;
+```
+
+Both JavaScript and Wasm bindings share this comparison layer. It matches IDs
+within each category, then unique normalized names within a role, then unique
+names across roles. Paper, electronic, unspecified objects and stores are
+separate categories. A medium transition produces a removal and an addition.
+Changes include task kind, name, lane, visible subprocess step names and the
+input/output connections of data elements. Virtual groups retain member IDs.
+Unresolved identities remain separate. Sequence and layout edits are outside
+this comparison. Use the standard difference view for structural edits.
+
+A longest order-preserving chain of matched rows determines the gaps. Single
+start and end events provide additional anchors. A collapsed row can have at
+most one partner. With `align: false` the returned coordinates retain their
+original spacing and the guide plan remains available.
+
+Custom renderers can call `bpmn.compareViewModels(left, right)` with two
+`ViewSnapshot` objects. Supply individual elements with unique IDs, string
+fields and category, visible rows with member IDs and top coordinates, and
+directed connections with source and target IDs. Use
+`bpmn.mapViewY(result.shifts[side], y)` for nodes and waypoints in the
+standard vertical grid. Side 0 is the first input. The API never writes
+comparison metadata to either document.
+
+
 MoonBit exposes `lint_view`, `format_view` and `render_view` with a JSON
 `options` argument. The JS and Wasm APIs accept the same options. Use
 `bpmn.lint(doc, {preset:'business-flow'})` for default profile diagnostics.
