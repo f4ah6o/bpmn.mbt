@@ -17,7 +17,7 @@ fn diagnostics(items : Array[@bpmn.Diagnostic]) -> Unit {
 ///|
 fn help_text() -> String {
   (
-    #|Usage:
+    #|Usage: bpmn COMMAND [OPTIONS]
     #|  bpmn render FILE [DIAGRAM_ID] [--animation static|autoplay|interactive]
     #|    [--kind expand-collapse|process-playback|path-highlight|diff|semantic-zoom|guided-tour]
     #|    [--expand ID] [--collapse-all] [--expand-depth N]

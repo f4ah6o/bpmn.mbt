@@ -403,6 +403,9 @@ export interface SvgOptions {
 export interface BpmnApi {
   lintView(doc:XmlDocument, options?:ViewOptions): Diagnostic[];
   formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
+  compareViews(before:XmlDocument, after:XmlDocument, options?:{before?:ViewOptions;after?:ViewOptions;align?:boolean}): ViewComparison;
+  compareViewModels(before:ViewSnapshot,after:ViewSnapshot):ViewDiff;
+  mapViewY(shifts:RowShift[],y:number):number;
   renderView(doc:XmlDocument, options?:ViewOptions): string;
   processMetrics(doc: XmlDocument, options?: { config?: ViewOptions['config'] }): ProcessMetrics;
   compareProcesses(asIs: XmlDocument, toBe: XmlDocument, options?: CompareOptions): ProcessComparison;
@@ -440,3 +443,25 @@ export interface BpmnApi {
   createSimulator(doc: XmlDocument, processId: string, startId?: string): Simulator;
 }
 export function createApi(invoke: (input: string) => string): BpmnApi;
+
+export type ViewCategory = 'task' | 'paper' | 'electronic' | 'store' | 'unknown';
+export type ViewStatus = 'added' | 'removed' | 'modified';
+export interface ViewSnapshot {
+  elements: {id:string; category:ViewCategory; name:string; role?:string; fields?:Record<string,string>}[];
+  rows: {members:string[]; kind?:string; y:number}[];
+  connections?: ViewConnection[];
+}
+export interface ViewConnection { source:string; target:string; name?:string }
+export interface RowShift { from:number; offset:number }
+export interface ViewDiff {
+  matches:[string,string][];
+  changes:{category:ViewCategory; status:ViewStatus; before:string|null; after:string|null;
+    fields:string[]; removed:ViewConnection[]; added:ViewConnection[]}[];
+  guides:{before:number;after:number;y:number}[];
+  shifts:[RowShift[],RowShift[]];
+}
+export interface ComparedView extends BusinessView {
+  nodes:(BusinessView['nodes'][number] & {changes:ViewStatus[]})[];
+  edges:(BusinessView['edges'][number] & {change:ViewStatus|null})[];
+}
+export interface ViewComparison extends ViewDiff { before:ComparedView; after:ComparedView }

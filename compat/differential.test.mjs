@@ -176,6 +176,7 @@ for (const filename of ['intake.bpmn', 'collaboration.bpmn', 'parallel.bpmn']) {
 
 test('CLI exit codes and lint overrides', () => {
   assert.equal(invokeCLI().status, 2);
+  assert.match(invokeCLI().stderr, /Usage: bpmn /);
   const lint = invokeCLI('lint', fixturePath('lint.bpmn'), 'correctness');
   assert.equal(lint.status, 1);
   assert.match(lint.stderr, /conditional-event/);

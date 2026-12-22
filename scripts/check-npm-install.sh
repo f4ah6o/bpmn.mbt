@@ -23,6 +23,7 @@ assert.equal(modelType("process").kind, "tProcess");
 assert.deepEqual(validateImports(xml), []);
 assert.deepEqual(evaluateExpressions({ xml }, {}), []);
 for (const api of [bpmn, await loadBpmn(bytes)]) {
+  assert.deepEqual(api.compareViews({xml}, {xml}).changes, []);
   const invalid = xml.replace('<process id="P"/>', '<process id="P"><task id="T"/><startEvent id="S"/><sequenceFlow id="F" sourceRef="T" targetRef="S"/></process>');
   assert.ok(api.validateSemantics(api.parse(invalid)).some(d => d.code === 'start-incoming'));
   assert.deepEqual(api.validateDiagram(api.parse(xml)), []);

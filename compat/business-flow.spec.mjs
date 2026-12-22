@@ -30,3 +30,21 @@ test('Business Flow projects the same model in Viewer and Compare',async({page})
   await expect(diagram).toHaveCount(2);
   await expect(page.getByText('Human 6 · Automatic 1')).toHaveCount(2);
 });
+
+test('Comparison guides, material changes and aligned expansion',async({page})=>{
+  const {readFileSync}=await import('node:fs');
+  await page.goto('/');
+  await page.getByRole('button',{name:'Compare',exact:true}).click();
+  await page.getByLabel('Before BPMN file').setInputFiles(file);
+  await page.getByLabel('After BPMN file').setInputFiles({name:'B.bpmn',mimeType:'application/xml',buffer:Buffer.from(readFileSync(file,'utf8').replace('Data Store A','Data Store C'))});
+  await page.getByLabel('Display profile').selectOption('business-flow');
+  const diagrams=page.getByTestId('business-flow');
+  await expect(diagrams.locator('[data-node][data-change="modified"]')).toHaveCount(2);
+  await expect(diagrams.locator('[data-guide]')).toHaveCount(12);
+  await page.getByLabel('Align rows and show guides').uncheck();
+  await expect(diagrams.locator('[data-guide]')).toHaveCount(0);
+  await page.getByLabel('Highlight changes').uncheck();
+  await expect(diagrams.locator('[data-change]')).toHaveCount(0);
+  await page.getByLabel('Expand procedures').check();
+  await expect(diagrams.first().locator('[data-node]')).toHaveCount(11);
+});
