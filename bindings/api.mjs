@@ -1,3 +1,4 @@
+import { createIconRegistry, viewTarget, focusViewTarget, groupProcedures, ungroupProcedure } from "./view-tools.mjs";
 import {compareViews,compareViewModels,connectViewGuides,mapViewY} from "./view-comparison.mjs";
 export class BpmnError extends Error {
   constructor(diagnostic) {
@@ -42,6 +43,7 @@ export function createApi(invoke) {
     renderView: (doc, options = {}) => call('renderView', { ...document(doc), options }),
     lintView: (doc, options = {}) => call('lintView', { ...document(doc), options }),
     formatView: (doc, options = {}) => call('formatView', { ...document(doc), options }),
+    createIconRegistry, viewTarget, focusViewTarget, groupProcedures, ungroupProcedure,
     compareViewModels, connectViewGuides, mapViewY,
     compareViews: (before, after, options) => compareViews((doc, options = {}) => call("formatView", { ...document(doc), options }),before,after,options),
     processMetrics: (doc, options = {}) => call('processMetrics', { ...document(doc), options }),

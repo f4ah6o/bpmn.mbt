@@ -127,7 +127,7 @@ fn pc_build_input(doc : Document, config : Json?) -> FlowInput {
     blocked: {},
     issues: [],
   }
-  f.collect(doc.tree.root, "", "", false)
+  f.collect(doc.tree.root, "", "", "", "")
   if config is Some(c) {
     match c {
       Null => ()
