@@ -1,0 +1,34 @@
+{
+  "initialRevision": "sha256:98439a293e7d4eb8debc4f3a03d2448d482b7be6c1f24d9ec251680e721cc3aa",
+  "createdRevision": "sha256:50006cff094d8682cdfe588f4af395f91954af6917efaf9a886226da8cb2d3aa",
+  "updatedRevision": "sha256:d48c97ef296caf7c30cd4f7cc5f6d0d49380b1e3f907d396dd717bb72e28bc1f",
+  "createdValidation": {
+    "valid": true,
+    "errorCount": 0,
+    "warningCount": 13
+  },
+  "createdCounts": {
+    "elements": 149,
+    "processes": 1,
+    "collaborations": 1,
+    "participants": 1,
+    "lanes": 3,
+    "nodes": 13,
+    "flows": 10,
+    "diagrams": 1
+  },
+  "differentialEdit": {
+    "addedElements": [
+      "Assoc_ArchivePdf_Pdf",
+      "Flow_ArchivePdf_Register",
+      "Task_ArchivePdf"
+    ],
+    "semanticChanges": [
+      "Flow_Approved.@targetRef",
+      "Lane_Accounting.flowNodeRef",
+      "Task_Register.incoming"
+    ],
+    "removedElements": []
+  },
+  "atomicUndoRedoVerified": true
+}

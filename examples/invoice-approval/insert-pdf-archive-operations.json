@@ -1,0 +1,22 @@
+{
+  "operations": [
+    {
+      "type": "insertAfter",
+      "sourceId": "Gateway_Approved",
+      "id": "Task_ArchivePdf",
+      "elementType": "ServiceTask",
+      "name": "Store Signed PDF",
+      "parent": "Process_Invoice",
+      "laneId": "Lane_Accounting",
+      "reconnectFlowId": "Flow_Approved",
+      "outgoingFlowId": "Flow_ArchivePdf_Register"
+    },
+    {
+      "type": "connect",
+      "id": "Assoc_ArchivePdf_Pdf",
+      "source": "Task_ArchivePdf",
+      "target": "Data_InvoicePdf",
+      "elementType": "Association"
+    }
+  ]
+}
