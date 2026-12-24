@@ -31,3 +31,8 @@ export const createEditor: BpmnApi['createEditor'];
 export const createSimulator: BpmnApi['createSimulator'];
 export const diffXml: BpmnApi['diffXml'];
 export const validateSimulation: BpmnApi['validateSimulation'];
+export const createIconRegistry: BpmnApi["createIconRegistry"];
+export const viewTarget: BpmnApi["viewTarget"];
+export const focusViewTarget: BpmnApi["focusViewTarget"];
+export const groupProcedures: BpmnApi["groupProcedures"];
+export const ungroupProcedure: BpmnApi["ungroupProcedure"];

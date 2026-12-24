@@ -212,9 +212,11 @@ export interface Simulator {
 }
 export interface ViewOptions {
   profile?: 'business-flow'; direction?: 'vertical'; systemLane?: 'right';
+  icons?:Record<string,{path:string;color?:string}>;
+  scope?:string; directedAssociations?:boolean;
   expanded?: string[]; collapseProcedures?: boolean; optimizeServicePlacement?: boolean;
   config?: {version:'1.0'; profile:'business-flow'; elements:Record<string,{
-    medium?:'paper'|'electronic'; role?:'human'|'system'; system?:string;
+    icon?:string; medium?:'paper'|'electronic'; role?:'human'|'system'; system?:string;
     collapse?:'auto'|'never'; handoff?:string; operation?:'reentry'|'import'|'export'|'send'|'receive'|'share'|'approve'|'print'|'scan'|'handoff'|'independent'
   }>};
 }
@@ -222,8 +224,8 @@ export interface BusinessView {
   width:number; height:number; diagnostics:Diagnostic[];
   counts:Record<'human'|'automatic'|'stores'|'electronic'|'paper',number>;
   lanes:{id:string;pool:string;name:string;system:boolean;x:number}[];
-  nodes:{id:string;name:string;kind:string;lane:string;column:string;members:string[];steps:string[];medium:string;x:number;y:number}[];
-  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][]}[];
+  nodes:{id:string;name:string;kind:string;lane:string;column:string;icon:string;descendants:string[];members:string[];steps:string[];medium:string;x:number;y:number}[];
+  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][];path:string[];inherited:string[];anchor:number[];origin:string[]}[];
 }
 export interface ProcessMetrics {
   tasks: number;
@@ -375,6 +377,7 @@ export interface SvgOptions {
   mode?: SvgMode;
   diagramId?: string;
   animation?: SvgAnimationOptions;
+  scope?:string; directedAssociations?:boolean;
   expanded?: string[];
   collapsedPools?: string[];
   collapsedLanes?: string[];
@@ -404,6 +407,11 @@ export interface BpmnApi {
   lintView(doc:XmlDocument, options?:ViewOptions): Diagnostic[];
   formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
   compareViews(before:XmlDocument, after:XmlDocument, options?:{before?:ViewOptions;after?:ViewOptions;align?:boolean}): ViewComparison;
+  createIconRegistry<T>(entries?:Record<string,T>):ViewIconRegistry<T>;
+  viewTarget(view:BusinessView, issue:Diagnostic|string):ViewTarget|null;
+  focusViewTarget(root:ParentNode,target:ViewTarget|null):boolean;
+  groupProcedures<N,E>(graph:ProcedureGraph<N,E>,options?:ProcedureOptions<N,E>):ProcedureGraph<N,E>;
+  ungroupProcedure<N,E>(graph:ProcedureGraph<N,E>,id:string):ProcedureGraph<N,E>;
   compareViewModels(before:ViewSnapshot,after:ViewSnapshot):ViewDiff;
   connectViewGuides(overlay:SVGSVGElement,before:GuidePane,after:GuidePane):()=>void;
   mapViewY(shifts:RowShift[],y:number):number;
@@ -455,6 +463,9 @@ export interface ViewSnapshot {
 export interface ViewConnection { source:string; target:string; name?:string }
 export interface RowShift { from:number; offset:number }
 export interface ViewDiff {
+  summary:Partial<Record<ViewCategory,Record<ViewStatus,number>>>;
+  groups:{members:string[];changes:ViewDiff['changes'];y:number}[][];
+  procedures:{steps:{id:string;name:string;y:number;status:ViewStatus|null}[][];before:string[];after:string[];guides:ViewDiff['guides'];shifts:ViewDiff['shifts']}[];
   matches:[string,string][];
   changes:{category:ViewCategory; status:ViewStatus; before:string|null; after:string|null;
     fields:string[]; removed:ViewConnection[]; added:ViewConnection[]}[];
@@ -467,3 +478,28 @@ export interface ComparedView extends BusinessView {
 }
 export interface ViewComparison extends ViewDiff { before:ComparedView; after:ComparedView }
 export type GuidePane = { viewport:globalThis.Element; drawing:globalThis.Element; guides:ArrayLike<globalThis.Element> };
+
+export interface ViewIconRegistry<T> {
+  register(key:string,value:T):void;
+  resolve(key:string):T|undefined;
+  resolve(key:string,fallback:T):T;
+  entries():Record<string,T>;
+}
+export type ViewTarget={kind:'lane'|'node'|'edge';id:string;source:string;node?:string};
+export interface ProcedureNode<N=unknown,E=unknown> {
+  id:string; kind:string; name?:string; lane?:string; pool?:string; system?:string;
+  independent?:boolean; operation?:string; attachedToRef?:string;
+  value?:N; body?:ProcedureGraph<N,E>;
+}
+export interface ProcedureEdge<E=unknown> {
+  id?:string; kind:string; source:string; target:string; name?:string;
+  writer?:string; reader?:string; condition?:string; default?:boolean; value?:E;
+}
+export interface ProcedureGraph<N=unknown,E=unknown>{
+  nodes:ProcedureNode<N,E>[]; edges:ProcedureEdge<E>[];
+}
+export interface ProcedureOptions<N,E>{
+  allowInput?:boolean;
+  id?:(steps:ProcedureNode<N,E>[])=>string;
+  name?:(steps:ProcedureNode<N,E>[])=>string;
+}

@@ -776,6 +776,10 @@ pub struct ViewEdge {
   target : String
   mut omitted : String
   points : Array[Array[Int32]]
+  path : Array[String]
+  inherited : Array[String]
+  origin : Array[String]
+  anchor : Array[Int32]
 }
 
 #derive(@json.ToJson)
@@ -794,6 +798,8 @@ pub struct ViewNode {
   name : String
   lane : String
   mut column : String
+  icon : String
+  descendants : Array[String]
   members : Array[String]
   steps : Array[String]
   medium : String

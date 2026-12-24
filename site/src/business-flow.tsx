@@ -11,31 +11,34 @@ export function Profile({ active, change }: {active: boolean; change: (v:boolean
 
 export function BusinessFlow({ doc }: {doc: XmlDocument}) {
   const [expanded, expand] = useState<string[]>([]);
+  const [trail,setTrail]=useState<string[]>([]);
   const [target, highlight] = useState('');
   const drawing = useRef<HTMLDivElement>(null);
   const [model, svg] = useMemo(() => {
-    const options = { expanded };
+    const options = { expanded,scope:trail[trail.length-1],collapseProcedures:!trail.length };
     return [bpmn.formatView(doc, options), bpmn.renderView(doc, options)] as const;
-  }, [doc.xml, expanded]);
+  }, [doc.xml, expanded,trail]);
   const counts = model.counts;
   const groups = model.nodes.filter(n => n.members.length > 1);
   useEffect(() => {
-    const id = model.nodes.find(n=>n.members.includes(target))?.id ?? target;
+    const resolved=bpmn.viewTarget(model,target);
+    const id=resolved?.id;
     drawing.current?.querySelectorAll<SVGGElement>('g').forEach(g => {
-      const selected = !!target && [g.dataset.node, g.dataset.lane, g.dataset.edge].includes(id);
+      const selected = !!id && [g.dataset.node, g.dataset.lane, g.dataset.edge].includes(id);
       g.style.outline = selected ? '3px solid #d56300' : '';
-      if (selected) g.scrollIntoView({block:'nearest'});
     });
+    if(drawing.current) bpmn.focusViewTarget(drawing.current,resolved);
   }, [model, target]);
   return <section class="panel flow-view">
     <strong>Human {counts.human} · Automatic {counts.automatic}</strong>
     <p>Electronic {counts.electronic} · Paper {counts.paper} · Stores {counts.stores}</p>
     <div class="button-group">
+      {!!trail.length && <button onClick={()=>setTrail(trail.slice(0,-1))}>Back to parent</button>}
       {groups.map(n => <button key={n.id} onClick={()=>expand([...expanded,n.id])}>Expand {n.name} ({n.members.length})</button>)}
       {!!expanded.length && <button onClick={()=>expand([])}>Collapse procedures</button>}
     </div>
     {model.diagnostics.map((d,i)=><button key={i} onClick={()=>highlight(d.element_id ?? '')}>{d.code} · {d.element_id} — {d.message}</button>)}
-    {model.nodes.filter(n=>n.kind==='subProcess').map(n=><details key={n.id}><summary>{n.name} ({n.steps.length})</summary><ul>{n.steps.map((name,i)=><li key={i}>{name}</li>)}</ul></details>)}
+    {model.nodes.filter(n=>n.kind==='subProcess').map(n=><details key={n.id}><summary>{n.name} ({n.steps.length})</summary><button onClick={()=>setTrail([...trail,n.id])}>Open procedure</button><ul>{n.steps.map((name,i)=><li key={i}>{name}</li>)}</ul></details>)}
     <div ref={drawing} data-testid="business-flow" onClick={event=>{
       const id = (event.target as Element).closest('g[data-node]')?.getAttribute('data-node');
       if (id && model.nodes.some(n=>n.id===id && n.kind==='subProcess')) {
@@ -112,6 +115,11 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
       <label><input type="checkbox" checked={align} onChange={()=>setAlign(!align)}/> Align rows and show guides</label>
       <label><input type="checkbox" checked={expanded} onChange={()=>setExpanded(!expanded)}/> Expand procedures</label>
     </div>
+    {pair.procedures.map((p,k)=><details key={k}><summary>Procedure {k+1} ({p.before.length} → {p.after.length})</summary>
+      <div class="compare-files">{p.steps.map((steps,side)=><div key={side} style={{display:'grid',gridAutoRows:'minmax(32px, auto)'}}>
+        {steps.map(step=><div key={step.id} style={{gridRow:1+(step.y-80)/146,color:step.status?colors[step.status]:undefined}}>
+          {step.name} {step.status}</div>)}
+      </div>)}</div></details>)}
     <details><summary>Changes ({pair.changes.length})</summary>
       {pair.changes.map((c,i)=><p key={i}><strong style={{color:colors[c.status]}}>{c.status}</strong> {c.category} · {c.before} → {c.after} {c.fields.join(', ')} {c.removed.length+c.added.length>0?' · connections changed':''}</p>)}
     </details>
