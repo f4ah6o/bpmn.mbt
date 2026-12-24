@@ -2,7 +2,9 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BpmnError, loadRuntime } from './runtime.mjs';
+import { runApply } from './commands/apply.mjs';
 import { runCapabilities, readPackageVersion } from './commands/capabilities.mjs';
+import { runDiff } from './commands/diff.mjs';
 import { runInit } from './commands/init.mjs';
 import { runInspect } from './commands/inspect.mjs';
 import { runLint } from './commands/lint.mjs';
@@ -14,6 +16,15 @@ Commands:
   bpmn init <file> [--collaboration] [--process-id ID] [--name NAME]
                    [--direction LR|RL|TB|BT] [--force]
   bpmn inspect <file> [--summary|--full]
+  bpmn apply <file> [--ops FILE|-] [--expect-revision REV]
+                   [-i|--in-place|-o FILE] [--force] [--dry-run]
+                   [--layout] [--regenerate ROOT_ID] [--direction LR|RL|TB|BT]
+                   [--diagram-id ID|--diagram-key KEY]
+                   [--preset recommended|correctness|business-flow|none]
+                   [--view-config FILE] [--semantics|--no-semantics]
+                   [--diagram|--no-diagram] [--appearance] [--schema] [--all]
+                   [--strict]
+  bpmn diff <before> <after> [--summary|--di-identity|--xml]
   bpmn lint <file> [recommended|correctness]
                    [--preset recommended|correctness|business-flow|none]
                    [--view-config FILE] [--semantics] [--diagram]
@@ -81,10 +92,12 @@ export async function runCli(argv) {
     result = await runSchema(cmdArgs);
   } else if (command === 'capabilities') {
     result = await runCapabilities(cmdArgs);
-  } else if (['init', 'inspect', 'lint'].includes(command)) {
+  } else if (['init', 'inspect', 'apply', 'diff', 'lint'].includes(command)) {
     const { api } = await loadRuntime(engine);
     if (command === 'init') result = await runInit(api, cmdArgs);
     else if (command === 'inspect') result = await runInspect(api, cmdArgs);
+    else if (command === 'apply') result = await runApply(api, cmdArgs);
+    else if (command === 'diff') result = await runDiff(api, cmdArgs);
     else if (command === 'lint') result = await runLint(api, cmdArgs);
   } else {
     writeError(`Unknown command "${command}".\n\n${HELP_TEXT}`);

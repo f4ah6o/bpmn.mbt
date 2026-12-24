@@ -38,12 +38,16 @@ node smoke.mjs
 cat > cli-smoke.mjs <<'JS'
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 const bin = './node_modules/.bin/bpmn';
-const run = (args, expectStatus = 0) => {
+const run = (args, expectStatus = 0, input = undefined) => {
   try {
-    const stdout = execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const stdout = execFileSync(bin, args, {
+      encoding: 'utf8',
+      input,
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    });
     assert.equal(expectStatus, 0, `Expected exit ${expectStatus} for ${args.join(' ')}`);
     return stdout;
   } catch (error) {
@@ -60,6 +64,8 @@ assert.equal(caps.ok, true);
 assert.equal(caps.cli, 'bpmn');
 assert.equal(caps.validation.strictTreatsWarningsAsErrors, true);
 assert.equal(caps.commands.inspect.includesRevision, true);
+assert.equal(caps.commands.apply.supportsExpectRevision, true);
+assert.equal(caps.commands.diff.supportsSummary, true);
 
 const schema = JSON.parse(run(['schema', 'commands']));
 assert.equal(schema.ok, true);
@@ -80,13 +86,43 @@ assert.equal(inspectOut.ok, true);
 assert.equal(inspectOut.revision, initOut.revision);
 assert.ok(inspectOut.nodes.some((n) => n.id === 'Task_1'));
 
+// Keep before copy for diff --summary
+copyFileSync('sample.bpmn', 'before.bpmn');
+
+// Apply with --expect-revision and --layout (preserving existing DI)
+const applyOut = JSON.parse(run(
+  ['apply', 'sample.bpmn', '--ops', '-', '--expect-revision', initOut.revision, '--layout', '--preset', 'recommended', '--strict'],
+  0,
+  JSON.stringify([{ type: 'setName', id: 'Task_1', name: 'Review Request' }]),
+));
+assert.equal(applyOut.ok, true);
+assert.equal(applyOut.beforeRevision, initOut.revision);
+assert.notEqual(applyOut.revision, initOut.revision);
+
+// Stale --expect-revision must fail without modifying bytes
+const bytesAfterFirstApply = readFileSync('sample.bpmn');
+const conflictOut = JSON.parse(run(
+  ['apply', 'sample.bpmn', '--ops', '-', '--expect-revision', initOut.revision],
+  1,
+  JSON.stringify([{ type: 'setName', id: 'Task_1', name: 'Should Fail' }]),
+));
+assert.equal(conflictOut.ok, false);
+assert.equal(conflictOut.diagnostics[0].code, 'revision-mismatch');
+assert.deepEqual(readFileSync('sample.bpmn'), bytesAfterFirstApply);
+
+// diff --summary detects rename
+const diffSummary = JSON.parse(run(['diff', 'before.bpmn', 'sample.bpmn', '--summary']));
+assert.equal(diffSummary.ok, true);
+assert.equal(diffSummary.changed, true);
+assert.ok(diffSummary.semantic.some((c) => c.id === 'Task_1' && c.property === '@name' && c.after === 'Review Request'));
+
 const lintStrict = JSON.parse(run(['lint', 'sample.bpmn', '--semantics', '--diagram', '--strict']));
 assert.equal(lintStrict.ok, true);
-assert.equal(lintStrict.revision, initOut.revision);
+assert.equal(lintStrict.revision, applyOut.revision);
 
 // Wasm engine smoke
 const inspectWasm = JSON.parse(run(['--engine', 'wasm', 'inspect', 'sample.bpmn', '--summary']));
-assert.equal(inspectWasm.revision, initOut.revision);
+assert.equal(inspectWasm.revision, applyOut.revision);
 
 // Warning-only file passes non-strict and fails under --strict
 const baseXml = readFileSync('sample.bpmn', 'utf8');

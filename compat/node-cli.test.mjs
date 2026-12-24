@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -9,12 +9,13 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cliBin = join(root, 'dist', 'cli', 'bpmn.mjs');
 
-function runCli(args, { cwd = root } = {}) {
+function runCli(args, { cwd = root, input = undefined } = {}) {
   try {
     const stdout = execFileSync(process.execPath, [cliBin, ...args], {
       cwd,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      input,
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     return { status: 0, stdout, stderr: '' };
   } catch (error) {
@@ -35,11 +36,13 @@ function withTempDir(fn) {
   }
 }
 
-describe('Node CLI (M1A)', () => {
+describe('Node CLI (M1A + M1B)', () => {
   it('supports --help, --version, and returns exit code 2 on invalid usage', () => {
     const help = runCli(['--help']);
     assert.equal(help.status, 0);
     assert.match(help.stdout, /Usage: bpmn /);
+    assert.match(help.stdout, /bpmn apply /);
+    assert.match(help.stdout, /bpmn diff /);
 
     const version = runCli(['--version']);
     assert.equal(version.status, 0);
@@ -66,9 +69,14 @@ describe('Node CLI (M1A)', () => {
     assert.equal(data.validation.strictTreatsWarningsAsErrors, true);
     assert.equal(data.commands.init.available, true);
     assert.equal(data.commands.inspect.includesRevision, true);
+    assert.equal(data.commands.apply.available, true);
+    assert.equal(data.commands.apply.supportsExpectRevision, true);
+    assert.equal(data.commands.apply.preservesExistingDiByDefault, true);
+    assert.equal(data.commands.diff.available, true);
+    assert.equal(data.commands.diff.supportsSummary, true);
     assert.equal(data.commands.lint.available, true);
     assert.equal(data.commands.schema.available, true);
-    assert.ok(data.operations.commandCount >= 35);
+    assert.equal(data.operations.commandCount, 44);
     assert.equal(data.operations.editorMethodCount, 4);
 
     const text = runCli(['capabilities']);
@@ -83,7 +91,7 @@ describe('Node CLI (M1A)', () => {
     assert.equal(all.ok, true);
     assert.equal(all.format, 'CliOperation');
     assert.equal(all.counts.total, all.counts.command + all.counts.editorMethod);
-    assert.ok(all.counts.command >= 35);
+    assert.equal(all.counts.command, 44);
     assert.equal(all.counts.editorMethod, 4);
     assert.equal(all.jsonSchema.type, 'array');
     assert.equal(all.jsonSchema.items.oneOf.length, all.counts.total);
@@ -199,6 +207,285 @@ describe('Node CLI (M1A)', () => {
     });
   });
 
+  it('applies mixed Command[] and Editor methods atomically with --expect-revision conflict detection', () => {
+    withTempDir((dir) => {
+      const fixture = join(root, 'compat', 'fixtures', 'lane-transfer.bpmn');
+      const workFile = join(dir, 'lane-work.bpmn');
+      copyFileSync(fixture, workFile);
+
+      const initial = JSON.parse(runCli(['inspect', workFile, '--summary']).stdout);
+      const taskNode = initial.nodes.find((n) => /task$/i.test(n.tag) && n.laneId && n.di?.diKey);
+      const targetLane = initial.lanes.find((l) => l.id !== taskNode.laneId && l.di?.bounds);
+      assert.ok(taskNode, 'Expected a task inside a lane');
+      assert.ok(targetLane, 'Expected a second lane with bounds');
+
+      const ops = [
+        { type: 'setName', id: taskNode.id, name: 'Transferred Task' },
+        {
+          type: 'editor.moveTaskToLane',
+          address: { diagramKey: taskNode.di.diagramKey, diKey: taskNode.di.diKey },
+          laneId: targetLane.id,
+          point: {
+            x: targetLane.di.bounds.x + 80,
+            y: targetLane.di.bounds.y + 40,
+          },
+        },
+      ];
+
+      // Dry-run does not mutate the file
+      const bytesBeforeDryRun = readFileSync(workFile);
+      const dryRes = runCli(['apply', workFile, '--ops', '-', '--expect-revision', initial.revision, '--dry-run'], {
+        input: JSON.stringify(ops),
+      });
+      assert.equal(dryRes.status, 0, dryRes.stdout + dryRes.stderr);
+      const dryData = JSON.parse(dryRes.stdout);
+      assert.equal(dryData.ok, true);
+      assert.equal(dryData.dryRun, true);
+      assert.equal(dryData.applied.commands, 1);
+      assert.equal(dryData.applied.editorMethods, 1);
+      assert.deepEqual(readFileSync(workFile), bytesBeforeDryRun);
+
+      // Real apply updates file atomically
+      const applyRes = runCli(['apply', workFile, '--ops', '-', '--expect-revision', initial.revision], {
+        input: JSON.stringify(ops),
+      });
+      assert.equal(applyRes.status, 0, applyRes.stdout + applyRes.stderr);
+      const applyData = JSON.parse(applyRes.stdout);
+      assert.equal(applyData.ok, true);
+      assert.equal(applyData.beforeRevision, initial.revision);
+      assert.notEqual(applyData.revision, initial.revision);
+
+      const updated = JSON.parse(runCli(['inspect', workFile, '--summary']).stdout);
+      const updatedTask = updated.nodes.find((n) => n.id === taskNode.id);
+      assert.equal(updatedTask.name, 'Transferred Task');
+      assert.equal(updatedTask.laneId, targetLane.id);
+
+      // Stale --expect-revision fails and preserves bytes exactly
+      const bytesAfterApply = readFileSync(workFile);
+      const conflictRes = runCli(['apply', workFile, '--ops', '-', '--expect-revision', initial.revision], {
+        input: JSON.stringify([{ type: 'setName', id: taskNode.id, name: 'Stale Write' }]),
+      });
+      assert.equal(conflictRes.status, 1);
+      const conflictData = JSON.parse(conflictRes.stdout);
+      assert.equal(conflictData.ok, false);
+      assert.equal(conflictData.diagnostics[0].code, 'revision-mismatch');
+      assert.equal(conflictData.expectedRevision, initial.revision);
+      assert.equal(conflictData.actualRevision, applyData.revision);
+      assert.deepEqual(readFileSync(workFile), bytesAfterApply);
+    });
+  });
+
+  it('preserves original file byte-for-byte when apply fails on operation error or strict validation', () => {
+    withTempDir((dir) => {
+      const file = join(dir, 'guarded.bpmn');
+      assert.equal(runCli(['init', file]).status, 0);
+      const originalBytes = readFileSync(file);
+
+      // 1. Failing operation mid-batch
+      const badOpRes = runCli(['apply', file, '--ops', '-'], {
+        input: JSON.stringify([
+          { type: 'setName', id: 'Task_1', name: 'Temporary Name' },
+          { type: 'setName', id: 'DoesNotExist', name: 'Boom' },
+        ]),
+      });
+      assert.equal(badOpRes.status, 1);
+      assert.equal(JSON.parse(badOpRes.stdout).ok, false);
+      assert.deepEqual(readFileSync(file), originalBytes);
+
+      // 2. Unknown operation type rejected before mutation
+      const unknownOpRes = runCli(['apply', file, '--ops', '-'], {
+        input: JSON.stringify([{ type: 'inventedOp', id: 'Task_1' }]),
+      });
+      assert.equal(unknownOpRes.status, 1);
+      assert.equal(JSON.parse(unknownOpRes.stdout).diagnostics[0].code, 'unknown-operation');
+      assert.deepEqual(readFileSync(file), originalBytes);
+
+      // 3. Shared strict validation failure (warning-only under recommended --strict) preserves original bytes
+      const warnOpRes = runCli(
+        ['apply', file, '--ops', '-', '--preset', 'recommended', '--strict'],
+        {
+          input: JSON.stringify([
+            {
+              type: 'createModelElement',
+              element: { tag: 'message', attributes: { id: 'UnusedMsg', name: 'Unused' } },
+            },
+          ]),
+        },
+      );
+      assert.equal(warnOpRes.status, 1);
+      const warnData = JSON.parse(warnOpRes.stdout);
+      assert.equal(warnData.ok, false);
+      assert.equal(warnData.validation.strict, true);
+      assert.ok(warnData.validation.counts.warning > 0);
+      assert.deepEqual(readFileSync(file), originalBytes);
+    });
+  });
+
+  it('preserves human-adjusted coordinates, waypoints, labels, Pool, and Lane under --layout unless --regenerate is explicit', () => {
+    withTempDir((dir) => {
+      const file = join(dir, 'human-di.bpmn');
+      const customXml = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"',
+        '  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"',
+        '  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"',
+        '  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"',
+        '  id="Definitions_Human" targetNamespace="urn:human-di">',
+        '  <collaboration id="Collab_1">',
+        '    <participant id="Pool_1" name="Operations Pool" processRef="Proc_1"/>',
+        '  </collaboration>',
+        '  <process id="Proc_1" isExecutable="false">',
+        '    <laneSet id="LaneSet_1">',
+        '      <lane id="Lane_1" name="Front Desk">',
+        '        <flowNodeRef>Start_1</flowNodeRef>',
+        '        <flowNodeRef>Task_1</flowNodeRef>',
+        '      </lane>',
+        '      <lane id="Lane_2" name="Back Office">',
+        '        <flowNodeRef>End_1</flowNodeRef>',
+        '      </lane>',
+        '    </laneSet>',
+        '    <startEvent id="Start_1" name="Order Received"><outgoing>Flow_1</outgoing></startEvent>',
+        '    <task id="Task_1" name="Check Order"><incoming>Flow_1</incoming><outgoing>Flow_2</outgoing></task>',
+        '    <endEvent id="End_1" name="Done"><incoming>Flow_2</incoming></endEvent>',
+        '    <sequenceFlow id="Flow_1" name="Submitted" sourceRef="Start_1" targetRef="Task_1"/>',
+        '    <sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="End_1"/>',
+        '  </process>',
+        '  <bpmndi:BPMNDiagram id="Diagram_1">',
+        '    <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Collab_1">',
+        '      <bpmndi:BPMNShape id="Pool_1_di" bpmnElement="Pool_1" isHorizontal="true">',
+        '        <dc:Bounds x="115" y="75" width="710" height="340"/>',
+        '      </bpmndi:BPMNShape>',
+        '      <bpmndi:BPMNShape id="Lane_1_di" bpmnElement="Lane_1" isHorizontal="true">',
+        '        <dc:Bounds x="145" y="75" width="680" height="170"/>',
+        '      </bpmndi:BPMNShape>',
+        '      <bpmndi:BPMNShape id="Lane_2_di" bpmnElement="Lane_2" isHorizontal="true">',
+        '        <dc:Bounds x="145" y="245" width="680" height="170"/>',
+        '      </bpmndi:BPMNShape>',
+        '      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">',
+        '        <dc:Bounds x="205" y="142" width="36" height="36"/>',
+        '        <bpmndi:BPMNLabel>',
+        '          <dc:Bounds x="183" y="186" width="84" height="18"/>',
+        '        </bpmndi:BPMNLabel>',
+        '      </bpmndi:BPMNShape>',
+        '      <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1">',
+        '        <dc:Bounds x="377" y="121" width="112" height="82"/>',
+        '      </bpmndi:BPMNShape>',
+        '      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">',
+        '        <dc:Bounds x="633" y="311" width="36" height="36"/>',
+        '        <bpmndi:BPMNLabel>',
+        '          <dc:Bounds x="636" y="354" width="32" height="14"/>',
+        '        </bpmndi:BPMNLabel>',
+        '      </bpmndi:BPMNShape>',
+        '      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">',
+        '        <di:waypoint x="241" y="160"/>',
+        '        <di:waypoint x="309" y="160"/>',
+        '        <di:waypoint x="309" y="162"/>',
+        '        <di:waypoint x="377" y="162"/>',
+        '        <bpmndi:BPMNLabel>',
+        '          <dc:Bounds x="282" y="138" width="58" height="14"/>',
+        '        </bpmndi:BPMNLabel>',
+        '      </bpmndi:BPMNEdge>',
+        '      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">',
+        '        <di:waypoint x="489" y="162"/>',
+        '        <di:waypoint x="561" y="162"/>',
+        '        <di:waypoint x="561" y="329"/>',
+        '        <di:waypoint x="633" y="329"/>',
+        '      </bpmndi:BPMNEdge>',
+        '    </bpmndi:BPMNPlane>',
+        '  </bpmndi:BPMNDiagram>',
+        '</definitions>',
+        '',
+      ].join('\n');
+      writeFileSync(file, customXml);
+
+      const beforeFull = JSON.parse(runCli(['inspect', file, '--full']).stdout);
+      const beforeDrawing = beforeFull.diagrams[0].drawing;
+      const shapeBounds = (drawing, id) => drawing.shapes.find((s) => s.id === id)?.bounds;
+      const shapeLabelBounds = (drawing, id) => drawing.shapes.find((s) => s.id === id)?.label_bounds;
+      const edgePoints = (drawing, id) => drawing.edges.find((e) => e.id === id)?.points;
+      const edgeLabelBounds = (drawing, id) => drawing.edges.find((e) => e.id === id)?.label_bounds;
+
+      // Apply a semantic edit with --layout (WITHOUT --regenerate)
+      const applyRes = runCli(['apply', file, '--ops', '-', '--layout'], {
+        input: JSON.stringify([{ type: 'setName', id: 'Task_1', name: 'Verify Order' }]),
+      });
+      assert.equal(applyRes.status, 0, applyRes.stdout + applyRes.stderr);
+      const applyData = JSON.parse(applyRes.stdout);
+      assert.equal(applyData.layout.applied, true);
+      assert.equal(applyData.layout.regenerated, false);
+      assert.equal(applyData.diff.geometryCount, 0);
+
+      const afterFull = JSON.parse(runCli(['inspect', file, '--full']).stdout);
+      const afterDrawing = afterFull.diagrams[0].drawing;
+
+      // Pool, Lanes, human-adjusted shapes, waypoints, and label bounds must all remain intact
+      assert.deepEqual(shapeBounds(afterDrawing, 'Pool_1'), shapeBounds(beforeDrawing, 'Pool_1'));
+      assert.deepEqual(shapeBounds(afterDrawing, 'Lane_1'), shapeBounds(beforeDrawing, 'Lane_1'));
+      assert.deepEqual(shapeBounds(afterDrawing, 'Lane_2'), shapeBounds(beforeDrawing, 'Lane_2'));
+      assert.deepEqual(shapeBounds(afterDrawing, 'Start_1'), shapeBounds(beforeDrawing, 'Start_1'));
+      assert.deepEqual(shapeBounds(afterDrawing, 'Task_1'), shapeBounds(beforeDrawing, 'Task_1'));
+      assert.deepEqual(shapeBounds(afterDrawing, 'End_1'), shapeBounds(beforeDrawing, 'End_1'));
+      assert.deepEqual(shapeLabelBounds(afterDrawing, 'Start_1'), shapeLabelBounds(beforeDrawing, 'Start_1'));
+      assert.deepEqual(edgePoints(afterDrawing, 'Flow_1'), edgePoints(beforeDrawing, 'Flow_1'));
+      assert.deepEqual(edgeLabelBounds(afterDrawing, 'Flow_1'), edgeLabelBounds(beforeDrawing, 'Flow_1'));
+      assert.deepEqual(edgePoints(afterDrawing, 'Flow_2'), edgePoints(beforeDrawing, 'Flow_2'));
+
+      // --regenerate without ROOT_ID must fail with usage error (exit 2)
+      const missingRegenRoot = runCli(['apply', file, '--ops', '-', '--regenerate'], {
+        input: JSON.stringify([]),
+      });
+      assert.equal(missingRegenRoot.status, 2);
+      assert.match(missingRegenRoot.stderr, /--regenerate requires a ROOT_ID/);
+
+      // Explicit --regenerate <ROOT_ID> is allowed to re-layout
+      const regenRes = runCli(['apply', file, '--ops', '-', '--regenerate', 'Collab_1'], {
+        input: JSON.stringify([]),
+      });
+      assert.equal(regenRes.status, 0, regenRes.stdout + regenRes.stderr);
+      const regenData = JSON.parse(regenRes.stdout);
+      assert.equal(regenData.layout.regenerated, true);
+      assert.equal(regenData.layout.rootId, 'Collab_1');
+      assert.ok(regenData.diff.geometryCount > 0);
+    });
+  });
+
+  it('computes structured diff --summary, --di-identity, and --xml between revisions', () => {
+    withTempDir((dir) => {
+      const beforeFile = join(dir, 'before.bpmn');
+      const afterFile = join(dir, 'after.bpmn');
+      assert.equal(runCli(['init', beforeFile]).status, 0);
+      copyFileSync(beforeFile, afterFile);
+
+      const applyRes = runCli(['apply', afterFile, '--ops', '-'], {
+        input: JSON.stringify([
+          { type: 'setName', id: 'Task_1', name: 'Approve Request' },
+          { type: 'move', id: 'Task_1', x: 320, y: 140 },
+        ]),
+      });
+      assert.equal(applyRes.status, 0, applyRes.stdout + applyRes.stderr);
+
+      const summaryRes = runCli(['diff', beforeFile, afterFile, '--summary']);
+      assert.equal(summaryRes.status, 0);
+      const summary = JSON.parse(summaryRes.stdout);
+      assert.equal(summary.ok, true);
+      assert.equal(summary.changed, true);
+      assert.match(summary.before.revision, /^sha256:[0-9a-f]{64}$/);
+      assert.match(summary.after.revision, /^sha256:[0-9a-f]{64}$/);
+      assert.notEqual(summary.before.revision, summary.after.revision);
+      assert.ok(summary.semantic.some((c) => c.id === 'Task_1' && c.property === '@name' && c.after === 'Approve Request'));
+      assert.ok(summary.geometry.some((c) => c.id === 'Task_1' && c.diKey));
+
+      const diRes = runCli(['diff', beforeFile, afterFile, '--di-identity']);
+      assert.equal(diRes.status, 0);
+      const di = JSON.parse(diRes.stdout);
+      assert.ok(Array.isArray(di.geometry) && di.geometry.length > 0);
+
+      const xmlRes = runCli(['diff', beforeFile, afterFile, '--xml']);
+      assert.equal(xmlRes.status, 0);
+      assert.match(xmlRes.stdout, /Approve Request/);
+    });
+  });
+
   it('produces matching results across js and wasm engines', () => {
     const fixture = join(root, 'compat', 'fixtures', 'intake.bpmn');
     const jsInspect = JSON.parse(runCli(['--engine', 'js', 'inspect', fixture, '--summary']).stdout);
@@ -208,5 +495,16 @@ describe('Node CLI (M1A)', () => {
     const jsLint = JSON.parse(runCli(['--engine', 'js', 'lint', fixture, '--semantics']).stdout);
     const wasmLint = JSON.parse(runCli(['--engine', 'wasm', 'lint', fixture, '--semantics']).stdout);
     assert.deepEqual(wasmLint, jsLint);
+
+    withTempDir((dir) => {
+      const a = join(dir, 'a.bpmn');
+      const b = join(dir, 'b.bpmn');
+      assert.equal(runCli(['init', a]).status, 0);
+      copyFileSync(a, b);
+      const ops = JSON.stringify([{ type: 'setName', id: 'Task_1', name: 'Wasm Renamed' }]);
+      assert.equal(runCli(['--engine', 'js', 'apply', a, '--ops', '-'], { input: ops }).status, 0);
+      assert.equal(runCli(['--engine', 'wasm', 'apply', b, '--ops', '-'], { input: ops }).status, 0);
+      assert.equal(readFileSync(a, 'utf8'), readFileSync(b, 'utf8'));
+    });
   });
 });
