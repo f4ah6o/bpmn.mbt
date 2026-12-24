@@ -13,6 +13,7 @@ import sample from '../../compat/fixtures/intake.bpmn?raw';
 import './styles.css';
 import { ModelEditor } from './model-editor';
 import { SvgExportDialog } from './svg-export-dialog';
+import { WebMCPPanel } from './webmcp-panel';
 
 const MODEL = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI';
@@ -106,7 +107,7 @@ type DiagramPointer = {
   preview?: SnapResult; overlay?: SVGGElement;
 };
 type PanPointer = { x: number; y: number; view: Bounds; moved: boolean };
-type Tab = 'properties' | 'lint' | 'simulation';
+type Tab = 'properties' | 'lint' | 'simulation' | 'webmcp';
 const xorFlowOrderRule = 'xor-unconditional-flow-order';
 type Mode = 'Modeler' | 'Viewer' | 'Compare';
 type TaskType = typeof taskTypes[number][0];
@@ -1972,9 +1973,9 @@ function App() {
         </section>
         <aside class="inspector panel" aria-label="Inspector">
           <div class="tabs" aria-label="Inspector sections">
-            {(['properties', 'lint', 'simulation'] as const).map((item) =>
+            {(['properties', 'lint', 'simulation', 'webmcp'] as const).map((item) =>
               <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
-                {item === 'properties' ? 'Properties' : item === 'lint' ? 'Lint (' + issues.length + ')' : 'Simulate'}
+                {item === 'properties' ? 'Properties' : item === 'lint' ? 'Lint (' + issues.length + ')' : item === 'simulation' ? 'Simulate' : 'WebMCP'}
               </button>)}
           </div>
           {tab === 'properties' && <section class="inspect-content">
@@ -2422,6 +2423,19 @@ function App() {
               </>}
             </div>
           </section>}
+          {tab === 'webmcp' && <WebMCPPanel
+            editorRef={editorRef}
+            selectionRef={selectionRef}
+            state={state}
+            editable={editable}
+            workspaceMode={mode}
+            onExternalChange={(event) => {
+              const next = editorRef.current.state();
+              updateDocumentState(next);
+              setError('');
+              setMessage(`Updated via WebMCP (${event.tool})`);
+            }}
+          />}
         </aside>
       </main>
     </>}
