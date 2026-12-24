@@ -798,6 +798,8 @@ pub struct ViewNode {
   name : String
   lane : String
   mut column : String
+  icon : String
+  descendants : Array[String]
   members : Array[String]
   steps : Array[String]
   medium : String

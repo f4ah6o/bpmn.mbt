@@ -6,6 +6,8 @@ pub struct ViewNode {
   name : String
   lane : String
   mut column : String
+  icon : String
+  descendants : Array[String]
   members : Array[String]
   steps : Array[String]
   medium : String
@@ -109,7 +111,7 @@ fn FlowInput::put(
         "reentry", "import", "export", "send", "receive", "share", "approve", "print",
         "scan", "handoff", "independent",
       ].contains(s)
-    "system" | "handoff" => s != ""
+    "icon" | "system" | "handoff" => s != ""
     _ => false
   }
   if !valid {
@@ -779,6 +781,18 @@ pub fn format_view(
       }
     }
   }
+  fn descend(e : @tree.Element, ids : Array[String]) -> Unit {
+    for child in e.children() {
+      if child.uri != @model.bpmn || child.name_part == "extensionElements" {
+        continue
+      }
+      let id = bf_attr(child, "id")
+      if id != "" {
+        ids.push(id)
+      }
+      descend(child, ids)
+    }
+  }
   let mut row = 0
   for id in f.ordered() {
     let k = f.kind(id)
@@ -820,7 +834,13 @@ pub fn format_view(
       expanded.push(id)
     }
     let data = store || bf_object(k)
+    let descendants = []
+    if k == "subProcess" {
+      descend(f.elements[id], descendants)
+    }
     let node : ViewNode = {
+      icon: f.field(id, "icon"),
+      descendants,
       id,
       kind: k,
       name: f.elements[id].get("name").unwrap_or(id),
@@ -1029,6 +1049,8 @@ pub fn format_view(
         name: bf_attr(el, "name"),
         lane: l.id,
         column: l.id,
+        icon: "",
+        descendants: [],
         members: [id],
         steps: [],
         medium: "",
