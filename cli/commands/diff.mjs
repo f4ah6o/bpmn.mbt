@@ -1,21 +1,7 @@
 import { atomicWriteText, readBpmnSource } from '../io.mjs';
+import { diffDocuments } from '../../shared/diff-summary.mjs';
 
 const VALID_MODES = ['static', 'autoplay', 'interactive'];
-
-function indexElementsById(doc) {
-  const map = new Map();
-  for (const el of doc.model?.elements ?? []) {
-    if (!el.id) continue;
-    const nameAttr = (el.attributes ?? []).find((a) => a.name === 'name')?.value ?? null;
-    map.set(el.id, {
-      id: el.id,
-      tag: el.tag,
-      typeName: el.type_name,
-      name: nameAttr,
-    });
-  }
-  return map;
-}
 
 function parsePositiveNumber(flag, raw) {
   const value = Number(raw);
@@ -91,12 +77,11 @@ export async function runDiff(api, args) {
   ]);
 
   if (mode === 'xml') {
-    const lines = api.diffXml(beforeSrc.xml, afterSrc.xml);
-    const text = lines.join('\n');
+    const result = diffDocuments(api, null, null, { mode: 'xml', beforeXml: beforeSrc.xml, afterXml: afterSrc.xml });
     if (outputPath) {
-      await atomicWriteText(outputPath, `${text}\n`);
+      await atomicWriteText(outputPath, `${result.text}\n`);
     }
-    return { exitCode: 0, text };
+    return { exitCode: 0, text: result.text };
   }
 
   const beforeDoc = api.parse(beforeSrc.xml);
@@ -131,60 +116,16 @@ export async function runDiff(api, args) {
     return { exitCode: 0, text: svg };
   }
 
-  async function jsonResult(output) {
-    if (outputPath) await atomicWriteText(outputPath, JSON.stringify(output, null, 2) + '\n');
-    return { exitCode: 0, output };
+  const output = diffDocuments(api, beforeDoc, afterDoc, {
+    mode,
+    beforeMeta: { file: beforePath },
+    afterMeta: { file: afterPath },
+    beforeRevision: beforeSrc.revision,
+    afterRevision: afterSrc.revision,
+  });
+
+  if (outputPath) {
+    await atomicWriteText(outputPath, `${JSON.stringify(output, null, 2)}\n`);
   }
-
-  if (mode === 'di-identity') {
-    const detailed = api.diffDetailed(beforeDoc, afterDoc);
-    return jsonResult(detailed);
-  }
-
-  if (mode === 'summary') {
-    const detailed = api.diffDetailed(beforeDoc, afterDoc);
-    const beforeIndex = indexElementsById(beforeDoc);
-    const afterIndex = indexElementsById(afterDoc);
-
-    const added = detailed.added.map((id) => afterIndex.get(id) ?? { id, tag: null, typeName: null, name: null });
-    const removed = detailed.removed.map((id) => beforeIndex.get(id) ?? { id, tag: null, typeName: null, name: null });
-    const semantic = detailed.semantic.map((change) => ({
-      id: change.id,
-      name: afterIndex.get(change.id)?.name ?? beforeIndex.get(change.id)?.name ?? null,
-      property: change.property,
-      before: change.before,
-      after: change.after,
-    }));
-    const geometry = detailed.geometry.map((change) => ({
-      id: change.id,
-      diagramId: change.diagram_id,
-      diKind: change.di_kind,
-      diKey: change.di_key,
-      ...(change.di_id ? { diId: change.di_id } : {}),
-      property: change.property,
-      before: change.before,
-      after: change.after,
-    }));
-
-    const changed = added.length > 0 || removed.length > 0 || semantic.length > 0 || geometry.length > 0;
-    return jsonResult({
-      ok: true,
-      before: { file: beforePath, revision: beforeSrc.revision },
-      after: { file: afterPath, revision: afterSrc.revision },
-      changed,
-      counts: {
-        added: added.length,
-        removed: removed.length,
-        semantic: semantic.length,
-        geometry: geometry.length,
-      },
-      added,
-      removed,
-      semantic,
-      geometry,
-    });
-  }
-
-  const standard = api.diff(beforeDoc, afterDoc);
-  return jsonResult(standard);
+  return { exitCode: 0, output };
 }

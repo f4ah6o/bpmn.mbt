@@ -305,6 +305,7 @@ pub fn Editor::boundary_timer_minutes(Self, String) -> String?
 pub fn Editor::can_add_boundary_timer(Self, String) -> Bool
 pub fn Editor::can_redo(Self) -> Bool
 pub fn Editor::can_undo(Self) -> Bool
+pub fn Editor::commit_document(Self, @bpmn_moddle.Document) -> Array[@bpmn_moddle.Diagnostic] raise @bpmn_moddle.Failure
 pub fn Editor::copy_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::cut_selection(Self, Array[String], String) -> String raise @bpmn_moddle.Failure
 pub fn Editor::document(Self) -> @bpmn_moddle.Document raise @bpmn_moddle.Failure

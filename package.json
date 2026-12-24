@@ -32,7 +32,10 @@
     "benchmark:scale": "moon build bench/native --target native --release && node scripts/scale-benchmark.mjs",
     "generate:svg-demos": "moon run cmd/demos --target native -- generate",
     "verify:svg-demos": "moon run cmd/demos --target native -- verify",
-    "benchmark:svg": "moon run bench/svg --target native"
+    "benchmark:svg": "moon run bench/svg --target native",
+    "test:webmcp": "node --test --test-reporter=spec compat/webmcp.test.mjs",
+    "predev": "node scripts/build-node-cli.mjs",
+    "prebuild:site": "node scripts/build-node-cli.mjs"
   },
   "repository": {
     "type": "git",
@@ -99,11 +102,21 @@
     "./schema": {
       "types": "./dist/bindings/schema.d.mts",
       "import": "./dist/bindings/schema.mjs"
+    },
+    "./operations": {
+      "types": "./dist/shared/index.d.mts",
+      "import": "./dist/shared/index.mjs"
+    },
+    "./webmcp": {
+      "types": "./dist/webmcp/index.d.mts",
+      "import": "./dist/webmcp/index.mjs"
     }
   },
   "files": [
     "dist/bindings",
     "dist/cli",
+    "dist/webmcp",
+    "dist/shared",
     "dist/workbench",
     "skills/bpmn/SKILL.md",
     "bindings/business-flow.schema.json",

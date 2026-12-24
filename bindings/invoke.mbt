@@ -845,6 +845,11 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
       )
       editor_state(editor, diagnostics~)
     }
+    "commitDocument" => {
+      let editor = require_editor(args)
+      let diagnostics = editor.commit_document(parse_document(args))
+      editor_state(editor, diagnostics~)
+    }
     "undo" => {
       let editor = require_editor(args)
       ignore(editor.undo())

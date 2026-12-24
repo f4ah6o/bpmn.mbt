@@ -173,6 +173,55 @@ assert.equal(layoutOut.layout.regenerated, false);
 JS
 node cli-smoke.mjs
 
+
+cat > webmcp-smoke.mjs <<'JS'
+import assert from 'node:assert/strict';
+import { bpmn } from '@f12o/bpmn';
+import { computeRevision, getOperationsSchema, runAtomicTransaction } from '@f12o/bpmn/operations';
+import {
+  WEBMCP_TOOL_NAMES,
+  createWebMCPTools,
+  detectWebMCPSurface,
+  isWebMCPSupported,
+  registerWebMCP,
+} from '@f12o/bpmn/webmcp';
+
+assert.equal(isWebMCPSupported(), false);
+assert.equal(detectWebMCPSurface().supported, false);
+assert.equal(WEBMCP_TOOL_NAMES.length, 13);
+assert.ok(getOperationsSchema({ includeHelpers: true }).counts.total >= 54);
+
+const xml = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><process id="P"><startEvent id="S"/><task id="T" name="Before"/><endEvent id="E"/><sequenceFlow id="F1" sourceRef="S" targetRef="T"/><sequenceFlow id="F2" sourceRef="T" targetRef="E"/></process></definitions>';
+const editor = bpmn.createEditor(bpmn.layout(bpmn.parse(xml)));
+const beforeRev = computeRevision(editor.state().xml);
+const tools = new Map(createWebMCPTools({ api: bpmn, editor, mode: 'edit' }).map((t) => [t.name, t]));
+const applied = await tools.get('bpmn_apply').execute({
+  operations: [{ type: 'setName', id: 'T', name: 'After' }],
+  expectedRevision: beforeRev,
+});
+assert.equal(applied.ok, true);
+assert.notEqual(applied.revision, beforeRev);
+
+const undone = await tools.get('bpmn_undo').execute({});
+assert.equal(undone.ok, true);
+assert.equal(undone.revision, beforeRev);
+
+const tx = await runAtomicTransaction({
+  api: bpmn,
+  editor,
+  operations: [{ type: 'setName', id: 'T', name: 'Tx' }],
+  dryRun: true,
+});
+assert.equal(tx.ok, true);
+assert.equal(computeRevision(editor.state().xml), beforeRev);
+
+const reg = registerWebMCP({ api: bpmn, editor, mode: 'read-only' });
+assert.equal(reg.getStatus().registeredCount, 0);
+reg.dispose();
+editor.dispose();
+JS
+node webmcp-smoke.mjs
+
 cat > types.mts <<'TS'
 import { bpmn, type BpmnApi } from '@f12o/bpmn';
 import { loadBpmn } from '@f12o/bpmn/wasm';
@@ -182,5 +231,21 @@ const wasm: BpmnApi = await loadBpmn(bytes);
 const serialized: string = wasm.stringify(bpmn.parse(''));
 const validation: SchemaResult = await validateSchema({ xml: serialized });
 const checked: boolean = (await validateModel(wasm, { xml: serialized })).checked;
+import { computeRevision, getOperationsSchema, type SharedOperation } from '@f12o/bpmn/operations';
+import {
+  createWebMCPTools,
+  isWebMCPSupported,
+  registerWebMCP,
+  type BpmnWebMCPHost,
+  type WebMCPRegistration,
+} from '@f12o/bpmn/webmcp';
+const rev: string = computeRevision(serialized);
+const opsCount: number = getOperationsSchema({ includeHelpers: true }).counts.total;
+const supported: boolean = isWebMCPSupported();
+const op: SharedOperation = { type: 'setName', id: 'Task_1', name: 'Demo' };
+const host: BpmnWebMCPHost = { getEditor: () => null };
+const reg: WebMCPRegistration = registerWebMCP({ api: bpmn, host, mode: 'read-only' });
+const toolList = createWebMCPTools({ api: bpmn, host, mode: 'read-only' });
+void [rev, opsCount, supported, op, reg, toolList, checked];
 TS
 "$root/node_modules/.bin/tsc" --strict --noEmit --module nodenext --target esnext types.mts

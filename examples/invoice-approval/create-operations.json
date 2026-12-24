@@ -1,0 +1,47 @@
+{
+  "operations": [
+    { "type": "create", "id": "Lane_Applicant", "parent": "Process_Invoice", "elementType": "Lane", "name": "Applicant", "x": 120, "y": 80 },
+    { "type": "create", "id": "Lane_Manager", "parent": "Process_Invoice", "elementType": "Lane", "name": "Manager", "x": 120, "y": 240 },
+    { "type": "create", "id": "Lane_Accounting", "parent": "Process_Invoice", "elementType": "Lane", "name": "Accounting", "x": 120, "y": 400 },
+
+    { "type": "create", "id": "Start_Invoice", "parent": "Process_Invoice", "elementType": "StartEvent", "name": "Invoice Received", "laneId": "Lane_Applicant", "x": 170, "y": 130 },
+    { "type": "create", "id": "Task_Prepare", "parent": "Process_Invoice", "elementType": "UserTask", "name": "Prepare Invoice", "laneId": "Lane_Applicant", "x": 260, "y": 110 },
+    { "type": "create", "id": "Task_Review", "parent": "Process_Invoice", "elementType": "UserTask", "name": "Review Invoice", "laneId": "Lane_Manager", "x": 180, "y": 270 },
+    { "type": "create", "id": "Gateway_Approved", "parent": "Process_Invoice", "elementType": "ExclusiveGateway", "name": "Approved?", "laneId": "Lane_Manager", "x": 320, "y": 285 },
+    { "type": "create", "id": "Task_Register", "parent": "Process_Invoice", "elementType": "ServiceTask", "name": "Register Invoice", "laneId": "Lane_Accounting", "x": 180, "y": 430 },
+    { "type": "create", "id": "Task_Archive", "parent": "Process_Invoice", "elementType": "ServiceTask", "name": "Archive Document", "laneId": "Lane_Accounting", "x": 280, "y": 430 },
+    { "type": "create", "id": "End_Archived", "parent": "Process_Invoice", "elementType": "EndEvent", "name": "Invoice Archived", "laneId": "Lane_Accounting", "x": 370, "y": 450 },
+
+    { "type": "createDataObjectReference", "id": "Data_InvoicePdf", "dataObjectId": "DataObject_InvoicePdf", "parent": "Process_Invoice", "name": "Invoice PDF", "x": 360, "y": 120 },
+    { "type": "createDataStoreReference", "id": "Data_Spreadsheet", "dataStoreId": "DataStore_Spreadsheet", "parent": "Process_Invoice", "name": "Spreadsheet", "x": 180, "y": 560 },
+    { "type": "createDataStoreReference", "id": "Data_Archive", "dataStoreId": "DataStore_Archive", "parent": "Process_Invoice", "name": "Document Archive", "x": 300, "y": 560 },
+
+    { "type": "connect", "id": "Flow_Start_Prepare", "source": "Start_Invoice", "target": "Task_Prepare", "elementType": "SequenceFlow" },
+    { "type": "connect", "id": "Flow_Prepare_Review", "source": "Task_Prepare", "target": "Task_Review", "elementType": "SequenceFlow" },
+    { "type": "connect", "id": "Flow_Review_Gateway", "source": "Task_Review", "target": "Gateway_Approved", "elementType": "SequenceFlow" },
+    {
+      "type": "createBranch",
+      "gatewayId": "Gateway_Approved",
+      "branches": [
+        {
+          "targetId": "Task_Prepare",
+          "flowId": "Flow_Rejected",
+          "flowName": "Rejected",
+          "condition": "${!approved}"
+        },
+        {
+          "targetId": "Task_Register",
+          "flowId": "Flow_Approved",
+          "flowName": "Approved",
+          "condition": "${approved}"
+        }
+      ]
+    },
+    { "type": "connect", "id": "Flow_Register_Archive", "source": "Task_Register", "target": "Task_Archive", "elementType": "SequenceFlow" },
+    { "type": "connect", "id": "Flow_Archive_End", "source": "Task_Archive", "target": "End_Archived", "elementType": "SequenceFlow" },
+
+    { "type": "connect", "id": "Assoc_Prepare_Pdf", "source": "Task_Prepare", "target": "Data_InvoicePdf", "elementType": "Association" },
+    { "type": "connect", "id": "Assoc_Register_Sheet", "source": "Task_Register", "target": "Data_Spreadsheet", "elementType": "Association" },
+    { "type": "connect", "id": "Assoc_Archive_Store", "source": "Task_Archive", "target": "Data_Archive", "elementType": "Association" }
+  ]
+}

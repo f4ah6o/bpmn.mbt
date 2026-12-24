@@ -509,12 +509,39 @@ npm run dev
 - **Shortcuts & canvas**: **F2** renames, **Delete** removes the selection, arrow keys nudge shapes, **Shift-click** or **Select area** multi-selects, and **Ctrl/Cmd+Z** undoes. Optional **Snap to grid** (20-unit) and **Snap to shapes** guides are available for pointer drags.
 - **Saving**: **BPMN ↓** downloads UTF-8 BPMN and clears the unsaved-edits state; SVG, Interoperable BPMN, and preview-layout downloads leave pending edits open.
 
+## WebMCP Integration
+
+`@f12o/bpmn/webmcp` exposes BPMN 2.0 inspection, validation, analysis, diffing, export, atomic editing, layout, and undo/redo to WebMCP-compatible browser AI agents over the same shared operations model (`@f12o/bpmn/operations`) used by the Node.js CLI.
+
+```ts
+import { bpmn } from '@f12o/bpmn';
+import { registerWebMCP } from '@f12o/bpmn/webmcp';
+
+const editor = bpmn.createEditor(bpmn.layout(bpmn.parse(xml)));
+const registration = registerWebMCP({
+  api: bpmn,
+  editor,
+  mode: 'edit', // defaults to 'read-only'
+  onChange(change) {
+    render(change.xml);
+  },
+});
+
+// Clean up tools when unmounting
+registration.dispose();
+```
+
+- **Progressive enhancement**: Works with W3C `window.toolManager`, Chrome `document.modelContext`, and legacy `navigator.modelContext`; degrades safely in non-WebMCP browsers and SSR/Node.js without global polyfills.
+- **Workbench panel**: Open the **WebMCP** tab in the local Workbench to toggle registration, switch `read-only` / `edit` mode (automatically locked to `read-only` in Viewer/Compare), inspect revisions, and test tools via the direct runner.
+- **Invoice Approval example**: See `examples/invoice-approval/` for an end-to-end WebMCP + CLI parity walkthrough.
+
 ## Further Documentation
 
 - [compat/functional-coverage.md](compat/functional-coverage.md) — detailed feature matrix, limitations, and test evidence
 - [compat/README.md](compat/README.md) — local verification and test suites
 - [CHANGES.md](CHANGES.md) — unreleased and recent changes
 - [upstream/README.md](upstream/README.md) — third-party provenance and license notices
+- [docs/webmcp/architecture.md](docs/webmcp/architecture.md) — WebMCP layered architecture, [tools reference](docs/webmcp/tools.md), [host adapter & custom palette](docs/webmcp/host-adapter.md), and [specification notes](docs/webmcp/spec-notes.md)
 
 ### Procedure scopes and handoffs
 
