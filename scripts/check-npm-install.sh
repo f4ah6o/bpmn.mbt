@@ -62,6 +62,9 @@ assert.match(help, /Usage: bpmn /);
 const caps = JSON.parse(run(['capabilities', '--json']));
 assert.equal(caps.ok, true);
 assert.equal(caps.cli, 'bpmn');
+assert.equal(caps.commands.open.available, true);
+assert.equal(caps.commands.query.available, true);
+assert.match(readFileSync('./node_modules/@f12o/bpmn/skills/bpmn/SKILL.md', 'utf8'), /--expect-revision/);
 assert.equal(caps.validation.strictTreatsWarningsAsErrors, true);
 assert.equal(caps.commands.inspect.includesRevision, true);
 assert.equal(caps.commands.apply.supportsExpectRevision, true);
@@ -75,6 +78,25 @@ assert.equal(schema.counts.editorMethod, 4);
 const initOut = JSON.parse(run(['init', 'sample.bpmn']));
 assert.equal(initOut.ok, true);
 assert.match(initOut.revision, /^sha256:[0-9a-f]{64}$/);
+
+const context = JSON.parse(run(['query', 'sample.bpmn', '--id', 'Task_1', '--depth', '1']));
+assert.equal(context.revision, initOut.revision);
+assert.equal(context.flows.length, 2);
+const { startWorkbench } = await import('./node_modules/@f12o/bpmn/dist/cli/commands/open.mjs');
+const { bpmn } = await import('@f12o/bpmn');
+const { url, server } = await startWorkbench(bpmn, 'sample.bpmn');
+try {
+  const index = await (await fetch(url)).text();
+  const assets = [...index.matchAll(/(?:src|href)="([.][/]assets[/][^"]+)"/g)];
+  assert.ok(assets.length >= 2);
+  for (const [, path] of assets) {
+    const response = await fetch(new URL(path, url));
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  }
+} finally {
+  server.close();
+}
 
 // Non-overwrite by default
 const initDup = JSON.parse(run(['init', 'sample.bpmn'], 1));
