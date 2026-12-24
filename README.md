@@ -537,3 +537,20 @@ changes of lane, pool or system prevent automatic grouping. Data stores retain
 reader/writer IDs. Only set allowInput to accept a document at a procedure
 entry. Optional id and name callbacks receive ordered steps. Ungrouping
 marks steps independent and rejects ambiguous endpoints.
+
+### Linear procedure XML and diagram interchange
+
+After explicit grouping, call `procedureXml(parentId, steps)` with ordered task
+records (`id`, optional `name`, local `x` and `y`, and `nextLabel`). Insert
+`body` inside the subProcess, `shapeAttributes` on its outer shape and
+`diagram` under definitions. Use the default BPMN model namespace, with
+`di` for BPMN DI, `dc` for DC and `d` for DD DI. Supply only trusted serialized
+extensionElements in `extensionXml`. Store bindings take a document-wide
+unique integer `k`, `input`, `storeId`, optional `name` and `label`.
+Use `activityIOXml(ports)` for the corresponding flat activity associations
+after ungrouping. Callers own outer connections, definitions and global ID allocation.
+
+`readProcedureXml(subProcessElement)` projects linear tasks in flow order,
+including local bounds and source DOM elements for metadata recovery. Keep
+the source document for lossless editing. Unsupported structures such as
+branches and cycles return null. These helpers do not modify the DOM.
