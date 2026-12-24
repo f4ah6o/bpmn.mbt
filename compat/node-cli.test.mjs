@@ -670,3 +670,30 @@ describe('Node CLI (M1A + M1B + M1C)', () => {
     });
   });
 });
+
+it('rejects conflicting check and write options before touching any file', () => {
+  withTempDir(dir => {
+    const file = join(dir, 'a.bpmn');
+    assert.equal(runCli(['init', file]).status, 0);
+    const original = readFileSync(file);
+    for (const flags of [[], ['--profile', 'business-flow']]) {
+      for (const write of [['-o', file], ['-i']]) {
+        assert.equal(runCli(['fmt', file, ...flags, '--check', ...write]).status, 2);
+        assert.deepEqual(readFileSync(file), original);
+      }
+    }
+  });
+});
+
+it('writes the same JSON to stdout and the selected diff output', () => {
+  withTempDir(dir => {
+    const file = join(dir, 'a.bpmn');
+    assert.equal(runCli(['init', file]).status, 0);
+    for (const flags of [[], ['--summary'], ['--di-identity']]) {
+      const out = join(dir, flags.join('') + 'result.json');
+      const res = runCli(['diff', file, file, ...flags, '-o', out]);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(readFileSync(out, 'utf8'), res.stdout);
+    }
+  });
+});

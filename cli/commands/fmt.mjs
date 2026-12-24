@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { atomicWriteText, readBpmnSource } from '../io.mjs';
+import { guardedWrite, revisionMismatch, readBpmnSource } from '../io.mjs';
 import { computeRevision } from '../revision.mjs';
 import { evaluateValidation } from '../validation.mjs';
 
@@ -58,23 +58,17 @@ export async function runFmt(api, args, { defaultInteroperable = false, commandN
     };
   }
 
+  if (Number(checkOnly) + Number(inPlace) + Number(outputPath !== undefined) > 1) {
+    return { exitCode: 2, error: 'Choose only one of --check, --in-place or --output.' };
+  }
+  if (profile && (inPlace || checkOnly)) {
+    return { exitCode: 2, error: 'View output requires stdout or --output. Use --strict for validation.' };
+  }
+
   const { xml: beforeXml, revision: beforeRevision } = await readBpmnSource(filePath);
 
   if (expectRevision !== undefined && expectRevision !== beforeRevision) {
-    return {
-      exitCode: 1,
-      output: {
-        ok: false,
-        file: filePath,
-        expectedRevision: expectRevision,
-        actualRevision: beforeRevision,
-        diagnostics: [{
-          code: 'revision-mismatch',
-          severity: 'error',
-          message: `Revision mismatch for "${filePath}": expected ${expectRevision}, found ${beforeRevision}.`,
-        }],
-      },
-    };
+    return revisionMismatch(filePath, expectRevision, beforeRevision);
   }
 
   const doc = api.parse(beforeXml);
@@ -104,7 +98,8 @@ export async function runFmt(api, args, { defaultInteroperable = false, commandN
     }
     const formatted = api.formatView(doc, viewOptions);
     if (outputPath) {
-      await atomicWriteText(outputPath, `${JSON.stringify(formatted, null, 2)}\n`);
+      const result = await guardedWrite(outputPath, `${JSON.stringify(formatted, null, 2)}\n`, filePath, expectRevision);
+      if (result.exitCode) return result;
     }
     return { exitCode: 0, output: formatted };
   }
@@ -138,7 +133,8 @@ export async function runFmt(api, args, { defaultInteroperable = false, commandN
 
   if (inPlace || outputPath) {
     const targetFile = outputPath ?? filePath;
-    await atomicWriteText(targetFile, formattedXml);
+    const result = await guardedWrite(targetFile, formattedXml, filePath, expectRevision);
+    if (result.exitCode) return result;
     return {
       exitCode: 0,
       output: {

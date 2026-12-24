@@ -1,4 +1,4 @@
-import { atomicWriteText, readBpmnSource } from '../io.mjs';
+import { guardedWrite, revisionMismatch, readBpmnSource } from '../io.mjs';
 import { computeRevision } from '../revision.mjs';
 
 export async function runLayout(api, args) {
@@ -49,20 +49,7 @@ export async function runLayout(api, args) {
   const { xml: beforeXml, revision: beforeRevision } = await readBpmnSource(filePath);
 
   if (expectRevision !== undefined && expectRevision !== beforeRevision) {
-    return {
-      exitCode: 1,
-      output: {
-        ok: false,
-        file: filePath,
-        expectedRevision: expectRevision,
-        actualRevision: beforeRevision,
-        diagnostics: [{
-          code: 'revision-mismatch',
-          severity: 'error',
-          message: `Revision mismatch for "${filePath}": expected ${expectRevision}, found ${beforeRevision}.`,
-        }],
-      },
-    };
+    return revisionMismatch(filePath, expectRevision, beforeRevision);
   }
 
   const beforeDoc = api.parse(beforeXml);
@@ -82,7 +69,8 @@ export async function runLayout(api, args) {
   if (inPlace || outputPath || dryRun) {
     const targetFile = outputPath ?? filePath;
     if (!dryRun) {
-      await atomicWriteText(targetFile, nextXml);
+      const result = await guardedWrite(targetFile, nextXml, filePath, expectRevision);
+      if (result.exitCode) return result;
     }
     return {
       exitCode: 0,

@@ -131,9 +131,14 @@ export async function runDiff(api, args) {
     return { exitCode: 0, text: svg };
   }
 
+  async function jsonResult(output) {
+    if (outputPath) await atomicWriteText(outputPath, JSON.stringify(output, null, 2) + '\n');
+    return { exitCode: 0, output };
+  }
+
   if (mode === 'di-identity') {
     const detailed = api.diffDetailed(beforeDoc, afterDoc);
-    return { exitCode: 0, output: detailed };
+    return jsonResult(detailed);
   }
 
   if (mode === 'summary') {
@@ -162,27 +167,24 @@ export async function runDiff(api, args) {
     }));
 
     const changed = added.length > 0 || removed.length > 0 || semantic.length > 0 || geometry.length > 0;
-    return {
-      exitCode: 0,
-      output: {
-        ok: true,
-        before: { file: beforePath, revision: beforeSrc.revision },
-        after: { file: afterPath, revision: afterSrc.revision },
-        changed,
-        counts: {
-          added: added.length,
-          removed: removed.length,
-          semantic: semantic.length,
-          geometry: geometry.length,
-        },
-        added,
-        removed,
-        semantic,
-        geometry,
+    return jsonResult({
+      ok: true,
+      before: { file: beforePath, revision: beforeSrc.revision },
+      after: { file: afterPath, revision: afterSrc.revision },
+      changed,
+      counts: {
+        added: added.length,
+        removed: removed.length,
+        semantic: semantic.length,
+        geometry: geometry.length,
       },
-    };
+      added,
+      removed,
+      semantic,
+      geometry,
+    });
   }
 
   const standard = api.diff(beforeDoc, afterDoc);
-  return { exitCode: 0, output: standard };
+  return jsonResult(standard);
 }
