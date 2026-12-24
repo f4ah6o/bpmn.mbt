@@ -59,6 +59,23 @@ export async function runCapabilities(args) {
         options: ['--summary', '--full', '--format'],
         includesRevision: true,
       },
+      apply: {
+        available: true,
+        options: [
+          '--ops', '--expect-revision', '-i', '--in-place', '-o', '--output', '--force', '--dry-run',
+          '--layout', '--regenerate', '--direction', '--diagram-id', '--diagram-key',
+          '--preset', '--profile', '--view-config', '--semantics', '--no-semantics',
+          '--diagram', '--no-diagram', '--appearance', '--schema', '--all', '--strict',
+        ],
+        atomicWrite: true,
+        supportsExpectRevision: true,
+        preservesExistingDiByDefault: true,
+      },
+      diff: {
+        available: true,
+        options: ['--summary', '--di-identity', '--xml', '--format'],
+        supportsSummary: true,
+      },
       lint: {
         available: true,
         options: ['--preset', '--profile', '--view-config', '--semantics', '--diagram', '--appearance', '--schema', '--all', '--strict', '--format'],

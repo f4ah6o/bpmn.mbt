@@ -98,6 +98,7 @@ function editorMethod(type, method, description, required, properties) {
   return {
     type,
     kind: 'editorMethod',
+    method,
     executor: `Editor.${method}`,
     description,
     schema: {
@@ -432,6 +433,128 @@ export const EDITOR_METHOD_OPERATIONS = [
 
 export const ALL_CLI_OPERATIONS = [...COMMAND_OPERATIONS, ...EDITOR_METHOD_OPERATIONS];
 
+const COMMAND_MAP = new Map(COMMAND_OPERATIONS.map((op) => [op.type, op]));
+const EDITOR_METHOD_MAP = new Map(EDITOR_METHOD_OPERATIONS.map((op) => [op.type, op]));
+
+export function classifyOperation(op) {
+  if (!op || typeof op !== 'object' || Array.isArray(op) || typeof op.type !== 'string') {
+    return { kind: 'invalid', def: null };
+  }
+  if (COMMAND_MAP.has(op.type)) {
+    return { kind: 'command', def: COMMAND_MAP.get(op.type) };
+  }
+  if (EDITOR_METHOD_MAP.has(op.type)) {
+    return { kind: 'editorMethod', def: EDITOR_METHOD_MAP.get(op.type) };
+  }
+  return { kind: 'unknown', def: null };
+}
+
+export function validateCliOperations(operations) {
+  const diagnostics = [];
+  if (!Array.isArray(operations)) {
+    return [{
+      code: 'invalid-operations-payload',
+      severity: 'error',
+      message: 'Operations payload must be a JSON array of CliOperation objects (or { "operations": [...] }).',
+    }];
+  }
+  for (let i = 0; i < operations.length; i += 1) {
+    const op = operations[i];
+    const { kind, def } = classifyOperation(op);
+    if (kind === 'invalid') {
+      diagnostics.push({
+        code: 'invalid-operation',
+        severity: 'error',
+        message: `Operation at index ${i} must be an object with a string "type" field.`,
+      });
+      continue;
+    }
+    if (kind === 'unknown') {
+      diagnostics.push({
+        code: 'unknown-operation',
+        severity: 'error',
+        message: `Operation at index ${i} has unknown type "${op.type}". Run "bpmn schema commands" to inspect supported CliOperation types.`,
+      });
+      continue;
+    }
+    const allowedKeys = new Set(Object.keys(def.schema.properties));
+    for (const req of def.schema.required ?? []) {
+      if (op[req] === undefined) {
+        diagnostics.push({
+          code: 'missing-operation-field',
+          severity: 'error',
+          message: `Operation[${i}] (${op.type}) is missing required field "${req}".`,
+        });
+      }
+    }
+    for (const key of Object.keys(op)) {
+      if (!allowedKeys.has(key)) {
+        diagnostics.push({
+          code: 'unexpected-operation-field',
+          severity: 'error',
+          message: `Operation[${i}] (${op.type}) has unexpected field "${key}".`,
+        });
+      }
+    }
+  }
+  return diagnostics;
+}
+
+/**
+ * Execute CliOperation[] on a temporary Editor instance.
+ * Batches contiguous standard Command[] operations via Editor.applyBatch*
+ * and dispatches Editor-specific methods explicitly.
+ */
+export function executeCliOperations(editor, operations, { diagramId = undefined, diagramKey = undefined } = {}) {
+  let commandBatch = [];
+  let commandCount = 0;
+  let editorMethodCount = 0;
+
+  const flushCommands = () => {
+    if (commandBatch.length === 0) return;
+    if (diagramKey !== undefined) {
+      editor.applyBatchOnDiagram(commandBatch, diagramKey);
+    } else {
+      editor.applyBatch(commandBatch, diagramId);
+    }
+    commandBatch = [];
+  };
+
+  for (const op of operations) {
+    const { kind } = classifyOperation(op);
+    if (kind === 'command') {
+      commandBatch.push(op);
+      commandCount += 1;
+    } else if (kind === 'editorMethod') {
+      flushCommands();
+      editorMethodCount += 1;
+      if (op.type === 'editor.moveSelection') {
+        editor.moveSelection(op.moves, op.diagramKey, op.delta);
+      } else if (op.type === 'editor.moveTaskGrowingSubprocess') {
+        editor.moveTaskGrowingSubprocess(op.address, op.point);
+      } else if (op.type === 'editor.moveTaskToLane') {
+        editor.moveTaskToLane(op.address, op.laneId, op.point);
+      } else if (op.type === 'editor.arrangeSelection') {
+        editor.arrangeSelection(op.diKeys, op.diagramKey, op.mode);
+      } else {
+        throw new RangeError(`Unsupported editor method operation "${op.type}".`);
+      }
+    } else {
+      throw new RangeError(`Unsupported operation "${op?.type ?? ''}".`);
+    }
+  }
+
+  flushCommands();
+  return {
+    state: editor.state(),
+    applied: {
+      total: commandCount + editorMethodCount,
+      commands: commandCount,
+      editorMethods: editorMethodCount,
+    },
+  };
+}
+
 export function getCliOperationsSchema({ kind = 'all', name = undefined } = {}) {
   let ops = ALL_CLI_OPERATIONS;
   if (kind === 'command') ops = COMMAND_OPERATIONS;
@@ -456,7 +579,7 @@ export function getCliOperationsSchema({ kind = 'all', name = undefined } = {}) 
       command: ops.filter((op) => op.kind === 'command').length,
       editorMethod: ops.filter((op) => op.kind === 'editorMethod').length,
     },
-    operations: ops,
+    operations: ops.map(({ method: _method, ...publicDef }) => publicDef),
     jsonSchema: {
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       title: 'BpmnCliOperationList',
