@@ -78,7 +78,9 @@ pub fn render_view(
     s.write_string(
       "<g data-edge='\{@xml.escape(e.id)}'><polyline points='\{pts}' fill='none' stroke='\{stroke}' stroke-width='1.8' stroke-dasharray='\{dash}' marker-end='url(#bf-arrow)'/>",
     )
-    let caption = if e.name != "" {
+    let caption = if !e.inherited.is_empty() {
+      (e.inherited + (if e.name == "" { [] } else { [e.name] })).join(" · ")
+    } else if e.name != "" {
       e.name
     } else if e.kind == "dataInputAssociation" {
       "Read"
@@ -89,19 +91,9 @@ pub fn render_view(
     }
     if caption != "" {
       // Prefer the long horizontal run over a short vertical port stub.
-      let mut segment = 1
-      let mut span = 0
-      for i in 1..<e.points.length() {
-        let dx = (e.points[i][0] - e.points[i - 1][0]).abs()
-        if dx > span {
-          span = dx
-          segment = i
-        }
-      }
-      let a = e.points[segment - 1]
-      let b = e.points[segment]
-      let x = (a[0] + b[0]) / 2
-      let y = (a[1] + b[1]) / 2
+      let x = e.anchor[0]
+      let y = e.anchor[1]
+      let span = e.anchor[2]
       let offset = if span == 0 { 8 } else { 0 }
       let anchor = if span == 0 { "start" } else { "middle" }
       s.write_string(
