@@ -470,3 +470,70 @@ npm run dev
 - [compat/README.md](compat/README.md) — local verification and test suites
 - [CHANGES.md](CHANGES.md) — unreleased and recent changes
 - [upstream/README.md](upstream/README.md) — third-party provenance and license notices
+
+### Procedure scopes and handoffs
+
+Pass `{scope: "X", collapseProcedures: false}` to `formatView` or
+`renderView` to inspect an authored subProcess by ID. Omit scope to return to
+the root. Virtual groups still use `expanded`. The source document stays intact.
+For a projected nested input or output, edge `origin` contains the original
+activity and reference IDs. Store references resolve through a unique visible
+dataStoreRef. Ambiguous references produce a diagnostic.
+
+Set `directedAssociations: true` only if the input convention uses one-way
+associations for material transfers. This is an optional display interpretation.
+The ordered `path` of an omitted sequence lists the objects in the handoff.
+The first material edge carries `inherited` captions. Conditional and default
+sequences stay visible. The label `anchor` is [x, y, horizontal span] in diagram
+units, or empty for a hidden edge.
+
+Both comparison APIs return category totals in `summary`, per-side row changes
+in `groups`, and internal guides and aligned `steps` in `procedures` for
+unambiguous group pairs. Semantic comparison uses leaf activities. Procedure
+rows follow the formatter order and do not represent execution traces.
+
+### Presentation and explicit procedure edits
+
+Set the optional `icon` key in a view element or embedded view annotation.
+Built-in keys include application, browser, database, mail, share, printer,
+scanner, keyboard, handover, archive, document, spreadsheet, approval,
+signature and automation. Unconfigured diagrams keep their original appearance.
+
+```js
+const icons = bpmn.createIconRegistry();
+icons.register('marker', { path: 'M3 12L10 19L21 5', color: '#127867' });
+const options = {
+  icons: icons.entries(),
+  config: { version: '1.0', profile: 'business-flow', elements: { A: { icon: 'marker' } } }
+};
+const view = bpmn.formatView(doc, options);
+const svg = bpmn.renderView(doc, options);
+const target = bpmn.viewTarget(view, 'A');
+bpmn.focusViewTarget(container, target); // after mounting the SVG
+```
+
+Custom SVG icons use path data on a 24 × 24 grid and an optional six-digit hex
+stroke. Each registry is local. Component renderers can register their own
+values and call `resolve(key, fallback)` without passing components to the SVG
+renderer. Diagnostic targets resolve through collapsed members and authored
+descendants. The DOM helper uses data-node, data-edge and data-lane attributes.
+
+```js
+const graph = {
+  nodes: [{ id: 'A', kind: 'task', lane: 'L' }, { id: 'B', kind: 'task', lane: 'L' }],
+  edges: [{ id: 'F', kind: 'sequenceFlow', source: 'A', target: 'B' }]
+};
+const grouped = bpmn.groupProcedures(graph);
+const separated = bpmn.ungroupProcedure(grouped, 'Procedure_A');
+```
+
+These explicit JS and Wasm binding commands operate on a ProcedureGraph.
+A subProcess owns a body graph with its internal sequence edges. The caller
+maps its editor model to this graph, carries custom fields in value, and
+serializes the result with its own XML and diagram layout adapter. Neither
+command edits source XML or diagram coordinates. Isolated tasks, branches,
+joins, attached events, message transfers, conditional/default flows and
+changes of lane, pool or system prevent automatic grouping. Data stores retain
+reader/writer IDs. Only set allowInput to accept a document at a procedure
+entry. Optional id and name callbacks receive ordered steps. Ungrouping
+marks steps independent and rejects ambiguous endpoints.

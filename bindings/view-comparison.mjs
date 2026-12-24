@@ -156,7 +156,48 @@ export function compareViewModels(before, after) {
   }
   for (const a of before.elements) compare(a, pairs.get(a));
   for (const b of after.elements) if (!used.has(b)) compare(null, b);
-  return { changes, matches: [...partners], ...align(before, after, pairs) };
+  const summary = {};
+  for (const { category, status } of changes) {
+    if (!['task', 'paper', 'store', 'electronic', 'unknown'].includes(category))
+      throw new TypeError('Invalid view category');
+    const counts = (summary[category] ??= { added: 0, removed: 0, modified: 0 });
+    counts[status]++;
+  }
+  const groups = [before, after].map((side, i) =>
+    side.rows
+      .filter((row) => row.members.length > 1 || row.kind === 'subProcess')
+      .map((row) => {
+        const ids = new Set(row.members);
+        const entries = changes.filter((c) => ids.has(i ? c.after : c.before));
+        return { members: row.members, changes: entries, y: row.y };
+      }),
+  );
+  const procedures = [];
+  const titles = [before, after].map((s) => new Map(s.elements.map((e) => [e.id, e.name || e.id])));
+  for (const a of groups[0]) {
+    const ids = new Set(a.members.map((id) => partners.get(id)).filter(Boolean));
+    const targets = groups[1].filter((b) => b.members.some((id) => ids.has(id)));
+    if (targets.length !== 1) continue;
+    const b = targets[0];
+    if (
+      groups[0].some(
+        (other) => other !== a && other.members.some((id) => b.members.includes(partners.get(id))),
+      )
+    )
+      continue;
+    const rows = (g) => ({ rows: g.members.map((id, i) => ({ members: [id], y: 80 + i * 146 })) });
+    const layout = align(rows(a), rows(b), pairs);
+    const steps = [a, b].map((g, i) =>
+      g.members.map((id, j) => ({
+        id,
+        name: titles[i].get(id) ?? id,
+        y: mapViewY(layout.shifts[i], 80 + j * 146),
+        status: g.changes.find((c) => (i ? c.after : c.before) === id)?.status ?? null,
+      })),
+    );
+    procedures.push({ before: a.members, after: b.members, steps, ...layout });
+  }
+  return { changes, summary, groups, procedures, matches: [...partners], ...align(before, after, pairs) };
 }
 
 function snapshot(view, flat) {
@@ -184,8 +225,54 @@ function snapshot(view, flat) {
     elements,
     rows: view.nodes,
     connections: flat.edges.filter(
-      (e) => e.kind === 'dataInputAssociation' || e.kind === 'dataOutputAssociation',
+      (e) =>
+        ['dataInputAssociation', 'dataOutputAssociation', 'association'].includes(e.kind) && !e.origin.length,
     ),
+  };
+}
+
+// Expand authored scopes for semantic matching, keeping one display row per parent.
+function hierarchy(format, doc, config, view, flat, inheritedRole = '') {
+  const input = snapshot(view, flat);
+  const members = new Map();
+  const aliases = new Map();
+  for (const edge of flat.edges) {
+    if (edge.origin.length)
+      aliases.set(
+        edge.origin[1],
+        flat.nodes.some((n) => n.id === edge.source && n.kind === 'subProcess') ? edge.target : edge.source,
+      );
+  }
+  const elements = [];
+  for (const item of input.elements) {
+    if (inheritedRole && item.category === 'task' && !flat.lanes.some((l) => !l.id.startsWith('@pool:')))
+      item.role = inheritedRole;
+    if (item.fields.kind !== 'subProcess') {
+      elements.push(item);
+      continue;
+    }
+    const options = { ...config, scope: item.id, collapseProcedures: false };
+    const child = format(doc, options);
+    const nested = hierarchy(format, doc, options, child, child, item.role);
+    const tasks = nested.elements.filter(isTask);
+    if (!tasks.length) elements.push(item);
+    else
+      members.set(
+        item.id,
+        tasks.map((t) => t.id),
+      );
+    elements.push(...nested.elements.filter((e) => !aliases.has(e.id)));
+    for (const e of nested.connections)
+      input.connections.push({
+        ...e,
+        source: aliases.get(e.source) ?? e.source,
+        target: aliases.get(e.target) ?? e.target,
+      });
+  }
+  return {
+    ...input,
+    elements,
+    rows: view.nodes.map((n) => ({ ...n, members: members.get(n.id) ?? n.members })),
   };
 }
 
@@ -196,7 +283,7 @@ export function compareViews(format, before, after, options = {}) {
     const flat = view.nodes.some((n) => n.members.length > 1)
       ? format(doc, { ...config, collapseProcedures: false })
       : view;
-    return { view, input: snapshot(view, flat) };
+    return { view, input: hierarchy(format, doc, config, view, flat) };
   });
   const diff = compareViewModels(views[0].input, views[1].input);
   const aligned = views.map(({ view }, i) => {
@@ -206,13 +293,14 @@ export function compareViews(format, before, after, options = {}) {
     return {
       ...view,
       height: map(view.height),
-      nodes: view.nodes.map((n) => ({
+      nodes: view.nodes.map((n, j) => ({
         ...n,
         y: map(n.y),
-        changes: [...new Set(n.members.map((id) => status.get(id)).filter(Boolean))],
+        changes: [...new Set(views[i].input.rows[j].members.map((id) => status.get(id)).filter(Boolean))],
       })),
       edges: view.edges.map((e) => ({
         ...e,
+        anchor: e.anchor.length ? [e.anchor[0], map(e.anchor[1]), e.anchor[2]] : [],
         points: e.points.map(([x, y]) => [x, map(y)]),
         change: status.get([e.source, e.target].find((id) => materials.has(id))) ?? null,
       })),
@@ -225,9 +313,10 @@ export function compareViews(format, before, after, options = {}) {
 export function connectViewGuides(overlay, before, after) {
   const host = overlay.parentElement;
   const lines = Array.from(before.guides, () =>
-    overlay.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "line"));
+    overlay.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'line'),
+  );
   if (!host || lines.length !== after.guides.length)
-    throw new Error("Expected a mounted overlay and matching guide counts");
+    throw new Error('Expected a mounted overlay and matching guide counts');
   overlay.replaceChildren(...lines);
   const update = () => {
     const origin = host.getBoundingClientRect();
@@ -238,8 +327,7 @@ export function connectViewGuides(overlay, before, after) {
       const b = after.guides[i].getBoundingClientRect();
       const y = a.top + a.height / 2;
       const end = b.top + b.height / 2;
-      if (y < left.top || y > left.bottom || end < right.top || end > right.bottom)
-        return null;
+      if (y < left.top || y > left.bottom || end < right.top || end > right.bottom) return null;
       const x = Math.min(a.right, left.right);
       const target = Math.max(b.left, right.left);
       if (target <= x || x < left.left || target > right.right) return null;
@@ -248,9 +336,8 @@ export function connectViewGuides(overlay, before, after) {
       return { x1: x + dx, x2: target + dx, y1: y + dy, y2: end + dy };
     });
     lines.forEach((line, i) => {
-      line.style.display = coords[i] ? "" : "none";
-      for (const [name, value] of Object.entries(coords[i] ?? {}))
-        line.setAttribute(name, String(value));
+      line.style.display = coords[i] ? '' : 'none';
+      for (const [name, value] of Object.entries(coords[i] ?? {})) line.setAttribute(name, String(value));
     });
   };
   const observer = new ResizeObserver(update);
@@ -258,12 +345,12 @@ export function connectViewGuides(overlay, before, after) {
   for (const side of [before, after]) {
     observer.observe(side.viewport);
     observer.observe(side.drawing);
-    side.viewport.addEventListener("scroll", update);
+    side.viewport.addEventListener('scroll', update);
   }
   update();
   return () => {
     observer.disconnect();
-    for (const side of [before, after]) side.viewport.removeEventListener("scroll", update);
+    for (const side of [before, after]) side.viewport.removeEventListener('scroll', update);
     for (const line of lines) line.remove();
   };
 }

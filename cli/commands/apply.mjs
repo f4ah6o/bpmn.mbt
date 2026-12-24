@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { atomicWriteText, fileExists, readBpmnSource } from '../io.mjs';
+import { guardedWrite, revisionMismatch, fileExists, readBpmnSource } from '../io.mjs';
 import { executeCliOperations, validateCliOperations } from '../operations.mjs';
 import { computeRevision } from '../revision.mjs';
 import { BpmnError } from '../runtime.mjs';
@@ -151,20 +151,7 @@ export async function runApply(api, args) {
 
   // 2. Optimistic concurrency check via --expect-revision.
   if (expectRevision !== undefined && expectRevision !== beforeRevision) {
-    return {
-      exitCode: 1,
-      output: {
-        ok: false,
-        file: filePath,
-        expectedRevision: expectRevision,
-        actualRevision: beforeRevision,
-        diagnostics: [{
-          code: 'revision-mismatch',
-          severity: 'error',
-          message: `Revision mismatch for "${filePath}": expected ${expectRevision}, found ${beforeRevision}.`,
-        }],
-      },
-    };
+    return revisionMismatch(filePath, expectRevision, beforeRevision);
   }
 
   // 3. Read and validate CliOperation[] payload before touching the document.
@@ -289,7 +276,8 @@ export async function runApply(api, args) {
   if (dryRun) {
     afterRevision = computeRevision(nextXml);
   } else {
-    const written = await atomicWriteText(targetFile, nextXml);
+    const written = await guardedWrite(targetFile, nextXml, filePath, expectRevision);
+    if (written.exitCode) return written;
     afterRevision = written.revision;
   }
 
