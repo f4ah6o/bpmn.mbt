@@ -12,11 +12,56 @@ A Pure MoonBit toolkit for parsing, linting, laying out, editing, diffing, simul
 | Surface | Package / Install | Best For |
 | --- | --- | --- |
 | **JavaScript / TypeScript** | `npm install @f12o/bpmn` | Node.js (>= 24) and browser apps using JS ESM (`@f12o/bpmn`) or Wasm-GC (`@f12o/bpmn/wasm`) |
+| **Node CLI** | `npm install @f12o/bpmn` | Revision-aware editing, local Workbench and [agent workflow](skills/bpmn/SKILL.md) |
 | **Native CLI** | `moon binstall f4ah6o/bpmn.mbt` | CI linting, normalization, auto-layout, SVG export, and semantic/DI/XML diffing |
 | **MoonBit Library** | `moon add f4ah6o/bpmn` | Embedding BPMN 2.0 tooling in MoonBit (`native`, `js`, `wasm-gc`) |
 | **Local Browser Workbench** | `npm ci && npm run build && npm run dev` | Interactive local Modeler, Viewer, and two-file Compare without uploading files |
 
 > The npm package uses calendar versions (such as `2027.1.0`), while the MoonBit module maintains its own version (`0.1.0`).
+
+## Local editing with the npm CLI
+
+Use the installed executable in `node_modules/.bin` (Node 24+).
+Run the following in a new directory after installation.
+
+```sh
+export PATH="$PWD/node_modules/.bin:$PATH"
+bpmn init model.bpmn
+bpmn open model.bpmn
+```
+
+Select a shape in the SVG canvas, change its name, choose **Save name** and then
+**Save to disk**. The session writes the editor's BPMN XML including diagram geometry.
+Exported SVG is a derived preview. Standalone SVG imports are unsupported.
+
+The server binds to an ephemeral loopback port and edits one UTF-8 .bpmn file (up to
+32 MiB). Keep the printed session URL private. Use `--no-browser` for manual launch
+and Ctrl+C to stop. Use a trusted directory on a local filesystem. The CLI checks
+the byte revision before replacing the file and coordinates revision-checked writers
+with a sibling lock file. External editors can still race the final rename.
+After an interrupted write, check for active writers before removing a stale
+`.model.bpmn.revision-lock` file.
+
+In another terminal with the same PATH, run the following after saving.
+
+```sh
+bpmn query model.bpmn --id Task_1 --depth 1
+rev=$(bpmn inspect model.bpmn | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).revision')
+printf '%s\n' '[{"type":"setName","id":"Task_1","name":"Task B"}]' >changes.json
+bpmn apply model.bpmn --ops changes.json --expect-revision "$rev" --dry-run
+bpmn apply model.bpmn --ops changes.json --expect-revision "$rev"
+bpmn lint model.bpmn --strict
+```
+
+Choose **Reload from disk** to view the new version. On conflict the browser retains
+local edits. Download a BPMN copy before discarding edits, compare both files, and
+reapply the intended change to the current revision.
+
+Query filters combine by intersection. Depth defaults to 0 (maximum 10).
+The limit defaults to 50 (maximum 500) independently for nodes and flows.
+Results include matched IDs, adjacent nodes, flows between returned nodes,
+diagram references and a truncation flag. Use `inspect --full` for the full model.
+
 
 ## Animated & Interactive SVG
 

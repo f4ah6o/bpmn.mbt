@@ -59,6 +59,11 @@ jobs:
       - if: '!inputs.update-viewer-snapshots'
         name: Repeat Viewer snapshots and verify mismatch artifacts
         run: VERIFY_VIEWER_DIFF=1 npx playwright test compat/viewer-snapshots.spec.mjs --output test-results/viewer-recheck --update-snapshots=none
+      - if: '!inputs.update-viewer-snapshots'
+        name: Check installed CLI and bundled Workbench
+        run: |
+          archive=$(npm pack --silent --pack-destination "$RUNNER_TEMP")
+          bash scripts/check-npm-install.sh "$RUNNER_TEMP/$archive"
       - run: npm run test:miwg
         env:
           MIWG_EVIDENCE_DIR: miwg-results

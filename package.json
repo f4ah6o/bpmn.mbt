@@ -9,7 +9,8 @@
     "test": "npm run build && npm run test:core && npm run test:compat && npm run test:browser",
     "build:bindings": "bash scripts/build-bindings.sh",
     "build:node-cli": "node scripts/build-node-cli.mjs",
-    "build:npm": "npm run build:bindings && npm run build:node-cli",
+    "build:npm": "npm run build:bindings && npm run build:node-cli && npm run build:workbench",
+    "build:workbench": "npm run build:site -- --mode local-cli",
     "build:site": "vite build site --config site/vite.config.mjs",
     "dev": "vite site --config site/vite.config.mjs",
     "typecheck": "tsc -p site",
@@ -103,6 +104,8 @@
   "files": [
     "dist/bindings",
     "dist/cli",
+    "dist/workbench",
+    "skills/bpmn/SKILL.md",
     "bindings/business-flow.schema.json",
     "bindings/process-compare.schema.json",
     "upstream/licenses",

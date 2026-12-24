@@ -51,6 +51,8 @@ export async function runCapabilities(args) {
       },
     },
     commands: {
+      open: { available: true, options: ['--no-browser'] },
+      query: { available: true, options: ['--id', '--type', '--lane', '--name', '--depth', '--limit'] },
       init: {
         available: true,
         options: ['--collaboration', '--process-id', '--name', '--namespace', '--direction', '--force'],

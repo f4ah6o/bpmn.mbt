@@ -2,6 +2,8 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BpmnError, loadRuntime } from './runtime.mjs';
+import { runOpen } from './commands/open.mjs';
+import { runQuery } from './commands/query.mjs';
 import { runApply } from './commands/apply.mjs';
 import { runCapabilities, readPackageVersion } from './commands/capabilities.mjs';
 import { runCompare } from './commands/compare.mjs';
@@ -19,6 +21,8 @@ const HELP_TEXT = `Usage: bpmn [--engine js|wasm] COMMAND [OPTIONS]
 Commands:
   bpmn init <file> [--collaboration] [--process-id ID] [--name NAME]
                    [--direction LR|RL|TB|BT] [--force]
+  bpmn open <file.bpmn> [--no-browser]
+  bpmn query <file> [--id ID] [--type TAG] [--lane ID] [--name TEXT] [--depth N] [--limit N]
   bpmn inspect <file> [--summary|--full]
   bpmn apply <file> [--ops FILE|-] [--expect-revision REV]
                    [-i|--in-place|-o FILE] [--force] [--dry-run]
@@ -117,9 +121,11 @@ export async function runCli(argv) {
     result = await runSchema(cmdArgs);
   } else if (command === 'capabilities') {
     result = await runCapabilities(cmdArgs);
-  } else if (['init', 'inspect', 'apply', 'layout', 'render', 'diff', 'compare', 'fmt', 'normalize', 'lint'].includes(command)) {
+  } else if (['open', 'query', 'init', 'inspect', 'apply', 'layout', 'render', 'diff', 'compare', 'fmt', 'normalize', 'lint'].includes(command)) {
     const { api } = await loadRuntime(engine);
-    if (command === 'init') result = await runInit(api, cmdArgs);
+    if (command === 'open') result = await runOpen(api, cmdArgs);
+    else if (command === 'query') result = await runQuery(api, cmdArgs);
+    else if (command === 'init') result = await runInit(api, cmdArgs);
     else if (command === 'inspect') result = await runInspect(api, cmdArgs);
     else if (command === 'apply') result = await runApply(api, cmdArgs);
     else if (command === 'layout') result = await runLayout(api, cmdArgs);
