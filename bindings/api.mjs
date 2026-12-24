@@ -96,6 +96,7 @@ export function createApi(invoke) {
         copySelection: (ids, diagramKey) => op('copySelection', { ids, diagramKey }),
         cutSelection: (ids, diagramKey) => op('cutSelection', { ids, diagramKey }),
         pasteSelection: (fragment, diagramKey, dx, dy) => state('pasteSelection', { fragment, diagramKey, dx, dy }),
+        commitDocument: (nextDoc) => state('commitDocument', document(nextDoc)),
         undo: () => state('undo'),
         redo: () => state('redo'),
         draw: (diagramId) => op('draw', { diagramId }),

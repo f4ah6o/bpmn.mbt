@@ -181,6 +181,8 @@ export interface Editor {
   copySelection(ids: readonly string[], diagramKey: string): string;
   cutSelection(ids: readonly string[], diagramKey: string): string;
   pasteSelection(fragment: string, diagramKey: string, dx: number, dy: number): EditorState;
+  /** Atomically commit a validated candidate document as a single undoable history entry. */
+  commitDocument(doc: XmlDocument): EditorState;
   undo(): EditorState;
   redo(): EditorState;
   draw(diagramId?: string): Drawing;

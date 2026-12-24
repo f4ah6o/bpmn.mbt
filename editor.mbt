@@ -380,6 +380,15 @@ pub fn Editor::move_selection(
 }
 
 ///|
+/// Atomically commit a validated candidate document as a single undoable history entry.
+pub fn Editor::commit_document(
+  self : Editor,
+  document : Document,
+) -> Array[Diagnostic] raise Failure {
+  self.commit_edit(document.copy(), [])
+}
+
+///|
 fn Editor::apply_commands(
   self : Editor,
   commands : Array[Command],
