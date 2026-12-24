@@ -405,6 +405,7 @@ export interface BpmnApi {
   formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
   compareViews(before:XmlDocument, after:XmlDocument, options?:{before?:ViewOptions;after?:ViewOptions;align?:boolean}): ViewComparison;
   compareViewModels(before:ViewSnapshot,after:ViewSnapshot):ViewDiff;
+  connectViewGuides(overlay:SVGSVGElement,before:GuidePane,after:GuidePane):()=>void;
   mapViewY(shifts:RowShift[],y:number):number;
   renderView(doc:XmlDocument, options?:ViewOptions): string;
   processMetrics(doc: XmlDocument, options?: { config?: ViewOptions['config'] }): ProcessMetrics;
@@ -465,3 +466,4 @@ export interface ComparedView extends BusinessView {
   edges:(BusinessView['edges'][number] & {change:ViewStatus|null})[];
 }
 export interface ViewComparison extends ViewDiff { before:ComparedView; after:ComparedView }
+export type GuidePane = { viewport:globalThis.Element; drawing:globalThis.Element; guides:ArrayLike<globalThis.Element> };

@@ -127,6 +127,14 @@ const result = bpmn.compareViews({ xml: first }, { xml: second }, {
 const { before, after, changes, matches, guides } = result;
 ```
 
+For side-by-side diagrams, call `const disconnect = bpmn.connectViewGuides(overlay, left, right)`.
+Use an empty, absolutely positioned SVG covering a positioned parent with
+`pointer-events: none`, a stroke and no viewBox (one unit per CSS pixel).
+Each pane supplies `{ viewport, drawing, guides }` with its scroll container,
+drawing element and horizontal guide elements in matching order. The bridge
+tracks resizes and horizontal scrolling, clipping to the visible edges.
+Call `disconnect()` before replacing guides or unmounting the overlay.
+
 Both JavaScript and Wasm bindings share this comparison layer. It matches IDs
 within each category, then unique normalized names within a role, then unique
 names across roles. Paper, electronic, unspecified objects and stores are

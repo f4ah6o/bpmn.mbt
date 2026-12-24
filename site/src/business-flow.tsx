@@ -97,6 +97,15 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
     });
     return new XMLSerializer().serializeToString(svg);
   }),[pair,highlight]);
+  const bridge=useRef<SVGSVGElement>(null);
+  useEffect(()=>{
+    const svg=bridge.current;
+    if(!align||!svg)return;
+    const panes=Array.from(svg.parentElement!.querySelectorAll('.flow-view'),viewport=>({
+      viewport,drawing:viewport.querySelector('svg')!,guides:viewport.querySelectorAll('[data-guide]')
+    }));
+    return bpmn.connectViewGuides(svg,panes[0],panes[1]);
+  },[drawings,align]);
   return <>
     <div class="button-group">
       <label><input type="checkbox" checked={highlight} onChange={()=>setHighlight(!highlight)}/> Highlight changes</label>
@@ -106,11 +115,14 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
     <details><summary>Changes ({pair.changes.length})</summary>
       {pair.changes.map((c,i)=><p key={i}><strong style={{color:colors[c.status]}}>{c.status}</strong> {c.category} · {c.before} → {c.after} {c.fields.join(', ')} {c.removed.length+c.added.length>0?' · connections changed':''}</p>)}
     </details>
-    <div class="compare-files">{[pair.before,pair.after].map((v,i)=><section key={i} class="flow-view panel">
+    <div class="compare-files" style={{position:"relative"}}>{[pair.before,pair.after].map((v,i)=><section key={i} class="flow-view panel">
       <div data-testid="business-flow" dangerouslySetInnerHTML={{__html:drawings[i]}}/>
       <strong>Human {v.counts.human} · Automatic {v.counts.automatic}</strong>
       <p>Electronic {v.counts.electronic} · Paper {v.counts.paper} · Stores {v.counts.stores}</p>
       {v.diagnostics.map((d,j)=><p key={j}>{d.code} · {d.element_id} — {d.message}</p>)}
-    </section>)}</div>
+    </section>)}
+      {align&&<svg ref={bridge} aria-hidden="true" data-guide-bridge="" stroke="#655890" stroke-dasharray="4 3"
+        style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}/>}
+    </div>
   </>;
 }
