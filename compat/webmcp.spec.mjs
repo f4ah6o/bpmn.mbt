@@ -24,7 +24,7 @@ test.describe('Workbench WebMCP Integration (T6)', () => {
     // In default read-only mode, bpmn_apply is rejected
     await page.getByTestId('webmcp-tool-select').selectOption('bpmn_apply');
     await page.getByTestId('webmcp-tool-input').fill(JSON.stringify({
-      operations: [{ type: 'setName', id: 'review', name: 'Blocked Edit' }],
+      operations: [{ type: 'setName', id: 'Review', name: 'Blocked Edit' }],
     }));
     await page.getByTestId('webmcp-run').click();
     await expect(page.getByTestId('webmcp-output')).toContainText('read-only');
@@ -32,11 +32,11 @@ test.describe('Workbench WebMCP Integration (T6)', () => {
     // Switch WebMCP mode to edit, apply a rename, verify live SVG & revision update
     await page.getByTestId('webmcp-mode').selectOption('edit');
     await page.getByTestId('webmcp-tool-input').fill(JSON.stringify({
-      operations: [{ type: 'setName', id: 'review', name: 'WebMCP Reviewed' }],
+      operations: [{ type: 'setName', id: 'Review', name: 'WebMCP Reviewed' }],
     }));
     await page.getByTestId('webmcp-run').click();
     await expect(page.getByTestId('webmcp-output')).toContainText('"ok": true');
-    await expect(page.locator('svg')).toContainText('WebMCP Reviewed');
+    await expect(page.getByTestId('diagram').locator('svg')).toContainText('WebMCP Reviewed');
 
     const editedRevision = (await page.getByTestId('webmcp-revision').textContent())?.trim();
     expect(editedRevision).not.toBe(initialRevision);

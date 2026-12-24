@@ -52,6 +52,7 @@ export function WebMCPPanel({
   const [lastEvent, setLastEvent] = useState<WebMCPToolEvent | null>(null);
   const [runnerError, setRunnerError] = useState<string>('');
   const [running, setRunning] = useState(false);
+  const [regStatus, setRegStatus] = useState<ReturnType<WebMCPRegistration['getStatus']> | null>(null);
 
   const effectiveMode: WebMCPMode = editable ? requestedMode : 'read-only';
   const revision = useMemo(() => computeRevision(state.xml), [state.xml]);
@@ -68,6 +69,7 @@ export function WebMCPPanel({
     if (!enabled) {
       registrationRef.current?.dispose();
       registrationRef.current = null;
+      setRegStatus(null);
       return;
     }
 
@@ -84,14 +86,16 @@ export function WebMCPPanel({
       onToolEvent: (event) => setLastEvent(event),
     });
     registrationRef.current = reg;
+    setRegStatus(reg.getStatus());
 
     return () => {
       reg.dispose();
       if (registrationRef.current === reg) registrationRef.current = null;
+      setRegStatus(null);
     };
   }, [enabled, effectiveMode, editorRef, selectionRef]);
 
-  const status = registrationRef.current?.getStatus() ?? {
+  const status = regStatus ?? {
     supported: surface.supported,
     apiStyle: surface.apiStyle,
     active: false,
@@ -171,7 +175,10 @@ export function WebMCPPanel({
             onChange={(event) => {
               const next = event.currentTarget.value === 'edit' ? 'edit' : 'read-only';
               setRequestedMode(next);
-              registrationRef.current?.setMode(editable ? next : 'read-only');
+              if (registrationRef.current) {
+                registrationRef.current.setMode(editable ? next : 'read-only');
+                setRegStatus(registrationRef.current.getStatus());
+              }
             }}
           >
             <option value="read-only">Read-only</option>
