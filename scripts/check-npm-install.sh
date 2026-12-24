@@ -133,6 +133,21 @@ assert.ok(warnNonStrict.counts.warning > 0);
 assert.equal(warnNonStrict.ok, true);
 const warnStrict = JSON.parse(run(['lint', 'warn.bpmn', '--preset', 'recommended', '--strict'], 1));
 assert.equal(warnStrict.ok, false);
+
+// M1C smoke: render, diff --format svg, fmt, normalize, compare, layout
+const svgOut = run(['render', 'sample.bpmn', '--animation', 'interactive']);
+assert.match(svgOut, /<svg[\s>]/);
+const diffSvg = run(['diff', 'before.bpmn', 'sample.bpmn', '--format', 'svg']);
+assert.match(diffSvg, /<svg[\s>]/);
+const fmtOut = JSON.parse(run(['fmt', 'sample.bpmn', '--in-place']));
+assert.equal(fmtOut.ok, true);
+const normOut = run(['normalize', '--interoperable', 'sample.bpmn']);
+assert.match(normOut, /<(?:bpmn:)?definitions/);
+const cmpOut = JSON.parse(run(['compare', 'before.bpmn', 'sample.bpmn']));
+assert.ok(cmpOut.metrics);
+const layoutOut = JSON.parse(run(['layout', 'sample.bpmn', '--dry-run']));
+assert.equal(layoutOut.ok, true);
+assert.equal(layoutOut.layout.regenerated, false);
 JS
 node cli-smoke.mjs
 

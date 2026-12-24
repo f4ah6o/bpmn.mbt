@@ -36,7 +36,7 @@ function withTempDir(fn) {
   }
 }
 
-describe('Node CLI (M1A + M1B)', () => {
+describe('Node CLI (M1A + M1B + M1C)', () => {
   it('supports --help, --version, and returns exit code 2 on invalid usage', () => {
     const help = runCli(['--help']);
     assert.equal(help.status, 0);
@@ -74,6 +74,13 @@ describe('Node CLI (M1A + M1B)', () => {
     assert.equal(data.commands.apply.preservesExistingDiByDefault, true);
     assert.equal(data.commands.diff.available, true);
     assert.equal(data.commands.diff.supportsSummary, true);
+    assert.equal(data.commands.diff.supportsSvg, true);
+    assert.equal(data.svgIsDerivedArtifact, true);
+    assert.equal(data.commands.render.available, true);
+    assert.equal(data.commands.fmt.available, true);
+    assert.equal(data.commands.normalize.available, true);
+    assert.equal(data.commands.compare.available, true);
+    assert.equal(data.commands.layout.available, true);
     assert.equal(data.commands.lint.available, true);
     assert.equal(data.commands.schema.available, true);
     assert.equal(data.operations.commandCount, 44);
@@ -486,6 +493,158 @@ describe('Node CLI (M1A + M1B)', () => {
     });
   });
 
+  it('renders static, animated, interactive, and business-flow SVGs as derived artifacts', () => {
+    withTempDir((dir) => {
+      const fixture = join(root, 'compat', 'fixtures', 'intake.bpmn');
+
+      const staticSvg = runCli(['render', fixture]);
+      assert.equal(staticSvg.status, 0, staticSvg.stderr);
+      assert.match(staticSvg.stdout, /<svg[\s>]/);
+
+      const interactiveSvg = runCli(['render', fixture, '--animation', 'interactive', '--semantic-zoom', '--no-links']);
+      assert.equal(interactiveSvg.status, 0, interactiveSvg.stderr);
+      assert.match(interactiveSvg.stdout, /<svg[\s>]/);
+
+      const autoplayOut = join(dir, 'animated.svg');
+      const autoplayRes = runCli([
+        'render', fixture,
+        '--animation', 'autoplay',
+        '--duration', '600',
+        '--speed', '1.5',
+        '--no-repeat',
+        '--reduced-motion',
+        '-o', autoplayOut,
+      ]);
+      assert.equal(autoplayRes.status, 0, autoplayRes.stdout + autoplayRes.stderr);
+      const autoplayMeta = JSON.parse(autoplayRes.stdout);
+      assert.equal(autoplayMeta.ok, true);
+      assert.equal(autoplayMeta.derivedArtifact, 'svg');
+      assert.equal(autoplayMeta.mode, 'autoplay');
+      assert.match(readFileSync(autoplayOut, 'utf8'), /<svg[\s>]/);
+
+      const bizFlowSvg = runCli(['render', fixture, '--profile', 'business-flow']);
+      assert.equal(bizFlowSvg.status, 0, bizFlowSvg.stderr);
+      assert.match(bizFlowSvg.stdout, /<svg[\s>]/);
+    });
+  });
+
+  it('supports diff --format svg with animation options', () => {
+    withTempDir((dir) => {
+      const beforeFile = join(dir, 'before.bpmn');
+      const afterFile = join(dir, 'after.bpmn');
+      const diffSvgFile = join(dir, 'diff.svg');
+      assert.equal(runCli(['init', beforeFile]).status, 0);
+      copyFileSync(beforeFile, afterFile);
+      assert.equal(
+        runCli(['apply', afterFile, '--ops', '-'], {
+          input: JSON.stringify([{ type: 'setName', id: 'Task_1', name: 'Reviewed Task' }]),
+        }).status,
+        0,
+      );
+
+      const diffSvgRes = runCli([
+        'diff', beforeFile, afterFile,
+        '--format', 'svg',
+        '--animation', 'autoplay',
+        '--duration', '500',
+        '--reduced-motion',
+        '-o', diffSvgFile,
+      ]);
+      assert.equal(diffSvgRes.status, 0, diffSvgRes.stdout + diffSvgRes.stderr);
+      const meta = JSON.parse(diffSvgRes.stdout);
+      assert.equal(meta.ok, true);
+      assert.equal(meta.format, 'svg');
+      assert.equal(meta.derivedArtifact, 'svg');
+      assert.match(readFileSync(diffSvgFile, 'utf8'), /<svg[\s>]/);
+    });
+  });
+
+  it('formats and normalizes BPMN files and business-flow views with --expect-revision support', () => {
+    withTempDir((dir) => {
+      const file = join(dir, 'raw.bpmn');
+      const fixture = join(root, 'compat', 'fixtures', 'intake.bpmn');
+      copyFileSync(fixture, file);
+
+      const bizFmt = runCli(['fmt', file, '--profile', 'business-flow']);
+      assert.equal(bizFmt.status, 0, bizFmt.stderr);
+      const view = JSON.parse(bizFmt.stdout);
+      assert.ok(Array.isArray(view.nodes));
+
+      const normStdout = runCli(['normalize', '--interoperable', file]);
+      assert.equal(normStdout.status, 0, normStdout.stderr);
+      assert.match(normStdout.stdout, /<(?:bpmn:)?definitions/);
+
+      const initRev = JSON.parse(runCli(['inspect', file, '--summary']).stdout).revision;
+      const inPlace = runCli(['fmt', file, '--in-place', '--expect-revision', initRev]);
+      assert.equal(inPlace.status, 0, inPlace.stdout + inPlace.stderr);
+      const inPlaceData = JSON.parse(inPlace.stdout);
+      assert.equal(inPlaceData.ok, true);
+
+      const checkAfter = runCli(['fmt', file, '--check']);
+      assert.equal(checkAfter.status, 0, checkAfter.stdout + checkAfter.stderr);
+      assert.equal(JSON.parse(checkAfter.stdout).changed, false);
+    });
+  });
+
+  it('compares As-Is and To-Be processes in json, md, and svg formats', () => {
+    withTempDir((dir) => {
+      const asIs = join(dir, 'as-is.bpmn');
+      const toBe = join(dir, 'to-be.bpmn');
+      assert.equal(runCli(['init', asIs, '--name', 'As-Is Process']).status, 0);
+      copyFileSync(asIs, toBe);
+      assert.equal(
+        runCli(['apply', toBe, '--ops', '-'], {
+          input: JSON.stringify([{ type: 'setName', id: 'Task_1', name: 'Automated Verification' }]),
+        }).status,
+        0,
+      );
+
+      const jsonRes = runCli([
+        'compare', asIs, toBe,
+        '--monthly-volume', '100',
+        '--hourly-rate', '4000',
+        '--currency', 'JPY',
+      ]);
+      assert.equal(jsonRes.status, 0, jsonRes.stdout + jsonRes.stderr);
+      const cmp = JSON.parse(jsonRes.stdout);
+      assert.ok(cmp.metrics && cmp.effort);
+      assert.equal(cmp.effort.currency, 'JPY');
+
+      const mdRes = runCli(['compare', asIs, toBe, '--format', 'md']);
+      assert.equal(mdRes.status, 0, mdRes.stderr);
+      assert.ok(mdRes.stdout.length > 0);
+
+      const svgFile = join(dir, 'compare.svg');
+      const svgRes = runCli(['compare', asIs, toBe, '--format', 'svg', '-o', svgFile]);
+      assert.equal(svgRes.status, 0, svgRes.stdout + svgRes.stderr);
+      assert.equal(JSON.parse(svgRes.stdout).derivedArtifact, 'svg');
+      assert.match(readFileSync(svgFile, 'utf8'), /<svg[\s>]/);
+    });
+  });
+
+  it('runs standalone layout preserving DI by default and requiring ROOT_ID for --regenerate', () => {
+    withTempDir((dir) => {
+      const file = join(dir, 'layout.bpmn');
+      assert.equal(runCli(['init', file]).status, 0);
+
+      const missingRoot = runCli(['layout', file, '--regenerate']);
+      assert.equal(missingRoot.status, 2);
+      assert.match(missingRoot.stderr, /--regenerate requires a ROOT_ID/);
+
+      const preserve = runCli(['layout', file, '--dry-run']);
+      assert.equal(preserve.status, 0, preserve.stdout + preserve.stderr);
+      const preserveData = JSON.parse(preserve.stdout);
+      assert.equal(preserveData.layout.regenerated, false);
+      assert.equal(preserveData.diff.geometryCount, 0);
+
+      const regen = runCli(['layout', file, '--regenerate', 'Process_1', '--direction', 'TB', '-i']);
+      assert.equal(regen.status, 0, regen.stdout + regen.stderr);
+      const regenData = JSON.parse(regen.stdout);
+      assert.equal(regenData.layout.regenerated, true);
+      assert.equal(regenData.layout.rootId, 'Process_1');
+    });
+  });
+
   it('produces matching results across js and wasm engines', () => {
     const fixture = join(root, 'compat', 'fixtures', 'intake.bpmn');
     const jsInspect = JSON.parse(runCli(['--engine', 'js', 'inspect', fixture, '--summary']).stdout);
@@ -505,6 +664,36 @@ describe('Node CLI (M1A + M1B)', () => {
       assert.equal(runCli(['--engine', 'js', 'apply', a, '--ops', '-'], { input: ops }).status, 0);
       assert.equal(runCli(['--engine', 'wasm', 'apply', b, '--ops', '-'], { input: ops }).status, 0);
       assert.equal(readFileSync(a, 'utf8'), readFileSync(b, 'utf8'));
+      const jsSvg = runCli(['--engine', 'js', 'render', a]).stdout;
+      const wasmSvg = runCli(['--engine', 'wasm', 'render', b]).stdout;
+      assert.equal(wasmSvg, jsSvg);
     });
+  });
+});
+
+it('rejects conflicting check and write options before touching any file', () => {
+  withTempDir(dir => {
+    const file = join(dir, 'a.bpmn');
+    assert.equal(runCli(['init', file]).status, 0);
+    const original = readFileSync(file);
+    for (const flags of [[], ['--profile', 'business-flow']]) {
+      for (const write of [['-o', file], ['-i']]) {
+        assert.equal(runCli(['fmt', file, ...flags, '--check', ...write]).status, 2);
+        assert.deepEqual(readFileSync(file), original);
+      }
+    }
+  });
+});
+
+it('writes the same JSON to stdout and the selected diff output', () => {
+  withTempDir(dir => {
+    const file = join(dir, 'a.bpmn');
+    assert.equal(runCli(['init', file]).status, 0);
+    for (const flags of [[], ['--summary'], ['--di-identity']]) {
+      const out = join(dir, flags.join('') + 'result.json');
+      const res = runCli(['diff', file, file, ...flags, '-o', out]);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(readFileSync(out, 'utf8'), res.stdout);
+    }
   });
 });

@@ -36,6 +36,7 @@ export async function runCapabilities(args) {
     package: '@f12o/bpmn',
     version,
     sourceOfTruth: 'bpmn',
+    svgIsDerivedArtifact: true,
     engines: ['js', 'wasm'],
     defaultEngine: 'js',
     revision: {
@@ -71,10 +72,55 @@ export async function runCapabilities(args) {
         supportsExpectRevision: true,
         preservesExistingDiByDefault: true,
       },
+      layout: {
+        available: true,
+        options: ['--regenerate', '--direction', '--expect-revision', '-i', '--in-place', '-o', '--output', '--dry-run'],
+        preservesExistingDiByDefault: true,
+      },
+      render: {
+        available: true,
+        derivedArtifact: 'svg',
+        options: [
+          '--profile', '--view-config', '--strict', '--diagram-key', '--animation', '--kind',
+          '--expand', '--collapse-all', '--expand-depth', '--collapse-lane', '--collapse-pool',
+          '--focus-lane', '--focus-element', '--dim-others', '--collapse-others',
+          '--playback', '--scenario', '--metadata', '--tour', '--semantic-zoom',
+          '--duration', '--speed', '--repeat', '--no-repeat', '--reduced-motion', '--no-links',
+          '-o', '--output',
+        ],
+      },
       diff: {
         available: true,
-        options: ['--summary', '--di-identity', '--xml', '--format'],
+        options: [
+          '--summary', '--di-identity', '--xml', '--format', '--animation',
+          '--duration', '--speed', '--repeat', '--no-repeat', '--reduced-motion', '-o', '--output',
+        ],
         supportsSummary: true,
+        supportsSvg: true,
+      },
+      compare: {
+        available: true,
+        formats: ['json', 'md', 'svg'],
+        options: [
+          '--as-is-config', '--to-be-config', '--mapping', '--effort',
+          '--monthly-volume', '--hourly-rate', '--currency', '--format',
+          '--no-label-match', '-o', '--output',
+        ],
+      },
+      fmt: {
+        available: true,
+        options: [
+          '--profile', '--view-config', '--strict', '--interoperable',
+          '--preserve-documentation', '--no-preserve-documentation',
+          '--check', '-i', '--in-place', '-o', '--output', '--expect-revision',
+        ],
+      },
+      normalize: {
+        available: true,
+        options: [
+          '--interoperable', '--preserve-documentation', '--no-preserve-documentation',
+          '--check', '-i', '--in-place', '-o', '--output', '--expect-revision',
+        ],
       },
       lint: {
         available: true,
