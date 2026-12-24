@@ -49,7 +49,7 @@ jobs:
       - run: bash scripts/install-ci-moon.sh
       - run: moon update
       - run: npm ci
-      - run: npm run build:bindings
+      - run: npm run build:npm
 
       - name: Pack and test the release archive
         id: pack
