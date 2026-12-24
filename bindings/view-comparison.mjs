@@ -220,3 +220,50 @@ export function compareViews(format, before, after, options = {}) {
   });
   return { ...diff, before: aligned[0], after: aligned[1] };
 }
+
+// Measure rendered guide pairs so zoom and independent scrollports are respected.
+export function connectViewGuides(overlay, before, after) {
+  const host = overlay.parentElement;
+  const lines = Array.from(before.guides, () =>
+    overlay.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "line"));
+  if (!host || lines.length !== after.guides.length)
+    throw new Error("Expected a mounted overlay and matching guide counts");
+  overlay.replaceChildren(...lines);
+  const update = () => {
+    const origin = host.getBoundingClientRect();
+    const left = before.viewport.getBoundingClientRect();
+    const right = after.viewport.getBoundingClientRect();
+    const coords = lines.map((_, i) => {
+      const a = before.guides[i].getBoundingClientRect();
+      const b = after.guides[i].getBoundingClientRect();
+      const y = a.top + a.height / 2;
+      const end = b.top + b.height / 2;
+      if (y < left.top || y > left.bottom || end < right.top || end > right.bottom)
+        return null;
+      const x = Math.min(a.right, left.right);
+      const target = Math.max(b.left, right.left);
+      if (target <= x || x < left.left || target > right.right) return null;
+      const dx = host.scrollLeft - origin.left - host.clientLeft;
+      const dy = host.scrollTop - origin.top - host.clientTop;
+      return { x1: x + dx, x2: target + dx, y1: y + dy, y2: end + dy };
+    });
+    lines.forEach((line, i) => {
+      line.style.display = coords[i] ? "" : "none";
+      for (const [name, value] of Object.entries(coords[i] ?? {}))
+        line.setAttribute(name, String(value));
+    });
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(host);
+  for (const side of [before, after]) {
+    observer.observe(side.viewport);
+    observer.observe(side.drawing);
+    side.viewport.addEventListener("scroll", update);
+  }
+  update();
+  return () => {
+    observer.disconnect();
+    for (const side of [before, after]) side.viewport.removeEventListener("scroll", update);
+    for (const line of lines) line.remove();
+  };
+}

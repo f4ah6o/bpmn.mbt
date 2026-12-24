@@ -41,7 +41,24 @@ test('Comparison guides, material changes and aligned expansion',async({page})=>
   const diagrams=page.getByTestId('business-flow');
   await expect(diagrams.locator('[data-node][data-change="modified"]')).toHaveCount(2);
   await expect(diagrams.locator('[data-guide]')).toHaveCount(12);
+  const bridge=page.locator('[data-guide-bridge] line');
+  const connected=async()=>{
+    await expect(bridge).toHaveCount(6);
+    await expect.poll(()=>bridge.evaluateAll(lines=>{
+      const panes=[...document.querySelectorAll('.flow-view')];
+      return lines.every((line,i)=>{
+        const [a,b]=panes.map(p=>p.querySelectorAll('[data-guide]')[i].getBoundingClientRect());
+        const box=line.getBoundingClientRect();
+        return box.width>0 && Math.abs(box.left-a.right)<1 && Math.abs(box.right-b.left)<1 &&
+          Math.abs(box.top-a.top)<1 && Math.abs(box.top-b.top)<1;
+      });
+    })).toBe(true);
+  };
+  await connected();
+  await page.setViewportSize({width:1120,height:820});
+  await connected();
   await page.getByLabel('Align rows and show guides').uncheck();
+  await expect(bridge).toHaveCount(0);
   await expect(diagrams.locator('[data-guide]')).toHaveCount(0);
   await page.getByLabel('Highlight changes').uncheck();
   await expect(diagrams.locator('[data-change]')).toHaveCount(0);
