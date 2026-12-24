@@ -21,12 +21,13 @@ export function BusinessFlow({ doc }: {doc: XmlDocument}) {
   const counts = model.counts;
   const groups = model.nodes.filter(n => n.members.length > 1);
   useEffect(() => {
-    const id = model.nodes.find(n=>n.members.includes(target))?.id ?? target;
+    const resolved=bpmn.viewTarget(model,target);
+    const id=resolved?.id;
     drawing.current?.querySelectorAll<SVGGElement>('g').forEach(g => {
-      const selected = !!target && [g.dataset.node, g.dataset.lane, g.dataset.edge].includes(id);
+      const selected = !!id && [g.dataset.node, g.dataset.lane, g.dataset.edge].includes(id);
       g.style.outline = selected ? '3px solid #d56300' : '';
-      if (selected) g.scrollIntoView({block:'nearest'});
     });
+    if(drawing.current) bpmn.focusViewTarget(drawing.current,resolved);
   }, [model, target]);
   return <section class="panel flow-view">
     <strong>Human {counts.human} · Automatic {counts.automatic}</strong>
