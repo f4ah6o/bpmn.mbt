@@ -412,7 +412,7 @@ export interface BpmnApi {
   focusViewTarget(root:ParentNode,target:ViewTarget|null):boolean;
   activityIOXml(ports:ActivityPort[]):string;
   procedureXml(parent:string,steps:ProcedureXmlStep[]):{body:string;diagram:string;shapeAttributes:string};
-  readProcedureXml(sub:Element):{steps:Array<{id:string;name:string;x:number;y:number;nextLabel?:string;element:Element}>;nested:Element[]}|null;
+  readProcedureXml(sub:globalThis.Element):{steps:Array<{id:string;name:string;x:number;y:number;nextLabel?:string;element:globalThis.Element}>;nested:globalThis.Element[]}|null;
   groupProcedures<N,E>(graph:ProcedureGraph<N,E>,options?:ProcedureOptions<N,E>):ProcedureGraph<N,E>;
   ungroupProcedure<N,E>(graph:ProcedureGraph<N,E>,id:string):ProcedureGraph<N,E>;
   compareViewModels(before:ViewSnapshot,after:ViewSnapshot):ViewDiff;
