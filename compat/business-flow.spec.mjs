@@ -65,3 +65,17 @@ test('Comparison guides, material changes and aligned expansion',async({page})=>
   await page.getByLabel('Expand procedures').check();
   await expect(diagrams.first().locator('[data-node]')).toHaveCount(11);
 });
+
+test('Open an authored procedure and return to the parent',async({page})=>{
+  await page.goto('/');
+  const xml='<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><process id="P"><subProcess id="X" name="Procedure"><task id="A" name="Task A"/></subProcess></process></definitions>';
+  await page.getByRole('button',{name:'Viewer',exact:true}).click();
+  await page.getByLabel('Open BPMN').setInputFiles({name:'P.bpmn',mimeType:'application/xml',buffer:Buffer.from(xml)});
+  await page.getByLabel('Display profile').selectOption('business-flow');
+  const diagram=page.getByTestId('business-flow');
+  await diagram.locator('[data-node="X"]').click();
+  await page.getByRole('button',{name:'Open procedure'}).click();
+  await expect(diagram.locator('[data-node="A"]')).toHaveCount(1);
+  await page.getByRole('button',{name:'Back to parent'}).click();
+  await expect(diagram.locator('[data-node="X"]')).toHaveCount(1);
+});

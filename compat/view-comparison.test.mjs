@@ -72,3 +72,77 @@ test('custom attributes, independent IDs, ambiguity, order and endpoint changes'
   const repeated = { elements: [item('u', 'A'), item('v', 'A')], rows: [] };
   assert.equal(bpmn.compareViewModels(a, repeated).matches.length, 0);
 });
+
+const wrap = (body) => ({
+  xml:
+    '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><dataStore id="D"/><process id="P">' +
+    body +
+    '</process></definitions>',
+});
+const nested = wrap(`<dataStoreReference id="A" dataStoreRef="D"/>
+<subProcess id="X"><dataStoreReference id="B" dataStoreRef="D"/>
+<task id="T1" name="Task 1"><dataInputAssociation id="I"><sourceRef>B</sourceRef><targetRef>Port</targetRef></dataInputAssociation></task>
+<task id="T2"/><serviceTask id="T3"/>
+<sequenceFlow id="F" sourceRef="T1" targetRef="T2"/>
+<sequenceFlow id="G" sourceRef="T2" targetRef="T3"/></subProcess>`);
+test('authored scopes project endpoints and align leaf changes', async () => {
+  const after = {
+    xml: nested.xml
+      .replace('<task id="T2"/>', '')
+      .replace(/<sequenceFlow id="G"[^>]*\/>/, '')
+      .replace('targetRef="T2"', 'targetRef="T3"')
+      .replace('Task 1', 'Task A'),
+  };
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const v = api.formatView(nested);
+    assert.deepEqual(v.edges[0].origin, ['T1', 'B']);
+    assert.deepEqual([v.edges[0].source, v.edges[0].target], ['A', 'X']);
+    assert.deepEqual([v.counts.human, v.counts.automatic, v.counts.stores], [2, 1, 1]);
+    assert.equal(api.formatView(nested, { scope: 'X', collapseProcedures: false }).nodes.length, 4);
+    const diff = api.compareViews(nested, after);
+    assert.deepEqual(diff.summary.task, { added: 0, removed: 1, modified: 1 });
+    assert.equal(diff.changes.length, 2);
+    assert.deepEqual(diff.procedures[0].before, ['T1', 'T2', 'T3']);
+    assert.equal(diff.procedures[0].guides.length, 2);
+    assert.equal(diff.groups[0][0].changes.length, 2);
+    assert.deepEqual(api.compareViews(nested, nested).changes, []);
+  }
+});
+
+test('directed chains are opt-in and retain labels, conditions and branches', () => {
+  const doc = wrap(
+    '<task id="X"/><task id="Y"/><dataObject id="A"/><dataObject id="B"/><sequenceFlow id="F" name="Label" sourceRef="X" targetRef="Y"/>' +
+      ['XA', 'AB', 'BY']
+        .map(
+          ([a, b]) =>
+            `<association id="${a + b}" associationDirection="One" sourceRef="${a}" targetRef="${b}"/>`,
+        )
+        .join(''),
+  );
+  const opt = { directedAssociations: true };
+  assert.equal(bpmn.formatView(doc).edges.length, 1);
+  const v = bpmn.formatView(doc, opt);
+  assert.deepEqual(v.edges[0].path, ['A', 'B']);
+  assert.deepEqual(v.edges.find((e) => e.id === 'XA').inherited, ['Label']);
+  assert.ok(v.edges.slice(1).every((e) => e.anchor.length === 3));
+  assert.deepEqual(
+    ['X', 'A', 'B', 'Y'].map((id) => v.nodes.find((n) => n.id === id).y),
+    [80, 226, 372, 518],
+  );
+  assert.match(bpmn.renderView(doc, opt), />Label</);
+  for (const xml of [
+    doc.xml.replace(
+      'targetRef="Y"/>',
+      'targetRef="Y"><conditionExpression>true</conditionExpression></sequenceFlow>',
+    ),
+    doc.xml.replace('<task id="X"/>', '<task id="X" default="F"/>'),
+    doc.xml.replace(
+      '</process>',
+      '<association id="AX" associationDirection="One" sourceRef="A" targetRef="X"/></process>',
+    ),
+  ]) {
+    const guarded = bpmn.formatView({ xml }, opt);
+    assert.equal(guarded.edges[0].omitted, '');
+    assert.ok(guarded.diagnostics.some((d) => d.code === 'ambiguous-handoff'));
+  }
+});

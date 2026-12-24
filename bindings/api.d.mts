@@ -212,6 +212,7 @@ export interface Simulator {
 }
 export interface ViewOptions {
   profile?: 'business-flow'; direction?: 'vertical'; systemLane?: 'right';
+  scope?:string; directedAssociations?:boolean;
   expanded?: string[]; collapseProcedures?: boolean; optimizeServicePlacement?: boolean;
   config?: {version:'1.0'; profile:'business-flow'; elements:Record<string,{
     medium?:'paper'|'electronic'; role?:'human'|'system'; system?:string;
@@ -223,7 +224,7 @@ export interface BusinessView {
   counts:Record<'human'|'automatic'|'stores'|'electronic'|'paper',number>;
   lanes:{id:string;pool:string;name:string;system:boolean;x:number}[];
   nodes:{id:string;name:string;kind:string;lane:string;column:string;members:string[];steps:string[];medium:string;x:number;y:number}[];
-  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][]}[];
+  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][];path:string[];inherited:string[];anchor:number[];origin:string[]}[];
 }
 export interface ProcessMetrics {
   tasks: number;
@@ -375,6 +376,7 @@ export interface SvgOptions {
   mode?: SvgMode;
   diagramId?: string;
   animation?: SvgAnimationOptions;
+  scope?:string; directedAssociations?:boolean;
   expanded?: string[];
   collapsedPools?: string[];
   collapsedLanes?: string[];
@@ -455,6 +457,9 @@ export interface ViewSnapshot {
 export interface ViewConnection { source:string; target:string; name?:string }
 export interface RowShift { from:number; offset:number }
 export interface ViewDiff {
+  summary:Partial<Record<ViewCategory,Record<ViewStatus,number>>>;
+  groups:{members:string[];changes:ViewDiff['changes'];y:number}[][];
+  procedures:{steps:{id:string;name:string;y:number;status:ViewStatus|null}[][];before:string[];after:string[];guides:ViewDiff['guides'];shifts:ViewDiff['shifts']}[];
   matches:[string,string][];
   changes:{category:ViewCategory; status:ViewStatus; before:string|null; after:string|null;
     fields:string[]; removed:ViewConnection[]; added:ViewConnection[]}[];

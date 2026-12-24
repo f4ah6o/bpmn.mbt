@@ -33,6 +33,10 @@ pub struct ViewEdge {
   target : String
   mut omitted : String
   points : Array[Array[Int32]]
+  path : Array[String]
+  inherited : Array[String]
+  origin : Array[String]
+  anchor : Array[Int32]
 }
 
 ///|
@@ -178,7 +182,8 @@ fn FlowInput::collect(
   e : @tree.Element,
   parent : String,
   pool : String,
-  nested : Bool,
+  scope : String,
+  root : String,
 ) -> Unit {
   if e.uri != @model.bpmn ||
     ["extensionElements", "documentation"].contains(e.name_part) {
@@ -211,7 +216,7 @@ fn FlowInput::collect(
       }
     }
   }
-  if !nested {
+  if scope == root {
     if k == "participant" && e.get("processRef") is Some(proc) {
       self.pools[id] = proc
     }
@@ -239,6 +244,10 @@ fn FlowInput::collect(
         target,
         omitted: "",
         points: [],
+        path: [],
+        inherited: [],
+        origin: [],
+        anchor: [],
       })
       if k == "messageFlow" ||
         e.children().any(fn(c) { c.name_part == "conditionExpression" }) {
@@ -266,6 +275,10 @@ fn FlowInput::collect(
             },
             omitted: "",
             points: [],
+            path: [],
+            inherited: [],
+            origin: [],
+            anchor: [],
           })
         }
       }
@@ -288,7 +301,12 @@ fn FlowInput::collect(
       child,
       id,
       p,
-      nested || ["subProcess", "transaction", "adHocSubProcess"].contains(k),
+      if ["subProcess", "transaction", "adHocSubProcess"].contains(k) {
+        id
+      } else {
+        scope
+      },
+      root,
     )
   }
 }
@@ -374,6 +392,8 @@ fn FlowInput::prepare(self : FlowInput) -> Unit {
     let incoming = self.edges.filter(fn(e) { e.target == id })
     let outgoing = self.edges.filter(fn(e) { e.source == id })
     if incoming.length() > 0 &&
+      !incoming.any(fn(e) { bf_object(self.kind(e.source)) }) &&
+      !outgoing.any(fn(e) { bf_object(self.kind(e.target)) }) &&
       outgoing.length() > 0 &&
       !self.edges.any(fn(e) {
         e.kind == "sequenceFlow" &&
@@ -446,24 +466,60 @@ fn FlowInput::prepare(self : FlowInput) -> Unit {
       uncertain.push(a)
       uncertain.push(b)
     }
-    let objects = self.edges.filter(fn(x) {
-      x.source == a &&
-      bf_object(self.kind(x.target)) &&
-      self.edges.any(fn(y) { y.source == x.target && y.target == b })
-    })
+    let paths : Array[Array[String]] = []
     let hand = self.field(edge.id, "handoff")
-    let explicit = hand != "" && objects.any(fn(x) { x.target == hand })
+    let mut ambiguous = false
+    for first in self.edges {
+      if first.source != a || !bf_object(self.kind(first.target)) {
+        continue
+      }
+      let path = []
+      let mut next = first.target
+      let mut unique = true
+      while bf_object(self.kind(next)) {
+        if path.contains(next) {
+          ambiguous = true
+          break
+        }
+        path.push(next)
+        let outgoing = self.edges.filter(fn(x) { x.source == next })
+        if self.edges.filter(fn(x) { x.target == next }).length() != 1 ||
+          outgoing.length() != 1 {
+          unique = false
+        }
+        if outgoing.length() != 1 {
+          if hand == next && outgoing.any(fn(x) { x.target == b }) {
+            next = b
+          } else {
+            ambiguous = true
+          }
+          break
+        }
+        next = outgoing[0].target
+      }
+      if next == b && (hand == "" || path.contains(hand)) {
+        paths.push(path)
+        if !unique {
+          ambiguous = true
+        }
+      }
+    }
+    let explicit = hand != "" && paths.length() == 1
     if hand != "" && !explicit {
       self.warn(
         edge.id,
         "invalid-view-metadata",
-        "Reference a shared data object.",
+        "Reference a unique shared data path.",
       )
     }
-    if objects.length() > 0 {
-      let shared = objects[0].target
-      let unique = self.edges.filter(fn(x) { x.target == shared }).length() == 1 &&
-        self.edges.filter(fn(x) { x.source == shared }).length() == 1
+    if ambiguous && paths.is_empty() {
+      self.warn(
+        edge.id,
+        "ambiguous-handoff",
+        "Check branches and cycles before hiding a sequence.",
+      )
+    }
+    if paths.length() > 0 {
       let conditional = self.elements[edge.id]
         .children()
         .any(fn(c) { c.name_part == "conditionExpression" }) ||
@@ -476,14 +532,21 @@ fn FlowInput::prepare(self : FlowInput) -> Unit {
           explicit ||
           (
             hand == "" &&
-            unique &&
-            objects.length() == 1 &&
+            !ambiguous &&
+            paths.length() == 1 &&
             self.links(a, false).length() == 1 &&
             self.links(b, true).length() == 1
           )
         ) {
-        edge.omitted = "handoff:" +
-          (if explicit { hand } else { objects[0].target })
+        for id in paths[0] {
+          edge.path.push(id)
+        }
+        edge.omitted = "handoff:" + paths[0][0]
+        for out in self.edges {
+          if out.source == a && out.target == paths[0][0] && edge.name != "" {
+            out.inherited.push(edge.name)
+          }
+        }
       } else {
         self.warn(
           edge.id,
@@ -491,6 +554,19 @@ fn FlowInput::prepare(self : FlowInput) -> Unit {
           "Keep sequence flow. Check conditions and shared data objects.",
         )
       }
+    }
+  }
+  for edge in self.edges {
+    if bf_object(self.kind(edge.source)) &&
+      bf_object(self.kind(edge.target)) &&
+      !self.edges.any(fn(e) {
+        e.path.contains(edge.source) && e.path.contains(edge.target)
+      }) {
+      self.warn(
+        edge.id,
+        "ambiguous-handoff",
+        "Check the document chain and sequence conditions.",
+      )
     }
   }
   for id in uncertain {
@@ -561,7 +637,44 @@ pub fn format_view(
     blocked: {},
     issues: [],
   }
-  f.collect(doc.tree.root, "", "", false)
+  let root = @schema.string(@schema.get(options, "scope"))
+  f.collect(doc.tree.root, "", "", "", root)
+  if root != "" && f.kind(root) != "subProcess" {
+    f.warn(root, "invalid-view-metadata", "Select a subProcess scope.")
+  }
+  if @schema.get(options, "directedAssociations") is True {
+    for id, e in f.elements {
+      if e.name_part != "association" ||
+        bf_attr(e, "associationDirection") != "One" {
+        continue
+      }
+      let source = bf_attr(e, "sourceRef")
+      let target = bf_attr(e, "targetRef")
+      if f.order.contains(source) &&
+        f.order.contains(target) &&
+        (
+          bf_object(f.kind(source)) ||
+          bf_object(f.kind(target)) ||
+          f.kind(source) == "dataStoreReference" ||
+          f.kind(target) == "dataStoreReference"
+        ) {
+        f.edges.push({
+          id,
+          kind: "association",
+          name: bf_attr(e, "name"),
+          source,
+          target,
+          omitted: "",
+          points: [],
+          path: [],
+          inherited: [],
+          origin: [],
+          anchor: [],
+        })
+      }
+    }
+  }
+  f.project_io()
   if options is Object(o) {
     for key in ["collapseProcedures", "optimizeServicePlacement"] {
       if o.get(key) is Some(value) {
@@ -620,6 +733,12 @@ pub fn format_view(
   }
   let nodes : Array[ViewNode] = []
   let index : Map[String, ViewNode] = Map([])
+  let seen_stores : Map[String, Bool] = Map([])
+  for id in f.order {
+    if f.kind(id) == "dataStoreReference" {
+      seen_stores[bf_attr(f.elements[id], "dataStoreRef")] = true
+    }
+  }
   fn count_children(e : @tree.Element, automatic : Bool) -> Unit {
     for child in e.children() {
       if child.uri != @model.bpmn {
@@ -632,6 +751,29 @@ pub fn format_view(
           "human"
         }
         counts[key] += 1
+      } else if child.name_part == "dataStoreReference" {
+        let key = bf_attr(child, "dataStoreRef")
+        if key == "" || !seen_stores.contains(key) {
+          counts["stores"] += 1
+          seen_stores[key] = true
+        }
+      } else if bf_object(child.name_part) {
+        let id = bf_attr(child, "id")
+        let medium = f.field(id, "medium")
+        let key = if medium == "" {
+          f.field(bf_attr(child, "dataObjectRef"), "medium")
+        } else {
+          medium
+        }
+        if (key == "paper" || key == "electronic") &&
+          !e
+          .children()
+          .any(fn(x) {
+            x.name_part == "dataObjectReference" &&
+            bf_attr(x, "dataObjectRef") == id
+          }) {
+          counts[key] += 1
+        }
       } else if child.name_part == "subProcess" {
         count_children(child, automatic)
       }
@@ -752,6 +894,26 @@ pub fn format_view(
     }
     if n.y >= 0 {
       n.x = lanes.filter(fn(a) { a.id == n.column }).get(0).unwrap().x + 50
+    }
+  }
+  for e in f.edges {
+    guard e.path.length() > 1 &&
+      index.get(e.source) is Some(src) &&
+      index.get(e.target) is Some(dst) &&
+      dst.y > src.y else {
+      continue
+    }
+    for other in nodes {
+      if other.y > src.y {
+        other.y += 146 * e.path.length()
+      }
+    }
+    for j, id in e.path {
+      if index.get(id) is Some(obj) {
+        obj.y = src.y + 146 * (j + 1)
+        obj.column = src.column
+        obj.x = src.x
+      }
     }
   }
   for n in nodes {
@@ -896,6 +1058,19 @@ pub fn format_view(
     for pt in bf_route(f, index, e, a, b) {
       e.points.push(pt)
     }
+    let mut best = -1
+    for i in 1..<e.points.length() {
+      let u = e.points[i - 1]
+      let v = e.points[i]
+      let span = (u[0] - v[0]).abs()
+      if span > best {
+        best = span
+        e.anchor.clear()
+        e.anchor.push((u[0] + v[0]) / 2)
+        e.anchor.push((u[1] + v[1]) / 2)
+        e.anchor.push(span)
+      }
+    }
   }
   {
     lanes,
@@ -996,4 +1171,85 @@ fn bf_crossings(
     }
   }
   total
+}
+
+///|
+/// Project external IO only when the reference resolves to one visible endpoint.
+fn FlowInput::project_io(self : FlowInput) -> Unit {
+  fn visit(e : @tree.Element, owner : String, parent : String) -> Unit {
+    if e.uri != @model.bpmn || e.name_part == "extensionElements" {
+      return
+    }
+    let k = e.name_part
+    let input = k == "dataInputAssociation"
+    if input || k == "dataOutputAssociation" {
+      for c in e.children() {
+        if c.name_part != (if input { "sourceRef" } else { "targetRef" }) {
+          continue
+        }
+        let ref = c.text().trim().to_owned()
+        let visible = self.order.filter(fn(x) {
+          x == ref ||
+          (
+            self.kind(ref) == "dataStoreReference" &&
+            self.kind(x) == "dataStoreReference" &&
+            bf_attr(self.elements[ref], "dataStoreRef") != "" &&
+            bf_attr(self.elements[ref], "dataStoreRef") ==
+            bf_attr(self.elements[x], "dataStoreRef")
+          )
+        })
+        if visible.length() > 1 {
+          self.warn(
+            owner, "ambiguous-handoff", "Multiple visible references. Select one store.",
+          )
+        }
+        if visible.length() != 1 {
+          continue
+        }
+        let source = if input { visible[0] } else { owner }
+        let target = if input { owner } else { visible[0] }
+        let id = bf_attr(e, "id")
+        let existing = self.edges.filter(fn(a) {
+          a.source == source &&
+          a.target == target &&
+          a.kind == "association" &&
+          a.origin.is_empty()
+        })
+        if existing.length() == 1 {
+          existing[0].origin.push(parent)
+          existing[0].origin.push(ref)
+        } else {
+          self.edges.push({
+            id: if id == "" {
+              "@io:" + self.edges.length().to_string()
+            } else {
+              id
+            },
+            kind: k,
+            name: bf_attr(e, "name"),
+            source,
+            target,
+            omitted: "",
+            points: [],
+            path: [],
+            inherited: [],
+            origin: [parent, ref],
+            anchor: [],
+          })
+        }
+      }
+    }
+    for child in e.children() {
+      visit(child, owner, bf_attr(e, "id"))
+    }
+  }
+  for id in self.order {
+    if self.kind(id) == "subProcess" {
+      for c in self.elements[id].children() {
+        if bf_task(c.name_part) || c.name_part == "subProcess" {
+          visit(c, id, id)
+        }
+      }
+    }
+  }
 }

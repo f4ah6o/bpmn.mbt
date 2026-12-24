@@ -470,3 +470,24 @@ npm run dev
 - [compat/README.md](compat/README.md) — local verification and test suites
 - [CHANGES.md](CHANGES.md) — unreleased and recent changes
 - [upstream/README.md](upstream/README.md) — third-party provenance and license notices
+
+### Procedure scopes and handoffs
+
+Pass `{scope: "X", collapseProcedures: false}` to `formatView` or
+`renderView` to inspect an authored subProcess by ID. Omit scope to return to
+the root. Virtual groups still use `expanded`. The source document stays intact.
+For a projected nested input or output, edge `origin` contains the original
+activity and reference IDs. Store references resolve through a unique visible
+dataStoreRef. Ambiguous references produce a diagnostic.
+
+Set `directedAssociations: true` only if the input convention uses one-way
+associations for material transfers. This is an optional display interpretation.
+The ordered `path` of an omitted sequence lists the objects in the handoff.
+The first material edge carries `inherited` captions. Conditional and default
+sequences stay visible. The label `anchor` is [x, y, horizontal span] in diagram
+units, or empty for a hidden edge.
+
+Both comparison APIs return category totals in `summary`, per-side row changes
+in `groups`, and internal guides and aligned `steps` in `procedures` for
+unambiguous group pairs. Semantic comparison uses leaf activities. Procedure
+rows follow the formatter order and do not represent execution traces.
