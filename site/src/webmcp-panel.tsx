@@ -163,7 +163,16 @@ export function WebMCPPanel({
             type="button"
             data-testid="webmcp-toggle"
             aria-pressed={enabled}
-            onClick={() => setEnabled((prev) => !prev)}
+            onClick={() => {
+              if (enabled) {
+                registrationRef.current?.dispose();
+                registrationRef.current = null;
+                setRegStatus(null);
+                setEnabled(false);
+              } else {
+                setEnabled(true);
+              }
+            }}
           >
             {enabled ? 'Disable WebMCP' : 'Enable WebMCP'}
           </button>

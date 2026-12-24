@@ -89,7 +89,6 @@ test.describe('Workbench WebMCP Integration (T6)', () => {
     // Toggle disable -> aborts signal and unregisters all tools
     await page.getByTestId('webmcp-toggle').click();
     await expect(page.getByTestId('webmcp-status')).toContainText('Disabled');
-    const afterCount = await page.evaluate(() => window.__mockWebMCPTools.size);
-    expect(afterCount).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.__mockWebMCPTools.size)).toBe(0);
   });
 });
