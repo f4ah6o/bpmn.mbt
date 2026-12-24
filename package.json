@@ -2,9 +2,14 @@
   "name": "@f12o/bpmn",
   "version": "0.1.0",
   "description": "BPMN 2.0 toolkit and local modeler",
+  "bin": {
+    "bpmn": "./dist/cli/bpmn.mjs"
+  },
   "scripts": {
     "test": "npm run build && npm run test:core && npm run test:compat && npm run test:browser",
     "build:bindings": "bash scripts/build-bindings.sh",
+    "build:node-cli": "node scripts/build-node-cli.mjs",
+    "build:npm": "npm run build:bindings && npm run build:node-cli",
     "build:site": "vite build site --config site/vite.config.mjs",
     "dev": "vite site --config site/vite.config.mjs",
     "typecheck": "tsc -p site",
@@ -15,9 +20,10 @@
     "test:model-schema": "node scripts/model-schema.mjs --check",
     "test:coverage": "node scripts/coverage.mjs --check && npm run test:model-schema && node scripts/process-evidence.mjs --check",
     "build:cli": "moon build cmd --target native --release && mkdir -p dist/bin && cp _build/native/release/build/cmd/cmd.exe dist/bin/bpmn",
-    "build": "npm run build:bindings && npm run build:cli && npm run typecheck && npm run build:site",
+    "build": "npm run build:npm && npm run build:cli && npm run typecheck && npm run build:site",
     "test:core": "moon test --target native && moon test --target js && moon test --target wasm-gc",
     "test:compat": "node --test --test-reporter=spec compat/*.test.mjs",
+    "test:cli": "node --test --test-reporter=spec compat/node-cli.test.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "package:local": "npm run build && moon package && npm pack --pack-destination dist",
     "test:miwg": "node compat/miwg.mjs",
@@ -96,6 +102,7 @@
   },
   "files": [
     "dist/bindings",
+    "dist/cli",
     "bindings/business-flow.schema.json",
     "bindings/process-compare.schema.json",
     "upstream/licenses",

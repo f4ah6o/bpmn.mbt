@@ -34,6 +34,72 @@ for (const api of [bpmn, await loadBpmn(bytes)]) {
 }
 JS
 node smoke.mjs
+
+cat > cli-smoke.mjs <<'JS'
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const bin = './node_modules/.bin/bpmn';
+const run = (args, expectStatus = 0) => {
+  try {
+    const stdout = execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.equal(expectStatus, 0, `Expected exit ${expectStatus} for ${args.join(' ')}`);
+    return stdout;
+  } catch (error) {
+    assert.equal(error.status, expectStatus, `Unexpected exit ${error.status} for ${args.join(' ')}: ${error.stderr}`);
+    return error.stdout ?? '';
+  }
+};
+
+const help = run(['--help']);
+assert.match(help, /Usage: bpmn /);
+
+const caps = JSON.parse(run(['capabilities', '--json']));
+assert.equal(caps.ok, true);
+assert.equal(caps.cli, 'bpmn');
+assert.equal(caps.validation.strictTreatsWarningsAsErrors, true);
+assert.equal(caps.commands.inspect.includesRevision, true);
+
+const schema = JSON.parse(run(['schema', 'commands']));
+assert.equal(schema.ok, true);
+assert.ok(schema.counts.command >= 35);
+assert.equal(schema.counts.editorMethod, 4);
+
+const initOut = JSON.parse(run(['init', 'sample.bpmn']));
+assert.equal(initOut.ok, true);
+assert.match(initOut.revision, /^sha256:[0-9a-f]{64}$/);
+
+// Non-overwrite by default
+const initDup = JSON.parse(run(['init', 'sample.bpmn'], 1));
+assert.equal(initDup.ok, false);
+assert.equal(initDup.diagnostics[0].code, 'file-exists');
+
+const inspectOut = JSON.parse(run(['inspect', 'sample.bpmn', '--summary']));
+assert.equal(inspectOut.ok, true);
+assert.equal(inspectOut.revision, initOut.revision);
+assert.ok(inspectOut.nodes.some((n) => n.id === 'Task_1'));
+
+const lintStrict = JSON.parse(run(['lint', 'sample.bpmn', '--semantics', '--diagram', '--strict']));
+assert.equal(lintStrict.ok, true);
+assert.equal(lintStrict.revision, initOut.revision);
+
+// Wasm engine smoke
+const inspectWasm = JSON.parse(run(['--engine', 'wasm', 'inspect', 'sample.bpmn', '--summary']));
+assert.equal(inspectWasm.revision, initOut.revision);
+
+// Warning-only file passes non-strict and fails under --strict
+const baseXml = readFileSync('sample.bpmn', 'utf8');
+writeFileSync('warn.bpmn', baseXml.replace('<process ', '<message id="UnusedMsg" name="Unused"/>\n  <process '));
+const warnNonStrict = JSON.parse(run(['lint', 'warn.bpmn', '--preset', 'recommended']));
+assert.equal(warnNonStrict.counts.error, 0);
+assert.ok(warnNonStrict.counts.warning > 0);
+assert.equal(warnNonStrict.ok, true);
+const warnStrict = JSON.parse(run(['lint', 'warn.bpmn', '--preset', 'recommended', '--strict'], 1));
+assert.equal(warnStrict.ok, false);
+JS
+node cli-smoke.mjs
+
 cat > types.mts <<'TS'
 import { bpmn, type BpmnApi } from '@f12o/bpmn';
 import { loadBpmn } from '@f12o/bpmn/wasm';

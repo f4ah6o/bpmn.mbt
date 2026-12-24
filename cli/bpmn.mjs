@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { BpmnError, loadRuntime } from './runtime.mjs';
+import { runCapabilities, readPackageVersion } from './commands/capabilities.mjs';
+import { runInit } from './commands/init.mjs';
+import { runInspect } from './commands/inspect.mjs';
+import { runLint } from './commands/lint.mjs';
+import { runSchema } from './commands/schema.mjs';
+
+const HELP_TEXT = `Usage: bpmn [--engine js|wasm] COMMAND [OPTIONS]
+
+Commands:
+  bpmn init <file> [--collaboration] [--process-id ID] [--name NAME]
+                   [--direction LR|RL|TB|BT] [--force]
+  bpmn inspect <file> [--summary|--full]
+  bpmn lint <file> [recommended|correctness]
+                   [--preset recommended|correctness|business-flow|none]
+                   [--view-config FILE] [--semantics] [--diagram]
+                   [--appearance] [--schema] [--all] [--strict]
+  bpmn schema commands [--kind all|command|editorMethod] [--name TYPE]
+  bpmn capabilities [--json]
+
+Global options:
+  --engine js|wasm   Select execution engine (default: js)
+  -h, --help         Show this help text
+  -v, --version      Show CLI version
+
+Exit codes:
+  0  Success
+  1  Validation, lint, or execution error
+  2  Invalid CLI usage`;
+
+function writeJson(value) {
+  process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+function writeError(message, diagnostic) {
+  if (diagnostic) {
+    process.stderr.write(`${JSON.stringify(diagnostic)}\n`);
+  } else {
+    process.stderr.write(`${message}\n`);
+  }
+}
+
+export async function runCli(argv) {
+  let engine = 'js';
+  const rest = [];
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--engine' && i + 1 < argv.length && rest.length === 0) {
+      engine = argv[++i];
+    } else if (arg.startsWith('--engine=') && rest.length === 0) {
+      engine = arg.slice('--engine='.length);
+    } else {
+      rest.push(arg);
+    }
+  }
+
+  if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h') {
+    process.stdout.write(`${HELP_TEXT}\n`);
+    return rest.length === 0 ? 2 : 0;
+  }
+
+  if (rest[0] === '--version' || rest[0] === '-v') {
+    const version = await readPackageVersion();
+    process.stdout.write(`${version}\n`);
+    return 0;
+  }
+
+  const [command, ...cmdArgs] = rest;
+
+  if (cmdArgs.includes('--help') || cmdArgs.includes('-h')) {
+    process.stdout.write(`${HELP_TEXT}\n`);
+    return 0;
+  }
+
+  let result;
+  if (command === 'schema') {
+    result = await runSchema(cmdArgs);
+  } else if (command === 'capabilities') {
+    result = await runCapabilities(cmdArgs);
+  } else if (['init', 'inspect', 'lint'].includes(command)) {
+    const { api } = await loadRuntime(engine);
+    if (command === 'init') result = await runInit(api, cmdArgs);
+    else if (command === 'inspect') result = await runInspect(api, cmdArgs);
+    else if (command === 'lint') result = await runLint(api, cmdArgs);
+  } else {
+    writeError(`Unknown command "${command}".\n\n${HELP_TEXT}`);
+    return 2;
+  }
+
+  if (result.error) {
+    writeError(result.error);
+  }
+  if (result.output !== undefined) {
+    writeJson(result.output);
+  } else if (result.text !== undefined) {
+    process.stdout.write(`${result.text}\n`);
+  }
+  return result.exitCode;
+}
+
+function isExecutedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isExecutedDirectly()) {
+  try {
+    const exitCode = await runCli(process.argv.slice(2));
+    process.exitCode = exitCode;
+  } catch (error) {
+    if (error instanceof BpmnError) {
+      writeError(error.message, error.diagnostic);
+      process.exitCode = 1;
+    } else if (error instanceof RangeError) {
+      writeError(error.message);
+      process.exitCode = 2;
+    } else {
+      const diagnostic = {
+        code: error?.code ?? 'cli-error',
+        severity: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      };
+      writeError(diagnostic.message, diagnostic);
+      process.exitCode = 1;
+    }
+  }
+}
