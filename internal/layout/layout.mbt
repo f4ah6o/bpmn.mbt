@@ -202,7 +202,50 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
       kind(e, "DataStoreReference")
     )
   })
+  // Place flow nodes first even when references precede their users in XML.
+  let stores = nodes.filter(e => kind(e, "DataStoreReference"))
+  let nodes = if stores.is_empty() {
+    nodes
+  } else {
+    let ordered = nodes.filter(e => !kind(e, "DataStoreReference"))
+    ordered.append(stores)
+    ordered
+  }
   let ranks = rank_nodes(doc, nodes, edges_of(doc, scope))
+  // The lower median minimizes total absolute rank distance. Work in flow
+  // coordinates so the same rule applies to all directions and nested scopes.
+  if !stores.is_empty() {
+    let uses : Map[String, Array[Int32]] = Map([])
+    for store in stores {
+      uses[id(store)] = []
+    }
+    for node in nodes {
+      if !is_a(doc, node, "FlowNode") {
+        continue
+      }
+      for edge in doc.children(node) {
+        if !@graph.data_association(edge) {
+          continue
+        }
+        let (source, target) = @graph.edge_endpoints(doc, edge)
+        let ref = if kind(edge, "DataInputAssociation") {
+          source
+        } else {
+          target
+        }
+        if ref is Some(store) && uses.get(id(store)) is Some(values) {
+          values.push(ranks[id(node)])
+        }
+      }
+    }
+    for store in stores {
+      let values = uses[id(store)]
+      if !values.is_empty() {
+        values.sort()
+        ranks[id(store)] = values[(values.length() - 1) / 2]
+      }
+    }
+  }
   let totals : Map[String, Int32] = Map([])
   for event in boundaries {
     let host = node_ref(doc, event, "attachedToRef")
@@ -597,6 +640,14 @@ fn layout_root(
               pool_bounds.get(id(owner)),
             )
           })
+          let across = kind(entry, "MessageFlow") ||
+            (
+              @graph.data_association(entry) &&
+              (
+                from.map(e => kind(e, "DataStoreReference")).unwrap_or(false) ||
+                to.map(e => kind(e, "DataStoreReference")).unwrap_or(false)
+              )
+            )
           routes.push({
             node: edge,
             source: a,
@@ -605,9 +656,9 @@ fn layout_root(
             target: b,
             scope,
             points: if axis.reverse {
-              @di.route_points(b, a, kind(entry, "MessageFlow")).rev()
+              @di.route_points(b, a, across).rev()
             } else {
-              @di.route_points(a, b, kind(entry, "MessageFlow"))
+              @di.route_points(a, b, across)
             },
           })
         } else {
