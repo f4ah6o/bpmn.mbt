@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { access, chmod, stat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, basename, join } from 'node:path';
 import { computeRevision } from './revision.mjs';
 
@@ -29,11 +29,17 @@ export async function atomicWriteText(targetPath, text) {
   const tmpName = `.${basename(targetPath)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   const tmpPath = join(dir, tmpName);
   const bytes = Buffer.from(text, 'utf8');
+  const existing = await stat(targetPath).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  const mode = existing ? existing.mode & 0o777 : undefined;
   try {
-    await writeFile(tmpPath, bytes);
+    await writeFile(tmpPath, bytes, { flag: 'wx', mode });
+    if (mode !== undefined) await chmod(tmpPath, mode);
     await rename(tmpPath, targetPath);
     return { bytes, revision: computeRevision(bytes) };
   } catch (error) {
+    if (error.code === 'EEXIST') throw error;
     try {
       await unlink(tmpPath);
     } catch {
