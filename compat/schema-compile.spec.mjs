@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('compiles external schemas in a browser worker using only catalog contents', async ({ page, baseURL }) => {
   const requested = [];
-  const local = new Set(['schema', 'xsd', 'schema-compile', 'api', 'js', 'view-comparison', 'view-tools', 'core', 'linked',
+  const local = new Set(['schema', 'xsd', 'schema-compile', 'api', 'js', 'view-comparison', 'view-tools', 'procedure-xml', 'core', 'linked',
     'imports', 'imports.external', 'imports.xsd', 'imports.wsdl', 'imports.policy'].map(name => '/' + name + '.mjs'));
   const wasm = new Set(['/index-browser.mjs', '/xmllint-browser.mjs', '/xmllint.wasm']);
   await page.route('**/*', route => {
