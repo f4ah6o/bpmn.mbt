@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { guardedWrite, revisionMismatch, fileExists, readBpmnSource } from '../io.mjs';
-import { executeCliOperations, validateCliOperations } from '../operations.mjs';
+import { executeCliOperations, normalizeOperationsPayload, validateCliOperations } from '../operations.mjs';
 import { computeRevision } from '../revision.mjs';
 import { BpmnError } from '../runtime.mjs';
 import { VALID_PRESETS, runValidation } from '../validation.mjs';
@@ -27,9 +27,7 @@ function parseOperationsPayload(rawText) {
       }],
     };
   }
-  const operations = Array.isArray(parsed)
-    ? parsed
-    : (parsed && typeof parsed === 'object' && Array.isArray(parsed.operations) ? parsed.operations : null);
+  const operations = normalizeOperationsPayload(parsed);
   const diagnostics = validateCliOperations(operations);
   if (diagnostics.length > 0) {
     return { ok: false, diagnostics };
@@ -185,7 +183,7 @@ export async function runApply(api, args) {
   let candidateDoc;
   let applied;
   try {
-    const execResult = executeCliOperations(editor, parsedOps.operations, { diagramId, diagramKey });
+    const execResult = executeCliOperations(editor, parsedOps.operations, { diagramId, diagramKey, api });
     candidateDoc = execResult.state;
     applied = execResult.applied;
   } catch (error) {
