@@ -36,3 +36,6 @@ export const viewTarget: BpmnApi["viewTarget"];
 export const focusViewTarget: BpmnApi["focusViewTarget"];
 export const groupProcedures: BpmnApi["groupProcedures"];
 export const ungroupProcedure: BpmnApi["ungroupProcedure"];
+export const activityIOXml: BpmnApi["activityIOXml"];
+export const procedureXml: BpmnApi["procedureXml"];
+export const readProcedureXml: BpmnApi["readProcedureXml"];

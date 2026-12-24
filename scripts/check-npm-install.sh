@@ -62,6 +62,9 @@ assert.match(help, /Usage: bpmn /);
 const caps = JSON.parse(run(['capabilities', '--json']));
 assert.equal(caps.ok, true);
 assert.equal(caps.cli, 'bpmn');
+assert.equal(caps.commands.open.available, true);
+assert.equal(caps.commands.query.available, true);
+assert.match(readFileSync('./node_modules/@f12o/bpmn/skills/bpmn/SKILL.md', 'utf8'), /--expect-revision/);
 assert.equal(caps.validation.strictTreatsWarningsAsErrors, true);
 assert.equal(caps.commands.inspect.includesRevision, true);
 assert.equal(caps.commands.apply.supportsExpectRevision, true);
@@ -75,6 +78,25 @@ assert.equal(schema.counts.editorMethod, 4);
 const initOut = JSON.parse(run(['init', 'sample.bpmn']));
 assert.equal(initOut.ok, true);
 assert.match(initOut.revision, /^sha256:[0-9a-f]{64}$/);
+
+const context = JSON.parse(run(['query', 'sample.bpmn', '--id', 'Task_1', '--depth', '1']));
+assert.equal(context.revision, initOut.revision);
+assert.equal(context.flows.length, 2);
+const { startWorkbench } = await import('./node_modules/@f12o/bpmn/dist/cli/commands/open.mjs');
+const { bpmn } = await import('@f12o/bpmn');
+const { url, server } = await startWorkbench(bpmn, 'sample.bpmn');
+try {
+  const index = await (await fetch(url)).text();
+  const assets = [...index.matchAll(/(?:src|href)="([.][/]assets[/][^"]+)"/g)];
+  assert.ok(assets.length >= 2);
+  for (const [, path] of assets) {
+    const response = await fetch(new URL(path, url));
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  }
+} finally {
+  server.close();
+}
 
 // Non-overwrite by default
 const initDup = JSON.parse(run(['init', 'sample.bpmn'], 1));
@@ -133,6 +155,21 @@ assert.ok(warnNonStrict.counts.warning > 0);
 assert.equal(warnNonStrict.ok, true);
 const warnStrict = JSON.parse(run(['lint', 'warn.bpmn', '--preset', 'recommended', '--strict'], 1));
 assert.equal(warnStrict.ok, false);
+
+// M1C smoke: render, diff --format svg, fmt, normalize, compare, layout
+const svgOut = run(['render', 'sample.bpmn', '--animation', 'interactive']);
+assert.match(svgOut, /<svg[\s>]/);
+const diffSvg = run(['diff', 'before.bpmn', 'sample.bpmn', '--format', 'svg']);
+assert.match(diffSvg, /<svg[\s>]/);
+const fmtOut = JSON.parse(run(['fmt', 'sample.bpmn', '--in-place']));
+assert.equal(fmtOut.ok, true);
+const normOut = run(['normalize', '--interoperable', 'sample.bpmn']);
+assert.match(normOut, /<(?:bpmn:)?definitions/);
+const cmpOut = JSON.parse(run(['compare', 'before.bpmn', 'sample.bpmn']));
+assert.ok(cmpOut.metrics);
+const layoutOut = JSON.parse(run(['layout', 'sample.bpmn', '--dry-run']));
+assert.equal(layoutOut.ok, true);
+assert.equal(layoutOut.layout.regenerated, false);
 JS
 node cli-smoke.mjs
 

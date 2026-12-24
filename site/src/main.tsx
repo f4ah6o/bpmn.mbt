@@ -7,6 +7,7 @@ import type {
   DefaultFlowChoice, Drawing, Editor, EditorState, Element, Json, Point, Shape, SimulationState, Simulator,
 } from '../../dist/bindings/api.mjs';
 import { guideIndex, snapDrag, type GuideIndex, type SnapResult } from './drag-snapping';
+import { localDocument, localKey } from './local-file';
 import { readBpmnFile } from './bpmn-file';
 import { poolPalettePosition, poolPaletteSize } from './pool-placement';
 import sample from '../../compat/fixtures/intake.bpmn?raw';
@@ -1004,13 +1005,51 @@ function ProcessExecutableSelect({ rawValue, onSave }: {
 }
 
 function App() {
+  const [revision, setRevision] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [localStatus, setLocalStatus] = useState('');
+  useEffect(() => { if (localKey) void reloadLocal(); }, []);
+
+  async function reloadLocal() {
+    const before = editorRef.current.state().xml;
+    setBusy(true);
+    try {
+      const data = await localDocument();
+      if (editorRef.current.state().xml !== before) {
+        setLocalStatus('Edits made during reload. Retry when ready.');
+        return;
+      }
+      if (replaceDocument(data.xml, fileName(data.name), 'Open')) {
+        setRevision(data.revision);
+        setLocalStatus('Loaded from disk');
+      }
+    } catch (error) {
+      setLocalStatus(errorText(error));
+    } finally { setBusy(false); }
+  }
+
+  async function saveLocal() {
+    setBusy(true);
+    const xml = editorRef.current.state().xml;
+    try {
+      const saved = await localDocument({ revision, xml });
+      setRevision(saved.revision);
+      checkpointXml.current = xml;
+      const current = editorRef.current.state().xml;
+      syncBeforeUnload(current);
+      setLocalStatus(current === xml ? 'Saved to disk' : 'Saved. New edits pending.');
+    } catch (error) {
+      setLocalStatus(errorText(error));
+    } finally { setBusy(false); }
+  }
+
   const [business, setBusiness] = useState(false);
-  const [editor, setEditor] = useState(() => bpmn.createEditor(bpmn.layout(bpmn.parse(sample))));
+  const [editor, setEditor] = useState(() => bpmn.createEditor(bpmn.layout(bpmn.parse(import.meta.env.MODE === 'local-cli' ? EMPTY : sample))));
   const [state, setState] = useState<EditorState>(() => editor.state());
   const editorRef = useRef(editor);
   const checkpointXml = useRef(state.xml);
   useLayoutEffect(() => () => window.removeEventListener('beforeunload', confirmBeforeUnload), []);
-  const [filename, setFilename] = useState('Request intake');
+  const [filename, setFilename] = useState(import.meta.env.MODE === 'local-cli' ? 'Local document' : 'Request intake');
   const [mode, setMode] = useState<Mode>('Modeler');
   const [svgExportOpen, setSvgExportOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('properties');
@@ -1869,6 +1908,13 @@ function App() {
         {mode === 'Viewer' && <Profile active={business} change={setBusiness}/>}
       </nav>
       <div class="file-actions">
+        {localKey ? <>
+          <span role="status" title={revision}>{localStatus === 'Saved to disk' && state.xml !== checkpointXml.current
+            ? 'Unsaved edits' : localStatus}</span>
+          <button disabled={busy} onClick={reloadLocal}>Reload from disk</button>
+          <button class="primary" disabled={busy || !revision || state.xml === checkpointXml.current}
+            onClick={saveLocal}>Save to disk</button>
+        </> : <>
         <button onClick={() => {
           // Cancel keeps the current document, so an earlier read must not replace it later.
           importRequest.current++;
@@ -1893,6 +1939,7 @@ function App() {
             if (request === importRequest.current) setError(errorText(error), 'open');
           }
         }} /></label>
+        </>}
       </div>
     </header>
     {mode === 'Compare' ? <>
@@ -1916,7 +1963,7 @@ function App() {
           </div>}
           <button onClick={() => {
             download(filename + '.bpmn', state.xml, 'application/xml');
-            checkpointXml.current = state.xml;
+            if (!localKey) checkpointXml.current = state.xml;
             syncBeforeUnload(editorRef.current.state().xml);
           }}>BPMN ↓</button>
           <button onClick={() => {
