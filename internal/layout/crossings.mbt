@@ -320,6 +320,7 @@ fn reduce_crossings(
   edges : Array[GeneratedEdge],
   obstacles : Array[Bounds],
   pools : Array[Bounds],
+  fixed~ : Int32 = 0,
 ) -> Unit {
   // On large planes score against a conservative spatial neighbourhood.
   // The window includes the original path. Reject detours leaving it.
@@ -337,6 +338,9 @@ fn reduce_crossings(
   }
   for pass in 0..<3 {
     for position, edge in edges {
+      if position < fixed {
+        continue
+      }
       let window = envelope(edge.points, 256.0)
       let obstacles = if indexed {
         shapes.nearby(window, obstacles.length()).map(i => obstacles[i])

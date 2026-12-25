@@ -733,6 +733,7 @@ fn layout_root(
   }
   let included : Map[Int32, Bool] = Map([])
   let routes : Array[GeneratedEdge] = []
+  let secondary : Array[GeneratedEdge] = []
   for entry in doc.entries {
     let inside = scopes.contains(id(entry)) ||
       entry.parent.map(fn(i) { included.contains(i) }).unwrap_or(false)
@@ -779,7 +780,12 @@ fn layout_root(
               pool_bounds.get(id(owner)),
             )
           })
-          let across = kind(entry, "MessageFlow") ||
+          // Dock side-by-side artifacts laterally. Solve the sequence
+          // skeleton before associations so notes cannot displace it.
+          let artifact = axis.vertical &&
+            (kind(entry, "Association") || @graph.data_association(entry))
+          let across = (artifact && a.x < b.x + b.width && b.x < a.x + a.width) ||
+            kind(entry, "MessageFlow") ||
             (
               @graph.data_association(entry) &&
               (
@@ -787,7 +793,8 @@ fn layout_root(
                 to.map(e => kind(e, "DataStoreReference")).unwrap_or(false)
               )
             )
-          routes.push({
+          let group = if artifact { secondary } else { routes }
+          group.push({
             node: edge,
             source: a,
             source_task: from.map(e => is_a(doc, e, "Task")).unwrap_or(false),
@@ -820,6 +827,11 @@ fn layout_root(
     }
   }
   reduce_crossings(routes, obstacles, pool_boxes)
+  if !secondary.is_empty() {
+    let fixed = routes.length()
+    routes.append(secondary)
+    reduce_crossings(routes, obstacles, pool_boxes, fixed~)
+  }
   for edge in routes {
     let points : Array[@di.Point] = if axis.vertical {
       edge.points.map(p => { x: p.y, y: p.x, })
