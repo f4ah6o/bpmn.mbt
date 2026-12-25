@@ -130,7 +130,7 @@ class Temporal {
 function zoneMinutes(zone) {
   if (!zone || zone === 'Z') return 0;
   const hour = Number(zone.slice(1, 3)), minute = Number(zone.slice(4));
-  if (hour > 14 || minute > 59 || (hour === 14 && minute !== 0)) invalid();
+  if (hour > 14 || minute > 59 || (hour === 14 && minute !== 0)) operand('Invalid timezone offset');
   return (zone[0] === '-' ? -1 : 1) * (hour * 60 + minute);
 }
 
@@ -138,25 +138,25 @@ function temporal(text, expected) {
   string(text);
   const duration = /^(-?)P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d{1,3})?)S)?)?$/.exec(text);
   if (duration) {
-    if (expected && expected !== 'duration') invalid();
+    if (expected && expected !== 'duration') operand('Expected a duration');
     const sign = duration[1] ? -1 : 1;
-    if (text.endsWith('T') || !duration.slice(2).some(Boolean)) invalid();
+    if (text.endsWith('T') || !duration.slice(2).some(Boolean)) operand('Invalid duration');
     const [years, months, days, hours, minutes, seconds] = duration.slice(2).map(n => Number(n || 0));
     if (duration[2] || duration[3]) {
-      if (duration.slice(4).some(Boolean)) invalid();
+      if (duration.slice(4).some(Boolean)) operand('Mixed year-month and day-time duration');
       return new Temporal('months', sign * (12 * years + months));
     }
     return new Temporal('duration', sign * (DAY * days + hours * 3600000 + minutes * 60000 + Math.round(seconds * 1000)));
   }
   const parts = /^(?:(\d{4}-\d\d-\d\d)T?)?(?:(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?(Z|[+-]\d\d:\d\d)?)?$/.exec(text);
-  if (!parts || !text || text.endsWith('T')) invalid('Invalid temporal value');
+  if (!parts || !text || text.endsWith('T')) operand('Invalid temporal value');
   const [, date, hour, minute, second, fraction = '', zone = ''] = parts;
   const kind = date ? hour ? 'date and time' : 'date' : 'time';
-  if (expected && expected !== kind || (date && hour && text[10] !== 'T')) invalid();
+  if (expected && expected !== kind || (date && hour && text[10] !== 'T')) operand('Invalid temporal value');
   const midnight = Date.parse((date || '1970-01-01') + 'T00:00:00Z');
-  if (!Number.isFinite(midnight) || (date && new Date(midnight).toISOString().slice(0, 10) !== date)) invalid();
+  if (!Number.isFinite(midnight) || (date && new Date(midnight).toISOString().slice(0, 10) !== date)) operand('Invalid calendar date');
   if (!hour) return new Temporal(kind, midnight);
-  if (+hour > 23 || +minute > 59 || +second > 59) invalid();
+  if (+hour > 23 || +minute > 59 || +second > 59) operand('Invalid time component');
   const ms = (+hour * 60 + +minute - zoneMinutes(zone)) * 60000 + +second * 1000 + Number(fraction.padEnd(3, '0'));
   return new Temporal(kind, midnight + ms, zone);
 }
@@ -313,7 +313,7 @@ function call(name, args) {
       return index < 0 ? '' : name === 'substring before' ? a.slice(0, index) : a.slice(index + b.length);
     }
     case 'substring': {
-      if (integer(b) === 0 || c !== undefined && integer(c) < 0) invalid();
+      if (integer(b) === 0 || c !== undefined && integer(c) < 0) operand('Invalid substring bounds');
       return Array.from(string(a)).slice(b > 0 ? b - 1 : b).slice(0, c).join('');
     }
     case 'count': return list(a).length;
@@ -329,14 +329,14 @@ function call(name, args) {
       return temporal(a, name);
     case 'date and time':
       if (args.length === 1) return temporal(a, name);
-      if (!(a instanceof Temporal && b instanceof Temporal && a.kind === 'date' && b.kind === 'time')) invalid();
+      if (!(a instanceof Temporal && b instanceof Temporal && a.kind === 'date' && b.kind === 'time')) operand('Expected date and time operands');
       return temporal(a.text() + 'T' + b.text(), name);
     case 'duration': return temporal(a, name);
     case 'week of year':
     case 'day of year':
     case 'day of week':
     case 'month of year': {
-      if (!(a instanceof Temporal && ['date', 'date and time'].includes(a.kind))) invalid();
+      if (!(a instanceof Temporal && ['date', 'date and time'].includes(a.kind))) operand('Expected a date or date and time');
       const d = a.local();
       if (name === 'day of week') return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
       if (name === 'month of year') return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()];
@@ -346,9 +346,12 @@ function call(name, args) {
         const thursday = d.getTime();
         return 1 + Math.floor((thursday - d.setUTCMonth(0, 1)) / (7 * DAY));
       }
-      const dayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-      const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
-      return 1 + Math.floor((dayStart - yearStart) / DAY);
+      // Use setUTCFullYear instead of Date.UTC so proleptic years 0000..0099 are not shifted to 1900..1999.
+      const dayStart = new Date(0);
+      dayStart.setUTCFullYear(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      const yearStart = new Date(0);
+      yearStart.setUTCFullYear(d.getUTCFullYear(), 0, 1);
+      return 1 + Math.floor((dayStart.getTime() - yearStart.getTime()) / DAY);
     }
     default: return aggregate(name, args);
   }

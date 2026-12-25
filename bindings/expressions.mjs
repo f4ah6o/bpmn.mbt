@@ -9,6 +9,14 @@ import { evaluateUEL } from './uel.mjs';
 const xpath = 'http://www.w3.org/1999/XPath';
 const conditions = new Set(['conditionExpression', 'condition', 'loopCondition', 'completionCondition', 'activationCondition']);
 const timers = new Set(['timeDuration', 'timeDate', 'timeCycle']);
+const validErrorKinds = new Set([
+  'missing_variable',
+  'invalid_expression',
+  'unsupported_expression',
+  'invalid_operand',
+  'resource_limit',
+  'non_boolean_condition',
+]);
 
 function interpreter(language) {
   const name = language.toLowerCase();
@@ -139,7 +147,7 @@ export function evaluateExpressions(document, variables = {}) {
       return { ...row, status: 'evaluated', value };
     } catch (cause) {
       if (['unsupported', 'xpath-unsupported'].includes(cause?.code)) return skip('Unsupported expression syntax or function');
-      const kind = typeof cause?.kind === 'string' ? cause.kind : 'invalid_expression';
+      const kind = validErrorKinds.has(cause?.kind) ? cause.kind : 'invalid_expression';
       return error(typeof cause?.message === 'string' ? cause.message.slice(0, 240) : 'Expression evaluation failed', kind);
     }
   });

@@ -46,10 +46,13 @@ test('FEEL temporal arithmetic boundaries: leap years, month ends, offsets, nega
   assert.equal(evaluateFeel('date and time("2024-03-01T00:30:00-05:00") - duration("PT1H")'), '2024-02-29T23:30:00-05:00');
   assert.equal(evaluateFeel('day of year(date and time("2024-03-01T15:45:30+09:00"))'), 61);
   assert.equal(evaluateFeel('day of year(date and time("2025-03-01T23:59:59Z"))'), 60);
+  // Proleptic Gregorian year 0000 is a leap year (must not map to 1900 via Date.UTC).
+  assert.equal(evaluateFeel('day of year(date("0000-03-01"))'), 61);
+  assert.equal(evaluateFeel('day of year(date("0000-12-31"))'), 366);
 
   // Invalid calendar dates and offset mismatches rejected with invalid_operand
-  assert.throws(() => evaluateFeel('date("2025-02-29")'), { code: 'invalid' });
-  assert.throws(() => evaluateFeel('date("2024-04-31")'), { code: 'invalid' });
+  assert.throws(() => evaluateFeel('date("2025-02-29")'), { code: 'invalid', kind: 'invalid_operand' });
+  assert.throws(() => evaluateFeel('date("2024-04-31")'), { code: 'invalid', kind: 'invalid_operand' });
   assert.throws(
     () => evaluateFeel('date and time("2025-01-01T10:00:00Z") = date and time("2025-01-01T10:00:00")'),
     { code: 'invalid', kind: 'invalid_operand' },
@@ -78,6 +81,10 @@ test('FEEL 3-valued logic, short-circuit, some/every null propagation, nested co
   assert.equal(evaluateFeel('some x in [true, null] satisfies x'), true);
   assert.equal(evaluateFeel('some x in [false, false] satisfies x'), false);
   assert.equal(evaluateFeel('some x in [] satisfies x'), false);
+  // Multi-binding quantifiers and short-circuiting past non-booleans
+  assert.equal(evaluateFeel('some a in [false, true], b in [1, "bad"] satisfies a or b'), true);
+  assert.equal(evaluateFeel('every a in [false, true], b in ["bad"] satisfies a'), false);
+  assert.throws(() => evaluateFeel('every x in [true, 42] satisfies x'), { code: 'invalid', kind: 'invalid_operand' });
 });
 
 test('FEEL nested contexts and iterators preserve scoping', () => {
