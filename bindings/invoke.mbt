@@ -499,6 +499,15 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
     "validateAppearance" => json(@bpmn.validate_appearance(document(args)))
     "validateDiagram" => json(@bpmn.validate_diagram(document(args)))
     "validateSemantics" => json(@bpmn.validate_semantics(document(args)))
+    "exportProcessIR" => {
+      let doc = document(args)
+      let process_id = optional(args, "processId")
+      let include_extensions = match @schema.get(args, "includeExtensions") {
+        False => false
+        _ => true
+      }
+      @bpmn.export_process_ir(doc, process_id?, include_extensions~)
+    }
     "lint" => {
       let overrides = match @schema.get(args, "rules") {
         Object(fields) => fields

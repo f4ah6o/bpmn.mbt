@@ -446,6 +446,7 @@ export interface BpmnApi {
   validateAppearance(doc: XmlDocument): Diagnostic[];
   validateDiagram(doc: XmlDocument): Diagnostic[];
   validateSemantics(doc: XmlDocument): Diagnostic[];
+  exportProcessIR(doc: XmlDocument, options?: ProcessIROptions): ProcessIRDocument;
   lint(doc: XmlDocument, options?: LintOptions): Diagnostic[];
   layout(doc: XmlDocument, options?: LayoutOptions): Document;
   renderSvg(doc: XmlDocument, diagramIdOrOptions?: string | SvgOptions): string;
@@ -531,4 +532,69 @@ export interface ProcedureXmlStep {
   /** Trusted, already serialized extensionElements including its wrapper. */
   extensionXml?:string;
   stores?:Array<Omit<ActivityPort,'ref'|'associationId'> & {storeId:string; name?:string}>;
+}
+
+export interface ProcessIROptions {
+  processId?: string;
+  includeExtensions?: boolean;
+}
+export interface ProcessIRCondition {
+  expression: string;
+  language: string | null;
+}
+export interface ProcessIREventDefinition {
+  kind: string;
+  time_duration: string | null;
+  time_date: string | null;
+  time_cycle: string | null;
+  message_ref: string | null;
+  signal_ref: string | null;
+  error_ref: string | null;
+}
+export interface ProcessIRExtension {
+  namespace: string;
+  local_name: string;
+  attributes: Record<string, string>;
+  text: string;
+}
+export interface ProcessIRNode {
+  id: string;
+  kind: string;
+  bpmn_type: string;
+  name: string;
+  default_flow: string;
+  incoming: string[];
+  outgoing: string[];
+  event_definitions: ProcessIREventDefinition[];
+  attached_to_ref: string | null;
+  cancel_activity: boolean | null;
+  extensions: ProcessIRExtension[];
+}
+export interface ProcessIRFlow {
+  id: string;
+  name: string;
+  source: string;
+  target: string;
+  is_default: boolean;
+  condition: ProcessIRCondition | null;
+}
+export interface ProcessIRLane {
+  id: string;
+  name: string;
+  flow_node_refs: string[];
+}
+export interface ProcessIRProcess {
+  id: string;
+  name: string;
+  is_executable: boolean;
+  nodes: ProcessIRNode[];
+  flows: ProcessIRFlow[];
+  lanes: ProcessIRLane[];
+}
+export interface ProcessIRDocument {
+  ir_version: 'bpmn.mbt/process-ir@1';
+  definitions_id: string;
+  expression_language: string | null;
+  processes: ProcessIRProcess[];
+  diagnostics: Diagnostic[];
 }

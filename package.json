@@ -110,7 +110,8 @@
     "./webmcp": {
       "types": "./dist/webmcp/index.d.mts",
       "import": "./dist/webmcp/index.mjs"
-    }
+    },
+    "./process-ir.schema.json": "./bindings/process-ir.schema.json"
   },
   "files": [
     "dist/bindings",
@@ -123,7 +124,8 @@
     "bindings/process-compare.schema.json",
     "upstream/licenses",
     "upstream/revisions.json",
-    "upstream/README.md"
+    "upstream/README.md",
+    "bindings/process-ir.schema.json"
   ],
   "peerDependencies": {
     "xmllint-wasm": "^5.3.0"
