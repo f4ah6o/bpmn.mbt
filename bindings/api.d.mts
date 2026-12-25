@@ -419,6 +419,8 @@ export interface BpmnApi {
   groupProcedures<N,E>(graph:ProcedureGraph<N,E>,options?:ProcedureOptions<N,E>):ProcedureGraph<N,E>;
   ungroupProcedure<N,E>(graph:ProcedureGraph<N,E>,id:string):ProcedureGraph<N,E>;
   compareViewModels(before:ViewSnapshot,after:ViewSnapshot):ViewDiff;
+  connectViewScroll(root: globalThis.Element, panes: () => Iterable<globalThis.Element>, axis?: "both"|"x"|"y"): () => void;
+  comparisonZoom(current: number|null|undefined, action: "in"|"out"|"fit", options?: {fit?:number;min?:number;max?:number;step?:number}): number;
   connectViewGuides(overlay:SVGSVGElement,before:GuidePane,after:GuidePane):()=>void;
   mapViewY(shifts:RowShift[],y:number):number;
   renderView(doc:XmlDocument, options?:ViewOptions): string;

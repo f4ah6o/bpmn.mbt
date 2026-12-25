@@ -1090,7 +1090,8 @@ pub fn format_view(
     if e.omitted != "" {
       continue
     }
-    for pt in bf_route(f, index, e, a, b) {
+    let direct = bf_route(f, index, e, a, b)
+    for pt in bf_clear_route(direct, nodes, a, b) {
       e.points.push(pt)
     }
     let mut best = -1
@@ -1288,4 +1289,57 @@ fn FlowInput::project_io(self : FlowInput) -> Unit {
       }
     }
   }
+}
+
+///|
+/// Use reserved inter-row and inter-column space when a normal route
+/// would cross an unrelated node. Row expansion shifts these points too.
+fn bf_clear_route(
+  path : Array[Array[Int32]],
+  nodes : Array[ViewNode],
+  a : ViewNode,
+  b : ViewNode,
+) -> Array[Array[Int32]] {
+  fn blocked(points : Array[Array[Int32]]) -> Bool {
+    for node in nodes {
+      if node.id == a.id || node.id == b.id {
+        continue
+      }
+      for i in 1..<points.length() {
+        let p = points[i - 1]
+        let q = points[i]
+        if p[0].min(q[0]) < node.x + 224 &&
+          p[0].max(q[0]) > node.x - 4 &&
+          p[1].min(q[1]) < node.y + 104 &&
+          p[1].max(q[1]) > node.y - 4 {
+          return true
+        }
+      }
+    }
+    false
+  }
+  if a.id == b.id || !blocked(path) {
+    return path
+  }
+  let ax = a.x + 110
+  let bx = b.x + 110
+  let sign = if ax < bx { 1 } else { -1 }
+  if a.y == b.y {
+    let y = a.y + 122
+    return [[ax, a.y + 100], [ax, y], [bx, y], [bx, b.y + 100]]
+  }
+  let exit = if a.y < b.y { a.y + 100 } else { a.y }
+  let y = exit + (if a.y < b.y { 20 } else { -20 })
+  let x = bx - sign * 140
+  let side = [
+    [ax, exit],
+    [ax, y],
+    [x, y],
+    [x, b.y + 50],
+    [bx - sign * 110, b.y + 50],
+  ]
+  if !blocked(side) {
+    return side
+  }
+  path
 }

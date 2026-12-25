@@ -146,3 +146,61 @@ test('directed chains are opt-in and retain labels, conditions and branches', ()
     assert.ok(guarded.diagnostics.some((d) => d.code === 'ambiguous-handoff'));
   }
 });
+
+test('comparison viewport ratios, axis selection, disposal and shared zoom', async () => {
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const listeners = new Set();
+    const root = {
+      addEventListener: (_, fn) => listeners.add(fn),
+      removeEventListener: (_, fn) => listeners.delete(fn),
+    };
+    const pane = size => ({clientWidth:100, clientHeight:100, scrollWidth:size, scrollHeight:size, scrollLeft:0, scrollTop:0});
+    const a = pane(300), b = pane(600);
+    const emit = target => listeners.forEach(fn=>fn({target}));
+    const stop = api.connectViewScroll(root,()=>[a,b]);
+    a.scrollLeft=50; a.scrollTop=100; emit(a);
+    assert.deepEqual([b.scrollLeft,b.scrollTop],[125,250]);
+    b.scrollTop=500; emit(b);
+    assert.equal(a.scrollTop,200);
+    stop();
+    assert.equal(listeners.size,0);
+    const release = api.connectViewScroll(root,()=>[a,b],'x');
+    a.scrollLeft=100; a.scrollTop=0; emit(a);
+    assert.deepEqual([b.scrollLeft,b.scrollTop],[250,500]);
+    release();
+    assert.equal(api.comparisonZoom(null,'in',{fit:0.5}),0.6);
+    assert.equal(api.comparisonZoom(3,'in'),3);
+    assert.equal(api.comparisonZoom(0.15,'out'),0.15);
+    assert.equal(api.comparisonZoom(2,'fit'),1);
+    assert.throws(()=>api.comparisonZoom(1,'in',{step:-1}),RangeError);
+  }
+});
+
+test('multiple starts enter a shared gateway without routing through another start', async () => {
+  const source = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test">
+  <process id="P"><laneSet id="LS">
+  <lane id="L"><flowNodeRef>S</flowNodeRef><flowNodeRef>A</flowNodeRef></lane>
+  <lane id="R"><flowNodeRef>T</flowNodeRef><flowNodeRef>G</flowNodeRef></lane></laneSet>
+  <startEvent id="S"/><task id="A"/><startEvent id="T"/><exclusiveGateway id="G"/>
+  <sequenceFlow id="F" sourceRef="S" targetRef="A"/>
+  <sequenceFlow id="J" sourceRef="A" targetRef="G"/>
+  <sequenceFlow id="K" sourceRef="T" targetRef="G"/>
+  <textAnnotation id="N"><text>Note</text></textAnnotation>
+  <association id="C" sourceRef="T" targetRef="N"/></process></definitions>`;
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const doc = api.parse(source);
+    const view = api.formatView(doc);
+    const start = view.nodes.find(n=>n.id==='T');
+    const path = view.edges.find(e=>e.id==='J').points;
+    for(let i=1;i<path.length;i++) {
+      const [[x,y],[u,v]]=path.slice(i-1,i+1);
+      assert.ok(Math.max(x,u)<=start.x || Math.min(x,u)>=start.x+220 ||
+        Math.max(y,v)<=start.y || Math.min(y,v)>=start.y+start.height);
+    }
+    const diagram = api.drawDetailed(api.layout(doc,{direction:'TB',rootId:'P',regenerate:true})).drawing;
+    const flow = diagram.edges.find(e=>e.id==='K').points;
+    assert.ok(flow.every(p=>p.x===flow[0].x));
+    const note = diagram.edges.find(e=>e.id==='C').points;
+    assert.ok(note.every(p=>p.y>=flow[0].y-40));
+  }
+});

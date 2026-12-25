@@ -64,6 +64,12 @@ export function BusinessFlow({ doc }: {doc: XmlDocument}) {
 
 const colors={removed:'#b12745',modified:'#945000',added:'#08764c'};
 export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlDocument}){
+  const pairRoot=useRef<HTMLDivElement>(null);
+  const [zoom,setZoom]=useState(1);
+  useEffect(()=>{
+    const root=pairRoot.current!;
+    return bpmn.connectViewScroll(root,()=>Array.from(root.querySelectorAll('.flow-view')));
+  },[]);
   const [align,setAlign]=useState(true);
   const [highlight,setHighlight]=useState(true);
   const [expanded,setExpanded]=useState(false);
@@ -119,9 +125,13 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
       viewport,drawing:viewport.querySelector('svg')!,guides:viewport.querySelectorAll('[data-guide]')
     }));
     return bpmn.connectViewGuides(svg,panes[0],panes[1]);
-  },[drawings,align]);
+  },[drawings,align,zoom]);
   return <>
     <div class="button-group">
+      <button onClick={()=>setZoom(z=>bpmn.comparisonZoom(z,'out'))}>Zoom out both</button>
+      <output>{Math.round(zoom*100)}%</output>
+      <button onClick={()=>setZoom(z=>bpmn.comparisonZoom(z,'in'))}>Zoom in both</button>
+      <button onClick={()=>setZoom(bpmn.comparisonZoom(zoom,'fit'))}>Fit both</button>
       <label><input type="checkbox" checked={highlight} onChange={()=>setHighlight(!highlight)}/> Highlight changes</label>
       <label><input type="checkbox" checked={align} onChange={()=>setAlign(!align)}/> Align rows and show guides</label>
       <label><input type="checkbox" checked={expanded} onChange={()=>setExpanded(!expanded)}/> Expand procedures</label>
@@ -134,8 +144,8 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
     <details><summary>Changes ({pair.changes.length})</summary>
       {pair.changes.map((c,i)=><p key={i}><strong style={{color:colors[c.status]}}>{c.status}</strong> {c.category} · {c.before} → {c.after} {c.fields.join(', ')} {c.removed.length+c.added.length>0?' · connections changed':''}</p>)}
     </details>
-    <div class="compare-files" style={{position:"relative"}}>{[pair.before,pair.after].map((v,i)=><section key={i} class="flow-view panel">
-      <div data-testid="business-flow" dangerouslySetInnerHTML={{__html:drawings[i]}}/>
+    <div ref={pairRoot} class="compare-files" style={{position:"relative"}}>{[pair.before,pair.after].map((v,i)=><section key={i} class="flow-view panel">
+      <div data-testid="business-flow" style={{width:zoom*100+"%",margin:"auto"}} dangerouslySetInnerHTML={{__html:drawings[i]}}/>
       <strong>Human {v.counts.human} · Automatic {v.counts.automatic}</strong>
       <p>Electronic {v.counts.electronic} · Paper {v.counts.paper} · Stores {v.counts.stores}</p>
       {v.diagnostics.map((d,j)=><p key={j}>{d.code} · {d.element_id} — {d.message}</p>)}

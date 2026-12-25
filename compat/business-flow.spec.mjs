@@ -106,3 +106,27 @@ test('Localized procedure dialog and text sizing', async ({page}) => {
   await page.getByText('上位図へ戻る').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('Comparison zoom and two-way scrolling work without guide overlays', async ({page}) => {
+  await page.goto('/');
+  const press = name => page.getByRole('button',{name,exact:true}).click();
+  await press('Compare');
+  for (const side of ['Before','After']) await page.getByLabel(side+' BPMN file').setInputFiles(file);
+  await page.getByLabel('Display profile').selectOption('business-flow');
+  await page.getByLabel('Align rows and show guides').uncheck();
+  const panes = page.locator('.compare-files .flow-view');
+  const widths = () => panes.locator('svg').evaluateAll(nodes => nodes.map(n=>n.getBoundingClientRect().width));
+  const initial = await widths();
+  expect(initial).toHaveLength(2);
+  await press('Zoom in both');
+  (await widths()).forEach((w,i)=>expect(w).toBeGreaterThan(initial[i]));
+  await panes.first().evaluate(e=>e.scrollLeft=30);
+  await expect.poll(()=>panes.last().evaluate(e=>e.scrollLeft)).toBe(30);
+  await panes.last().evaluate(e=>e.scrollLeft=0);
+  await expect.poll(()=>panes.first().evaluate(e=>e.scrollLeft)).toBe(0);
+  await press('Zoom out both');
+  expect(await widths()).toEqual(initial);
+  await press('Zoom in both');
+  await press('Fit both');
+  expect(await widths()).toEqual(initial);
+});

@@ -354,3 +354,39 @@ export function connectViewGuides(overlay, before, after) {
     for (const line of lines) line.remove();
   };
 }
+
+// Resolve on each event so replacing a drawing or entering a single-pane
+// mode does not require rebinding listeners.
+export function connectViewScroll(root, panes, axis = 'both') {
+  const last = new WeakMap();
+  function sync({target: source}) {
+    const [left, right] = panes();
+    if (!left || !right || left === right) return;
+    const peer = source === left ? right : source === right ? left : null;
+    if (!peer) return;
+    const [x, y] = last.get(source) ?? [0, 0];
+    const w = source.scrollWidth - source.clientWidth;
+    const h = source.scrollHeight - source.clientHeight;
+    last.set(source, [source.scrollLeft, source.scrollTop]);
+    if (axis !== 'y' && w > 0 && x !== source.scrollLeft)
+      peer.scrollLeft = source.scrollLeft / w * (peer.scrollWidth - peer.clientWidth);
+    if (axis !== 'x' && h > 0 && y !== source.scrollTop)
+      peer.scrollTop = source.scrollTop / h * (peer.scrollHeight - peer.clientHeight);
+    // Browser offsets may be rounded. Ignore the resulting reflected event.
+    last.set(peer, [peer.scrollLeft, peer.scrollTop]);
+  }
+  root.addEventListener('scroll', sync, true);
+  return () => root.removeEventListener('scroll', sync, true);
+}
+
+// One common scale for both drawings. A null current scale means auto-fit.
+export function comparisonZoom(current, action, {fit = 1, min = 0.15, max = 3, step = 0.1} = {}) {
+  if (![fit, min, max, step, current ?? fit].every(Number.isFinite) ||
+      min <= 0 || max < min || step <= 0) throw new RangeError('Invalid zoom options');
+  const clamp = n => Math.max(min, Math.min(max, n));
+  const scale = clamp(current ?? fit);
+  if (action === 'fit') return clamp(fit);
+  if (action === 'in') return clamp(scale + step);
+  if (action === 'out') return clamp(scale - step);
+  throw new RangeError('Unknown zoom action');
+}

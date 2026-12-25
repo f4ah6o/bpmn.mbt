@@ -172,6 +172,10 @@ const result = bpmn.compareViews({ xml: first }, { xml: second }, {
 const { before, after, changes, matches, guides } = result;
 ```
 
+Use `const stop = bpmn.connectViewScroll(container, () => [leftViewport, rightViewport])` to synchronize scrollable elements by their fraction of horizontal and vertical travel. Pass `"x"` or `"y"` as the third argument for one axis. The resolver may return replacement panes. Call `stop()` on teardown.
+
+Keep one scale for both drawings. Apply `bpmn.comparisonZoom(scale, "in", {fit: 1, step: 0.1, min: 0.15, max: 3})` to both, using `"out"` to reduce the scale or `"fit"` to restore the supplied fit value. The Workbench exposes these controls independently of alignment guides.
+
 For side-by-side diagrams, call `const disconnect = bpmn.connectViewGuides(overlay, left, right)`.
 Use an empty, absolutely positioned SVG covering a positioned parent with
 `pointer-events: none`, a stroke and no viewBox (one unit per CSS pixel).
