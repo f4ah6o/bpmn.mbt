@@ -98,6 +98,17 @@ test('exportProcessIR produces deterministic schema-conformant IR with JS/Wasm-G
   // Unknown processId throws BpmnError
   assert.throws(() => exportProcessIR(doc, { processId: 'No_Such_Process' }), /unknown-process|No_Such_Process/);
 
+  // Validate against JSON Schema using Ajv 2020-12 when available (mandatory in CI)
+  try {
+    const { default: Ajv2020 } = await import('ajv/dist/2020.js');
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    const validate = ajv.compile(schema);
+    assert.equal(validate(irJs), true, JSON.stringify(validate.errors));
+    assert.equal(validate(filtered), true, JSON.stringify(validate.errors));
+  } catch (err) {
+    if (err?.code !== 'ERR_MODULE_NOT_FOUND' || process.env.CI) throw err;
+  }
+
   // Wasm-GC parity check (byte-identical JSON) when runtime supports Wasm-GC
   if (typeof WebAssembly !== 'undefined') {
     try {

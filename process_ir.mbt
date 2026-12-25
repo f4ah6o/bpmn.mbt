@@ -39,28 +39,27 @@ fn opt_bool_json(value : Bool?) -> Json {
 }
 
 ///|
-fn opt_int32_json(value : Int32?) -> Json {
-  match value {
-    Some(n) => Json::number(n.to_double())
-    None => Json::null()
-  }
-}
-
-///|
 fn string_array_json(items : Array[String]) -> Json {
   Json::array(items.map(s => Json::string(s)))
 }
 
 ///|
 fn diagnostic_to_json(diag : Diagnostic) -> Json {
-  Json::object({
-    "code": Json::string(diag.code),
-    "message": Json::string(diag.message),
-    "severity": Json::string(diag.severity),
-    "element_id": opt_string_json(diag.element_id),
-    "line": opt_int32_json(diag.line),
-    "column": opt_int32_json(diag.column),
-  })
+  let obj : Map[String, Json] = Map([
+    ("code", Json::string(diag.code)),
+    ("message", Json::string(diag.message)),
+    ("severity", Json::string(diag.severity)),
+  ])
+  if diag.element_id is Some(id) {
+    obj["element_id"] = Json::string(id)
+  }
+  if diag.line is Some(line) {
+    obj["line"] = Json::number(line.to_double())
+  }
+  if diag.column is Some(col) {
+    obj["column"] = Json::number(col.to_double())
+  }
+  Json::object(obj)
 }
 
 ///|
@@ -155,29 +154,43 @@ fn extract_condition(
 }
 
 ///|
+fn collect_lanes_from_set(
+  doc : Document,
+  lane_set : @model.Entry,
+  lanes : Array[Json],
+) -> Unit {
+  for lane in doc.children(lane_set) {
+    guard lane.kind == "bpmn:Lane" else { continue }
+    let refs : Array[String] = []
+    for ref_child in lane.node.children() {
+      if ref_child.uri == @model.bpmn && ref_child.name_part == "flowNodeRef" {
+        let target_id = ref_child.text().trim().to_owned()
+        if target_id != "" {
+          refs.push(target_id)
+        }
+      }
+    }
+    lanes.push(
+      Json::object({
+        "id": Json::string(lane.id().unwrap_or("")),
+        "name": Json::string(lane.node.get("name").unwrap_or("")),
+        "flow_node_refs": string_array_json(refs),
+      }),
+    )
+    for sub in doc.children(lane) {
+      if sub.kind == "bpmn:LaneSet" {
+        collect_lanes_from_set(doc, sub, lanes)
+      }
+    }
+  }
+}
+
+///|
 fn extract_lanes(doc : Document, proc : @model.Entry) -> Array[Json] {
   let lanes : Array[Json] = []
   for child in doc.children(proc) {
     guard child.kind == "bpmn:LaneSet" else { continue }
-    for lane in doc.children(child) {
-      guard lane.kind == "bpmn:Lane" else { continue }
-      let refs : Array[String] = []
-      for ref_child in lane.node.children() {
-        if ref_child.uri == @model.bpmn && ref_child.name_part == "flowNodeRef" {
-          let target_id = ref_child.text().trim().to_owned()
-          if target_id != "" {
-            refs.push(target_id)
-          }
-        }
-      }
-      lanes.push(
-        Json::object({
-          "id": Json::string(lane.id().unwrap_or("")),
-          "name": Json::string(lane.node.get("name").unwrap_or("")),
-          "flow_node_refs": string_array_json(refs),
-        }),
-      )
-    }
+    collect_lanes_from_set(doc, child, lanes)
   }
   lanes
 }
@@ -265,7 +278,7 @@ fn export_single_process(
     }
     let cancel_activity : Bool? = if node.kind == "bpmn:BoundaryEvent" {
       match node.node.get("cancelActivity") {
-        Some("false") => Some(false)
+        Some("false") | Some("0") => Some(false)
         _ => Some(true)
       }
     } else {
