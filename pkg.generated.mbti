@@ -34,6 +34,8 @@ pub fn drawing_svg(Drawing) -> String
 
 pub fn drawing_svg_detailed(DetailedDrawing) -> String
 
+pub fn export_process_ir(@bpmn_moddle.Document, process_id? : String, include_extensions? : Bool) -> @json.Json raise @bpmn_moddle.Failure
+
 pub fn extract_gateway_branches(SceneGraph) -> Array[GatewayBranch]
 
 pub fn format_view(@bpmn_moddle.Document, options? : @json.Json) -> BusinessView
@@ -53,6 +55,8 @@ pub fn parse(String, extensions? : Array[@json.Json]) -> (@bpmn_moddle.Document,
 pub fn parse_svg_options_json(@json.Json) -> SvgOptions
 
 pub fn plan_transition(SceneGraph, SceneGraph, options? : AnimationOptions) -> TransitionPlan
+
+pub let process_ir_version : String
 
 pub fn process_metrics(@bpmn_moddle.Document, options? : @json.Json) -> ProcessMetrics
 

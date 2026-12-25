@@ -38,6 +38,11 @@ export function createApi(invoke) {
     validateAppearance: (doc) => call('validateAppearance', document(doc)),
     validateDiagram: (doc) => call('validateDiagram', document(doc)),
     validateSemantics: (doc) => call('validateSemantics', document(doc)),
+    exportProcessIR: (doc, options = {}) => call('exportProcessIR', {
+      ...document(doc),
+      processId: options?.processId,
+      includeExtensions: options?.includeExtensions,
+    }),
     lint: (doc, options) => call('lint', { ...document(doc), ...options }),
     layout: (doc, options) => ({
       ...call('layout', { ...document(doc), ...options }), extensions: doc.extensions ?? []
