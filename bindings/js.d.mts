@@ -13,6 +13,8 @@ export const lintView: BpmnApi['lintView'];
 export const formatView: BpmnApi['formatView'];
 export const compareViews: BpmnApi["compareViews"];
 export const compareViewModels: BpmnApi["compareViewModels"];
+export const connectViewScroll: BpmnApi["connectViewScroll"];
+export const comparisonZoom: BpmnApi["comparisonZoom"];
 export const connectViewGuides: BpmnApi["connectViewGuides"];
 export const mapViewY: BpmnApi["mapViewY"];
 export const lint: BpmnApi['lint'];

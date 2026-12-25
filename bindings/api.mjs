@@ -1,6 +1,6 @@
 import { activityIOXml, procedureXml, readProcedureXml } from "./procedure-xml.mjs";
 import { createIconRegistry, viewTarget, focusViewTarget, groupProcedures, ungroupProcedure } from "./view-tools.mjs";
-import {compareViews,compareViewModels,connectViewGuides,mapViewY} from "./view-comparison.mjs";
+import {compareViews,compareViewModels,connectViewScroll, comparisonZoom, connectViewGuides,mapViewY} from "./view-comparison.mjs";
 export class BpmnError extends Error {
   constructor(diagnostic) {
     super(diagnostic.message);
@@ -45,7 +45,7 @@ export function createApi(invoke) {
     lintView: (doc, options = {}) => call('lintView', { ...document(doc), options }),
     formatView: (doc, options = {}) => call('formatView', { ...document(doc), options }),
     activityIOXml, procedureXml, readProcedureXml, createIconRegistry, viewTarget, focusViewTarget, groupProcedures, ungroupProcedure,
-    compareViewModels, connectViewGuides, mapViewY,
+    compareViewModels, connectViewScroll, comparisonZoom, connectViewGuides, mapViewY,
     compareViews: (before, after, options) => compareViews((doc, options = {}) => call("formatView", { ...document(doc), options }),before,after,options),
     processMetrics: (doc, options = {}) => call('processMetrics', { ...document(doc), options }),
     compareProcesses: (asIs, toBe, options = {}) => call('compareProcesses', { asIs: document(asIs), toBe: document(toBe), options }),

@@ -182,3 +182,4 @@ details form + form { margin-top: 12px; }
 .compare-svg-wrap svg { display: block; width: 100%; max-width: none; height: auto; }
 .compare-row-active { background: var(--blue-soft); }
 .report tbody tr { cursor: pointer; }
+.compare-files .flow-view svg { max-width:none }

@@ -146,3 +146,32 @@ test('directed chains are opt-in and retain labels, conditions and branches', ()
     assert.ok(guarded.diagnostics.some((d) => d.code === 'ambiguous-handoff'));
   }
 });
+
+test('comparison viewport ratios, axis selection, disposal and shared zoom', async () => {
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const listeners = new Set();
+    const root = {
+      addEventListener: (_, fn) => listeners.add(fn),
+      removeEventListener: (_, fn) => listeners.delete(fn),
+    };
+    const pane = size => ({clientWidth:100, clientHeight:100, scrollWidth:size, scrollHeight:size, scrollLeft:0, scrollTop:0});
+    const a = pane(300), b = pane(600);
+    const emit = target => listeners.forEach(fn=>fn({target}));
+    const stop = api.connectViewScroll(root,()=>[a,b]);
+    a.scrollLeft=50; a.scrollTop=100; emit(a);
+    assert.deepEqual([b.scrollLeft,b.scrollTop],[125,250]);
+    b.scrollTop=500; emit(b);
+    assert.equal(a.scrollTop,200);
+    stop();
+    assert.equal(listeners.size,0);
+    const release = api.connectViewScroll(root,()=>[a,b],'x');
+    a.scrollLeft=100; a.scrollTop=0; emit(a);
+    assert.deepEqual([b.scrollLeft,b.scrollTop],[250,500]);
+    release();
+    assert.equal(api.comparisonZoom(null,'in',{fit:0.5}),0.6);
+    assert.equal(api.comparisonZoom(3,'in'),3);
+    assert.equal(api.comparisonZoom(0.15,'out'),0.15);
+    assert.equal(api.comparisonZoom(2,'fit'),1);
+    assert.throws(()=>api.comparisonZoom(1,'in',{step:-1}),RangeError);
+  }
+});
