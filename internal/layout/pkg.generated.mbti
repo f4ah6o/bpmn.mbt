@@ -3,10 +3,11 @@ package "f4ah6o/bpmn/internal/layout"
 
 import {
   "f4ah6o/bpmn/bpmn_moddle",
+  "moonbitlang/core/json",
 }
 
 // Values
-pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String, data_store_placement? : String, store_lanes? : @json.Json, lane_roles? : @json.Json) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
 // Errors
 
