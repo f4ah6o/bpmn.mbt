@@ -3,18 +3,34 @@
 const MAX_STRING = 8192;
 const MAX_LIST = 256;
 const blocked = new Set(['__proto__', 'prototype', 'constructor']);
-const invalid = (message = 'Invalid FEEL expression') => {
-  throw Object.assign(new Error(message), { code: 'invalid' });
+const invalid = (message = 'Invalid FEEL expression', kind = 'invalid_expression') => {
+  throw Object.assign(new Error(message), { code: 'invalid', kind });
 };
-const unsupported = () => {
-  throw Object.assign(new Error('Unsupported FEEL expression'), { code: 'unsupported' });
+const operand = (message = 'Invalid FEEL operand') => invalid(message, 'invalid_operand');
+const missingVariable = (key) => invalid(`Missing FEEL variable: ${key}`, 'missing_variable');
+const unsupported = (message = 'Unsupported FEEL expression') => {
+  throw Object.assign(new Error(message), { code: 'unsupported', kind: 'unsupported_expression' });
 };
-const limit = () => invalid('FEEL evaluation limit exceeded');
-const numeric = x => Number.isFinite(x) ? x : invalid('Expected a finite number');
-const integer = x => Number.isSafeInteger(x) ? x : invalid('Expected a safe integer');
-const string = x => typeof x === 'string' ? (x.length <= MAX_STRING ? x : limit()) : invalid('Expected a string');
-const logical = x => x === null || typeof x === 'boolean' ? x : invalid('Expected a Boolean');
-const list = x => Array.isArray(x) ? x : invalid('Expected a list');
+const limit = () => invalid('FEEL evaluation limit exceeded', 'resource_limit');
+const numeric = x => Number.isFinite(x) ? x : operand('Expected a finite number');
+const integer = x => Number.isSafeInteger(x) ? x : operand('Expected a safe integer');
+const string = x => typeof x === 'string' ? (x.length <= MAX_STRING ? x : limit()) : operand('Expected a string');
+const logical = x => x === null || typeof x === 'boolean' ? x : operand('Expected a Boolean');
+const list = x => Array.isArray(x) ? x : operand('Expected a list');
+
+// DMN FEEL §10.3.2.15 compares strings lexicographically by Unicode code point,
+// not UTF-16 code unit order (where U+10000..U+10FFFF sort below U+E000..U+FFFF).
+function compareCodePoints(left, right) {
+  const a = Array.from(left);
+  const b = Array.from(right);
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const ca = a[i].codePointAt(0);
+    const cb = b[i].codePointAt(0);
+    if (ca !== cb) return ca - cb;
+  }
+  return a.length - b.length;
+}
 
 function scan(source) {
   if (typeof source !== 'string') invalid();
@@ -76,7 +92,7 @@ function calculate(op, a, b) {
   if (op === '*') return numeric(Number(String(x * y) + 'e' + (p + q)));
   const exponent = Math.min(p, q);
   const left = x * 10n ** BigInt(p - exponent), right = y * 10n ** BigInt(q - exponent);
-  if (op === 'modulo' && !right) invalid();
+  if (op === 'modulo' && !right) operand('Modulo by zero');
   const result = op === '+' ? left + right : op === '-' ? left - right : ((left % right) + right) % right;
   return numeric(Number(String(result) + 'e' + exponent));
 }
@@ -150,7 +166,7 @@ function temporalMath(op, left, right) {
   const sign = op === '+' ? 1 : -1;
   if (left.kind === right.kind) {
     if (['months', 'duration'].includes(left.kind)) return new Temporal(left.kind, left.value + sign * right.value);
-    if (op === '+' || Boolean(left.offset) !== Boolean(right.offset)) invalid();
+    if (op === '+' || Boolean(left.offset) !== Boolean(right.offset)) operand('Incompatible temporal operands');
     return new Temporal('duration', left.value - right.value);
   }
   if (op === '+' && ['months', 'duration'].includes(left.kind) && ['date', 'time', 'date and time'].includes(right.kind)) return temporalMath('+', right, left);
@@ -164,7 +180,7 @@ function temporalMath(op, left, right) {
     date.setUTCDate(Math.min(day, max.getUTCDate()));
     return new Temporal(left.kind, date.getTime() - zoneMinutes(left.offset) * 60000, left.offset);
   }
-  if (right.kind !== 'duration' || left.kind === 'months') invalid();
+  if (right.kind !== 'duration' || left.kind === 'months') operand('Incompatible duration operand');
   let value = left.value + sign * right.value;
   if (left.kind === 'date') value = Math.floor(value / DAY) * DAY;
   if (left.kind === 'time') {
@@ -180,12 +196,22 @@ function compare(op, left, right) {
     return equality ? (left === right) === (op === '=') : null;
   }
   if (left instanceof Temporal && right instanceof Temporal) {
-    if (left.kind !== right.kind || Boolean(left.offset) !== Boolean(right.offset)) invalid();
+    if (left.kind !== right.kind || Boolean(left.offset) !== Boolean(right.offset)) operand('Incompatible temporal operands');
     left = left.value;
     right = right.value;
   }
-  if (typeof left !== typeof right) return equality ? op === '!=' : invalid();
+  if (typeof left !== typeof right) return equality ? op === '!=' : operand('Incompatible comparison operands');
   if (typeof left === 'object' || (!equality && typeof left === 'boolean')) unsupported();
+  if (typeof left === 'string' && !equality) {
+    const diff = compareCodePoints(left, right);
+    switch (op) {
+      case '<': return diff < 0;
+      case '>': return diff > 0;
+      case '<=': return diff <= 0;
+      case '>=': return diff >= 0;
+      default: unsupported();
+    }
+  }
   switch (op) {
     case '=': return left === right;
     case '!=': return left !== right;
@@ -320,8 +346,9 @@ function call(name, args) {
         const thursday = d.getTime();
         return 1 + Math.floor((thursday - d.setUTCMonth(0, 1)) / (7 * DAY));
       }
-      const now = d.getTime();
-      return 1 + (now - d.setUTCMonth(0, 1)) / DAY;
+      const dayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
+      return 1 + Math.floor((dayStart - yearStart) / DAY);
     }
     default: return aggregate(name, args);
   }
@@ -390,7 +417,8 @@ export function evaluateFeel(expression, variables = {}) {
     if (context instanceof Temporal) return component(context, key);
     if (!(context instanceof Context)) invalid();
     const descriptor = Object.getOwnPropertyDescriptor(context.object, key);
-    if (!descriptor || !Object.hasOwn(descriptor, 'value')) invalid('Expected a FEEL variable');
+    if (!descriptor) missingVariable(key);
+    if (!Object.hasOwn(descriptor, 'value')) operand('Expected a FEEL data property');
     const value = descriptor.value;
     if (computed.has(context)) return charge(value);
     if (value === null || typeof value === 'boolean' || typeof value === 'string') return charge(value);
@@ -475,6 +503,7 @@ export function evaluateFeel(expression, variables = {}) {
   // A single result buffer bounds the product, without flattening list values.
   function iterate(mode, bindings, body) {
     const result = [];
+    let sawNull = false;
     function visit(i) {
       const { key, source } = bindings[i];
       const previous = locals.get(key);
@@ -492,7 +521,14 @@ export function evaluateFeel(expression, variables = {}) {
             result.push(charge(value));
           } else if (mode === 'filter') {
             if (logical(value) === true) result.push(charge(item));
-          } else if ((logical(value) === true) === (mode === 'some')) return true;
+          } else {
+            const cond = logical(value);
+            if (cond === null) {
+              sawNull = true;
+            } else if (cond === (mode === 'some')) {
+              return true;
+            }
+          }
         }
         return false;
       } finally {
@@ -500,7 +536,9 @@ export function evaluateFeel(expression, variables = {}) {
       }
     }
     const decisive = visit(0);
-    return mode === 'every' ? !decisive : mode === 'some' ? decisive : result;
+    if (mode === 'some') return decisive ? true : sawNull ? null : false;
+    if (mode === 'every') return decisive ? false : sawNull ? null : true;
+    return result;
   }
 
   function primary(depth) {
