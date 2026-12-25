@@ -74,3 +74,47 @@ test "related lane placement is visual, scope local and deterministic" {
   let one = shapes.iter().find_first(s => s.id == "One").unwrap().bounds
   assert_true(r.y > one.y && r.y + r.height < one.y + one.height)
 }
+
+///|
+test "documents and notes follow local activities without lane membership edits" {
+  let xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test">
+    #|<process id="P"><laneSet><lane id="L"><flowNodeRef>A</flowNodeRef><flowNodeRef>B</flowNodeRef><flowNodeRef>C</flowNodeRef></lane></laneSet>
+    #|<dataObjectReference id="D"/><textAnnotation id="N"><text>Note</text></textAnnotation>
+    #|<task id="A"><dataOutputAssociation id="W"><targetRef>D</targetRef></dataOutputAssociation></task>
+    #|<task id="B"/><task id="C"><property id="X"/><dataInputAssociation id="R"><sourceRef>D</sourceRef><targetRef>X</targetRef></dataInputAssociation></task>
+    #|<sequenceFlow id="F" sourceRef="A" targetRef="B"/><sequenceFlow id="G" sourceRef="B" targetRef="C"/>
+    #|<association id="H" sourceRef="N" targetRef="C"/></process></definitions>
+  let doc = parse(xml).0
+  let original = stringify(doc)
+  for direction in ["TB", "BT", "LR", "RL"] {
+    let out = layout(doc, direction~).0
+    let d = draw(out)
+    let boxes = ["B", "C", "D", "N", "L"].map(key => {
+      d.shapes.iter().find_first(s => s.id == key).unwrap().bounds
+    })
+    for i in 0..<2 {
+      let host = boxes[i]
+      let b = boxes[i + 2]
+      let l = boxes[4]
+      assert_true(
+        b.x >= l.x &&
+        b.y >= l.y &&
+        b.x + b.width <= l.x + l.width &&
+        b.y + b.height <= l.y + l.height,
+      )
+      if direction == "TB" || direction == "BT" {
+        assert_true(
+          (b.y - host.y).abs() < host.height && b.x >= host.x + host.width,
+        )
+      } else {
+        assert_true(
+          (b.x - host.x).abs() < host.width && b.y >= host.y + host.height,
+        )
+      }
+    }
+    assert_false(stringify(out).contains(">D</flowNodeRef>"))
+    assert_eq(stringify(doc), original)
+    assert_eq(stringify(out), stringify(layout(doc, direction~).0))
+  }
+}

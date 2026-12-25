@@ -356,15 +356,28 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
         let lane = owners[id(store)]
         // Both medians have equal distance cost. Prefer a free band so
         // stores on either side of a service can share its center line.
-        ranks[id(store)] = if axis.related && lane != "" && lower != upper &&
-          users[id(store)].any(n => owners[id(n)] == lane && ranks[id(n)] == lower) &&
-          !users[id(store)].any(n => owners[id(n)] == lane && ranks[id(n)] == upper) {
+        ranks[id(store)] = if axis.related &&
+          lane != "" &&
+          lower != upper &&
+          users[id(store)].any(n => {
+            owners[id(n)] == lane && ranks[id(n)] == lower
+          }) &&
+          !users[id(store)].any(n => {
+            owners[id(n)] == lane && ranks[id(n)] == upper
+          }) {
           upper
         } else {
           lower
         }
       }
     }
+  }
+  let nearby = locate_artifacts(doc, scope, nodes, ranks, owners)
+  let nodes = if nearby.is_empty() {
+    nodes
+  } else {
+    nodes.filter(n => !nearby.contains(id(n))) +
+    nodes.filter(n => nearby.contains(id(n)))
   }
   let totals : Map[String, Int32] = Map([])
   for event in boundaries {
@@ -433,6 +446,7 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
         row_height = @cmp.maximum(row_height, blocks[i].height)
       }
     }
+    let mut side = top + 34.0
     for i, node in nodes {
       if owners[id(node)] != lane_id {
         continue
@@ -456,6 +470,13 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
         let y = rows
           .get(rank)
           .unwrap_or(top + 34.0 + (row_height - block.height) / 2.0)
+        // Keep the main sequence corridor free even at an intermediate rank.
+        let y = if nearby.contains(id(node)) {
+          y.max(side)
+        } else {
+          side = side.max(y + block.height + 44.0)
+          y
+        }
         rows[rank] = y + block.height + 78.0
         bottom = @cmp.maximum(bottom, y + block.height + 68.0)
         placements.push({
