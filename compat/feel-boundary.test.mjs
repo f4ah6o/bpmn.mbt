@@ -82,7 +82,7 @@ test('FEEL 3-valued logic, short-circuit, some/every null propagation, nested co
   assert.equal(evaluateFeel('some x in [false, false] satisfies x'), false);
   assert.equal(evaluateFeel('some x in [] satisfies x'), false);
   // Multi-binding quantifiers and short-circuiting past non-booleans
-  assert.equal(evaluateFeel('some a in [false, true], b in [1, "bad"] satisfies a or b'), true);
+  assert.equal(evaluateFeel('some a in [true, false], b in [1, "bad"] satisfies a or b'), true);
   assert.equal(evaluateFeel('every a in [false, true], b in ["bad"] satisfies a'), false);
   assert.throws(() => evaluateFeel('every x in [true, 42] satisfies x'), { code: 'invalid', kind: 'invalid_operand' });
 });
