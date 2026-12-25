@@ -175,3 +175,32 @@ test('comparison viewport ratios, axis selection, disposal and shared zoom', asy
     assert.throws(()=>api.comparisonZoom(1,'in',{step:-1}),RangeError);
   }
 });
+
+test('multiple starts enter a shared gateway without routing through another start', async () => {
+  const source = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test">
+  <process id="P"><laneSet id="LS">
+  <lane id="L"><flowNodeRef>S</flowNodeRef><flowNodeRef>A</flowNodeRef></lane>
+  <lane id="R"><flowNodeRef>T</flowNodeRef><flowNodeRef>G</flowNodeRef></lane></laneSet>
+  <startEvent id="S"/><task id="A"/><startEvent id="T"/><exclusiveGateway id="G"/>
+  <sequenceFlow id="F" sourceRef="S" targetRef="A"/>
+  <sequenceFlow id="J" sourceRef="A" targetRef="G"/>
+  <sequenceFlow id="K" sourceRef="T" targetRef="G"/>
+  <textAnnotation id="N"><text>Note</text></textAnnotation>
+  <association id="C" sourceRef="T" targetRef="N"/></process></definitions>`;
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const doc = api.parse(source);
+    const view = api.formatView(doc);
+    const start = view.nodes.find(n=>n.id==='T');
+    const path = view.edges.find(e=>e.id==='J').points;
+    for(let i=1;i<path.length;i++) {
+      const [[x,y],[u,v]]=path.slice(i-1,i+1);
+      assert.ok(Math.max(x,u)<=start.x || Math.min(x,u)>=start.x+220 ||
+        Math.max(y,v)<=start.y || Math.min(y,v)>=start.y+start.height);
+    }
+    const diagram = api.drawDetailed(api.layout(doc,{direction:'TB',rootId:'P',regenerate:true})).drawing;
+    const flow = diagram.edges.find(e=>e.id==='K').points;
+    assert.ok(flow.every(p=>p.x===flow[0].x));
+    const note = diagram.edges.find(e=>e.id==='C').points;
+    assert.ok(note.every(p=>p.y>=flow[0].y-40));
+  }
+});
