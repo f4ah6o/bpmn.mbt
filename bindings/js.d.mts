@@ -11,6 +11,8 @@ export const validateSemantics: BpmnApi['validateSemantics'];
 export const renderView: BpmnApi['renderView'];
 export const lintView: BpmnApi['lintView'];
 export const formatView: BpmnApi['formatView'];
+export const viewSnapshot: BpmnApi["viewSnapshot"];
+export const compareViewXml: BpmnApi["compareViewXml"];
 export const compareViews: BpmnApi["compareViews"];
 export const compareViewModels: BpmnApi["compareViewModels"];
 export const connectViewScroll: BpmnApi["connectViewScroll"];

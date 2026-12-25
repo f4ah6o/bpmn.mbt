@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'preact/hooks';
-import { bpmn, type XmlDocument } from '../../dist/bindings/js.mjs';
+import { ComparisonRunner } from './comparison-runner';
+import { bpmn, type ViewMatch, type XmlDocument } from '../../dist/bindings/js.mjs';
 
 export function Profile({ active, change }: {active: boolean; change: (v:boolean)=>void}) {
   return <select aria-label="Display profile" value={active ? 'business-flow' : 'standard'}
@@ -74,7 +75,9 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
   const [highlight,setHighlight]=useState(true);
   const [expanded,setExpanded]=useState(false);
   const config={collapseProcedures:!expanded};
-  const pair=useMemo(()=>bpmn.compareViews(before,after,{before:config,after:config,align}),[before,after,align,expanded]);
+  const snapshots=useMemo(()=>[bpmn.viewSnapshot(before),bpmn.viewSnapshot(after)],[before,after]);
+  const [matches,setMatches]=useState<ViewMatch[]>([]);
+  const pair=useMemo(()=>bpmn.compareViews(before,after,{before:config,after:config,align,matches}),[before,after,align,expanded,matches]);
   const width=Math.max(pair.before.width,pair.after.width)+1;
   const height=Math.max(pair.before.height,pair.after.height);
   const drawings=useMemo(()=>[pair.before,pair.after].map((view,i)=>{
@@ -136,6 +139,7 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
       <label><input type="checkbox" checked={align} onChange={()=>setAlign(!align)}/> Align rows and show guides</label>
       <label><input type="checkbox" checked={expanded} onChange={()=>setExpanded(!expanded)}/> Expand procedures</label>
     </div>
+    <ComparisonRunner before={snapshots[0]} after={snapshots[1]} change={setMatches}/>
     {pair.procedures.map((p,k)=><details key={k}><summary>Procedure {k+1} ({p.before.length} → {p.after.length})</summary>
       <div class="compare-files">{p.steps.map((steps,side)=><div key={side} style={{display:'grid',gridAutoRows:'minmax(32px, auto)'}}>
         {steps.map(step=><div key={step.id} style={{gridRow:1+(step.y-80)/146,color:step.status?colors[step.status]:undefined}}>

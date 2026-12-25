@@ -1,4 +1,4 @@
-import type { BpmnApi, Editor, XmlDocument } from '../bindings/api.d.mts';
+import type { ViewMatch, ViewSnapshot, BpmnApi, Editor, XmlDocument } from '../bindings/api.d.mts';
 import type { CustomPaletteItem, SharedDiagnostic } from '../shared/index.d.mts';
 
 export type WebMCPMode = 'read-only' | 'edit';
@@ -74,7 +74,12 @@ export interface WebMCPToolEvent {
   result: Record<string, unknown>;
 }
 
+export interface ViewComparisonHost {
+  get(): {before:ViewSnapshot; after:ViewSnapshot; matches:readonly ViewMatch[]};
+  setMatches?(matches:ViewMatch[]):void;
+}
 export interface WebMCPOptions {
+  comparison?: ViewComparisonHost;
   editor?: Editor;
   host?: BpmnWebMCPHost;
   api?: BpmnApi;

@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+test('set and clear matches in Compare',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Compare',exact:true}).click();
+ const path='compat/fixtures/BFV-001.bpmn';
+ await page.getByLabel('Before BPMN file').setInputFiles(path);
+ await page.getByLabel('After BPMN file').setInputFiles({name:'B.bpmn',mimeType:'application/xml',buffer:Buffer.from(readFileSync(path,'utf8').replaceAll('T1','X1').replace('Task 1','Task X'))});
+ await page.getByLabel('Display profile').selectOption('business-flow');
+ await page.getByText('Task matches · Direct Runner').click();
+ const run=page.getByText("Run comparison tool");
+ await run.click();
+ await expect(page.locator("pre").filter({hasText:"effective"})).toBeVisible();
+ await page.getByLabel('Comparison tool',{exact:true}).selectOption("bpmn_set_view_matches");
+ await page.getByLabel('Comparison input').fill('{"matches":[{"before":"T1","after":"X1"}],"dryRun":false}');
+ await run.click();
+ await expect(page.getByText("Changes (1)",{exact:true})).toBeVisible();
+ await page.getByLabel('Comparison input').fill('{"matches":[],"dryRun":false}');
+ await run.click();
+ await expect(page.getByText("Changes (2)",{exact:true})).toBeVisible();
+});

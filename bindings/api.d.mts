@@ -409,7 +409,9 @@ export interface SvgOptions {
 export interface BpmnApi {
   lintView(doc:XmlDocument, options?:ViewOptions): Diagnostic[];
   formatView(doc:XmlDocument, options?:ViewOptions): BusinessView;
-  compareViews(before:XmlDocument, after:XmlDocument, options?:{before?:ViewOptions;after?:ViewOptions;align?:boolean}): ViewComparison;
+  viewSnapshot(doc:XmlDocument, options?:ViewOptions): ViewSnapshot;
+  compareViewXml(before:string, after:string, options?:ViewComparisonOptions): ViewComparison;
+  compareViews(before:XmlDocument, after:XmlDocument, options?:ViewComparisonOptions): ViewComparison;
   createIconRegistry<T>(entries?:Record<string,T>):ViewIconRegistry<T>;
   viewTarget(view:BusinessView, issue:Diagnostic|string):ViewTarget|null;
   focusViewTarget(root:ParentNode,target:ViewTarget|null):boolean;
@@ -418,7 +420,7 @@ export interface BpmnApi {
   readProcedureXml(sub:globalThis.Element):{steps:Array<{id:string;name:string;x:number;y:number;nextLabel?:string;element:globalThis.Element}>;nested:globalThis.Element[]}|null;
   groupProcedures<N,E>(graph:ProcedureGraph<N,E>,options?:ProcedureOptions<N,E>):ProcedureGraph<N,E>;
   ungroupProcedure<N,E>(graph:ProcedureGraph<N,E>,id:string):ProcedureGraph<N,E>;
-  compareViewModels(before:ViewSnapshot,after:ViewSnapshot):ViewDiff;
+  compareViewModels(before:ViewSnapshot,after:ViewSnapshot,options?:{matches?:readonly ViewMatch[]}):ViewDiff;
   connectViewScroll(root: globalThis.Element, panes: () => Iterable<globalThis.Element>, axis?: "both"|"x"|"y"): () => void;
   comparisonZoom(current: number|null|undefined, action: "in"|"out"|"fit", options?: {fit?:number;min?:number;max?:number;step?:number}): number;
   connectViewGuides(overlay:SVGSVGElement,before:GuidePane,after:GuidePane):()=>void;
@@ -463,6 +465,8 @@ export function createApi(invoke: (input: string) => string): BpmnApi;
 
 export type ViewCategory = 'task' | 'paper' | 'electronic' | 'store' | 'unknown';
 export type ViewStatus = 'added' | 'removed' | 'modified';
+export interface ViewMatch { before:string; after:string }
+export interface ViewComparisonOptions { before?:ViewOptions; after?:ViewOptions; align?:boolean; matches?:readonly ViewMatch[] }
 export interface ViewSnapshot {
   elements: {id:string; category:ViewCategory; name:string; role?:string; fields?:Record<string,string>}[];
   rows: {members:string[]; kind?:string; y:number}[];
