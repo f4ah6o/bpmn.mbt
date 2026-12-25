@@ -444,6 +444,7 @@ After `npm ci`, `npm run build:bindings` and `npx playwright install chromium`, 
 ### Layout & SVG Rendering
 
 - `layout` preserves authored DI by default and supports explicit regeneration by process or collaboration ID. For example, `bpmn.layout(doc, { direction: 'TB', rootId: 'Process', regenerate: true })` regenerates the selected diagram from top to bottom. Use `LR` (default), `RL`, `TB`, or `BT` in JavaScript or the MoonBit named argument `direction="TB"`. Vertical flow places lanes and pools side by side. Direction applies only to generated DI.
+- Use `bpmn.layout(doc, { direction: 'TB', dataStorePlacement: 'related-lane' })` to draw stores inside related leaf lanes without changing semantic membership. Optional `storeLanes: { R: 'L' }` selects a lane by reference ID. Otherwise the most connected service lane wins, followed by a system role (via `laneRoles: { L: 'system' }` or embedded Business Flow view metadata), then distinct connected flow node count. Ties and unresolved targets in a lane set retain outside placement with an `ambiguous-store-lane` warning. The default is `'outside'`.
 - `draw` / `renderSvg` renders temporary DI when a file has no diagram, supports Unicode/Japanese multiline label wrapping and rotated label extents, and respects `color:border-color` / `color:background-color` precedence over `bioc:*` attributes.
 
 ### Sample evaluation

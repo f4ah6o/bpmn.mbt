@@ -40,7 +40,7 @@ pub fn format_view(@bpmn_moddle.Document, options? : @json.Json) -> BusinessView
 
 pub fn is_safe_url(String) -> Bool
 
-pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
+pub fn layout(@bpmn_moddle.Document, options? : LayoutOptions, direction? : String, data_store_placement? : String, store_lanes? : @json.Json, lane_roles? : @json.Json) -> (@bpmn_moddle.Document, Array[@bpmn_moddle.Diagnostic]) raise @bpmn_moddle.Failure
 
 pub fn lint(@bpmn_moddle.Document, config? : LintConfig) -> Array[@bpmn_moddle.Diagnostic]
 

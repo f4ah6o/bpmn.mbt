@@ -387,8 +387,18 @@ pub fn layout(
   doc : Document,
   options~ : LayoutOptions = { root_id: None, regenerate: false, },
   direction~ : String = "LR",
+  data_store_placement~ : String = "outside",
+  store_lanes~ : Json = Json::null(),
+  lane_roles~ : Json = Json::null(),
 ) -> (Document, Array[Diagnostic]) raise Failure {
-  @layout.layout(doc, options=internal_layout_options(options), direction~)
+  @layout.layout(
+    doc,
+    options=internal_layout_options(options),
+    direction~,
+    data_store_placement~,
+    store_lanes~,
+    lane_roles~,
+  )
 }
 
 ///|

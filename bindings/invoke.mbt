@@ -523,10 +523,19 @@ fn dispatch(args : Json) -> Json raise @model.Failure {
         _ =>
           raise issue("invalid-layout-direction", "Expected LR, RL, TB or BT")
       }
-      let (doc, diagnostics) = @bpmn.layout(document(args), direction~, options={
-        root_id: optional(args, "rootId"),
-        regenerate: @schema.get(args, "regenerate") is True,
-      })
+      let (doc, diagnostics) = @bpmn.layout(
+        document(args),
+        direction~,
+        data_store_placement=optional(args, "dataStorePlacement").unwrap_or(
+          "outside",
+        ),
+        store_lanes=@schema.get(args, "storeLanes"),
+        lane_roles=@schema.get(args, "laneRoles"),
+        options={
+          root_id: optional(args, "rootId"),
+          regenerate: @schema.get(args, "regenerate") is True,
+        },
+      )
       result(doc, diagnostics)
     }
     "renderView" =>

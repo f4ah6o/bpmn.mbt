@@ -20,6 +20,10 @@ pub(all) struct LayoutOptions {
 // Compute ranks and routes in flow coordinates. In vertical diagrams
 // x measures progression down the page and y runs across the lanes.
 priv struct Direction {
+  related : Bool
+  store_lanes : Json
+  lane_roles : Json
+  issues : Array[Diagnostic]
   vertical : Bool
   reverse : Bool
   copies : Map[String, Int32]
@@ -188,6 +192,103 @@ fn group_nodes(
 }
 
 ///|
+fn placement_value(config : Json, key : String) -> String {
+  if config is Object(fields) && fields.get(key) is Some(String(value)) {
+    value
+  } else {
+    ""
+  }
+}
+
+///|
+fn system_lane(lane : @model.Entry, axis : Direction) -> Bool {
+  let role = placement_value(axis.lane_roles, id(lane))
+  if role != "" {
+    return role == "system"
+  }
+  for ext in lane.node.children() {
+    if ext.uri == @model.bpmn && ext.name_part == "extensionElements" {
+      for child in ext.children() {
+        if child.uri == "https://github.com/f4ah6o/bpmn.mbt/business-flow/1" &&
+          child.name_part == "view" &&
+          child.get("role") == Some("system") {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+// Only the local placement map is updated. Data stores are not flow nodes.
+fn display_store_lanes(
+  doc : Document,
+  lanes : Array[@model.Entry],
+  stores : Array[@model.Entry],
+  users : Map[String, Array[@model.Entry]],
+  owners : Map[String, String],
+  axis : Direction,
+) -> Unit {
+  let leaves = lanes.filter(l => id(l) != "" && nested_lanes(doc, l).is_empty())
+  for store in stores {
+    let key = id(store)
+    let requested = placement_value(axis.store_lanes, key)
+    let scores : Map[String, Int32] = Map([])
+    let services : Map[String, Int32] = Map([])
+    let seen = Map([])
+    for user in users[key] {
+      if seen.contains(id(user)) {
+        continue
+      }
+      seen[id(user)] = true
+      let lane = owners[id(user)]
+      if kind(user, "ServiceTask") {
+        services[lane] = services.get(lane).unwrap_or(0) + 1
+      }
+      scores[lane] = scores.get(lane).unwrap_or(0) + 1
+    }
+    let mut best = (0, 0, 0)
+    let mut choice = ""
+    let mut tied = false
+    for lane in leaves {
+      let name = id(lane)
+      if requested != "" {
+        if requested == name {
+          choice = name
+        }
+        continue
+      }
+      let score = (
+        services.get(name).unwrap_or(0),
+        if system_lane(lane, axis) {
+          1
+        } else {
+          0
+        },
+        scores.get(name).unwrap_or(0),
+      )
+      if score > best {
+        best = score
+        choice = name
+        tied = false
+      } else if score == best && choice != "" {
+        tied = true
+      }
+    }
+    if choice == "" || tied {
+      axis.issues.push(
+        store.located(
+          "ambiguous-store-lane", "Specify a unique leaf lane in storeLanes.",
+        ),
+      )
+    } else {
+      owners[key] = choice
+    }
+  }
+}
+
+///|
 fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block {
   let children = doc.children(scope)
   let boundaries = children.filter(fn(e) {
@@ -211,13 +312,17 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
     ordered.append(stores)
     ordered
   }
+  let lanes = nested_lanes(doc, scope)
+  let owners = group_nodes(doc, lanes, nodes)
   let ranks = rank_nodes(doc, nodes, edges_of(doc, scope))
   // The lower median minimizes total absolute rank distance. Work in flow
   // coordinates so the same rule applies to all directions and nested scopes.
   if !stores.is_empty() {
+    let users : Map[String, Array[@model.Entry]] = Map([])
     let uses : Map[String, Array[Int32]] = Map([])
     for store in stores {
       uses[id(store)] = []
+      users[id(store)] = []
     }
     for node in nodes {
       if !is_a(doc, node, "FlowNode") {
@@ -235,14 +340,29 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
         }
         if ref is Some(store) && uses.get(id(store)) is Some(values) {
           values.push(ranks[id(node)])
+          users[id(store)].push(node)
         }
       }
+    }
+    if axis.related && !lanes.is_empty() {
+      display_store_lanes(doc, lanes, stores, users, owners, axis)
     }
     for store in stores {
       let values = uses[id(store)]
       if !values.is_empty() {
         values.sort()
-        ranks[id(store)] = values[(values.length() - 1) / 2]
+        let lower = values[(values.length() - 1) / 2]
+        let upper = values[values.length() / 2]
+        let lane = owners[id(store)]
+        // Both medians have equal distance cost. Prefer a free band so
+        // stores on either side of a service can share its center line.
+        ranks[id(store)] = if axis.related && lane != "" && lower != upper &&
+          users[id(store)].any(n => owners[id(n)] == lane && ranks[id(n)] == lower) &&
+          !users[id(store)].any(n => owners[id(n)] == lane && ranks[id(n)] == upper) {
+          upper
+        } else {
+          lower
+        }
       }
     }
   }
@@ -272,10 +392,8 @@ fn scope_block(doc : Document, scope : @model.Entry, axis : Direction) -> Block 
       blocks[i].width,
     )
   }
-  let lanes = nested_lanes(doc, scope)
   let lane_ids = lanes.map(id).filter(fn(x) { x != "" })
   lane_ids.push("")
-  let owners = group_nodes(doc, lanes, nodes)
   let depths : Map[String, Int32] = Map([])
   let mut deepest = 0
   for lane in lanes {
@@ -719,17 +837,27 @@ pub fn layout(
   doc : Document,
   options~ : LayoutOptions = { root_id: None, regenerate: false, },
   direction~ : String = "LR",
+  data_store_placement~ : String = "outside",
+  store_lanes~ : Json = Json::null(),
+  lane_roles~ : Json = Json::null(),
 ) -> (Document, Array[Diagnostic]) raise Failure {
   guard ["LR", "RL", "TB", "BT"].contains(direction) else {
     raise fail("invalid-layout-direction", "Expected LR, RL, TB or BT")
   }
+  guard ["outside", "related-lane"].contains(data_store_placement) else {
+    raise fail("invalid-store-placement", "Expected outside or related-lane")
+  }
   let axis : Direction = {
+    related: data_store_placement == "related-lane",
+    store_lanes,
+    lane_roles,
+    issues: [],
     vertical: direction == "TB" || direction == "BT",
     copies: Map([]),
     reverse: direction == "RL" || direction == "BT",
   }
   let result = doc.copy()
-  let diagnostics : Array[Diagnostic] = []
+  let diagnostics = axis.issues
   let mut roots = doc.entries.filter(fn(e) {
     kind(e, "Process") || kind(e, "Collaboration")
   })
