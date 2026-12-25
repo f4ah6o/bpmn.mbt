@@ -896,7 +896,8 @@ function Diagram({
 }
 
 function Compare() {
-  const [business, setBusiness] = useState(false);
+  const route = bpmn.readComparisonLink(location.hash);
+  const [business, setBusiness] = useState(!!route);
   const [files, setFiles] = useState<(Document | null)[]>([null, null]);
   const [names, setNames] = useState(['', '']);
   const [error, setError] = useState('');
@@ -906,6 +907,7 @@ function Compare() {
   const result: DetailedDiff | null = useMemo(() => files[0] && files[1] ? bpmn.diffDetailed(files[0], files[1]) : null, [files]);
   return <main class="comparison">
     <h1>Compare diagrams</h1>
+    {route && <p>Shared comparison settings. Select the same two local files in order. The link contains no files.</p>}
     <Profile active={business} change={setBusiness}/>
     <div class="compare-files">
       {['Before', 'After'].map((label, index) => <section class="panel compare-file" key={label}>
@@ -1050,7 +1052,7 @@ function App() {
   const checkpointXml = useRef(state.xml);
   useLayoutEffect(() => () => window.removeEventListener('beforeunload', confirmBeforeUnload), []);
   const [filename, setFilename] = useState(import.meta.env.MODE === 'local-cli' ? 'Local document' : 'Request intake');
-  const [mode, setMode] = useState<Mode>('Modeler');
+  const [mode, setMode] = useState<Mode>(bpmn.readComparisonLink(location.hash) ? 'Compare' : 'Modeler');
   const [svgExportOpen, setSvgExportOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('properties');
   const [diagramKey, setDiagramKey] = useState('');

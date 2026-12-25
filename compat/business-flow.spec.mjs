@@ -130,3 +130,26 @@ test('Comparison zoom and two-way scrolling work without guide overlays', async 
   await press('Fit both');
   expect(await widths()).toEqual(initial);
 });
+
+test('shared comparison opens without uploading local files', async ({page}) => {
+  await page.goto('/');
+  const press = name => page.getByRole('button',{name,exact:true}).click();
+  await press('Compare');
+  const load = async () => {
+    for (const side of ['Before','After']) await page.getByLabel(side+' BPMN file').setInputFiles(file);
+  };
+  await load();
+  await page.getByLabel('Display profile').selectOption('business-flow');
+  await press('Zoom in both');
+  await page.getByLabel('Highlight changes').uncheck();
+  await press('Copy comparison link');
+  const url=await page.getByLabel(/Copied link|Comparison link/).inputValue();
+  expect(url).not.toContain('BFV-001');
+  await page.goto(url);
+  await page.reload();
+  await expect(page.getByText(/Shared comparison settings/)).toBeVisible();
+  await load();
+  await expect(page.getByLabel('Highlight changes')).not.toBeChecked();
+  await expect(page.locator('output').filter({hasText:'110%'})).toBeVisible();
+  await expect(page.getByText(/differ from the shared/)).toHaveCount(0);
+});

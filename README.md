@@ -172,6 +172,31 @@ const result = bpmn.compareViews({ xml: first }, { xml: second }, {
 const { before, after, changes, matches, guides } = result;
 ```
 
+Pass `hidePlainMerges: true` to format, render or compare a view without plain
+exclusive joins. The Workbench enables this for Business Flow. Incoming flows
+keep their IDs and labels and connect to the next node. Named joins, splits,
+conditional or labeled exits and synchronizing gateways remain visible. A host
+can specify one default label via `mergePlaceholder`. The original XML and DI
+remain unchanged.
+
+Use **Copy comparison link** to share zoom, highlighting, alignment and expansion.
+The Workbench stores content fingerprints in the fragment. Select the same two
+files locally in the same order. Files and manual match drafts are not shared.
+
+```js
+const link = bpmn.comparisonLink(location.href, {
+  primary: 'A', secondary: 'B', zoom: 0.75, align: true, highlight: false
+});
+const state = bpmn.readComparisonLink(link);
+```
+
+Hosts resolve both opaque references under their own access controls. Pass the
+same optional third argument to the writer and second argument to the reader
+to replace the default primary key (`bfBase`). The writer replaces the query
+and fragment. Use `clearComparisonLink(location.hash, baseKey)` to remove
+comparison settings while retaining the custom primary key and unrelated fields.
+Use only non-sensitive references. Anyone with the link can read its fragment.
+
 Use `const stop = bpmn.connectViewScroll(container, () => [leftViewport, rightViewport])` to synchronize scrollable elements by their fraction of horizontal and vertical travel. Pass `"x"` or `"y"` as the third argument for one axis. The resolver may return replacement panes. Call `stop()` on teardown.
 
 Keep one scale for both drawings. Apply `bpmn.comparisonZoom(scale, "in", {fit: 1, step: 0.1, min: 0.15, max: 3})` to both, using `"out"` to reduce the scale or `"fit"` to restore the supplied fit value. The Workbench exposes these controls independently of alignment guides.

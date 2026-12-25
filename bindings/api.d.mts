@@ -212,11 +212,16 @@ export interface Simulator {
   reset(): SimulationState;
   dispose(): void;
 }
+export interface ComparisonLinkState {
+  primary:string; secondary:string; zoom?:number; fontSize?:number; highlight?:boolean; align?:boolean;
+  standard?:readonly [boolean,boolean]; expanded?:boolean;
+}
 export interface ViewOptions {
   locale?: 'en'|'ja'; fontSize?: number; wrapTitles?: boolean;
   profile?: 'business-flow'; direction?: 'vertical'; systemLane?: 'right';
   icons?:Record<string,{path:string;color?:string}>;
   scope?:string; directedAssociations?:boolean;
+  hidePlainMerges?:boolean; mergePlaceholder?:string;
   expanded?: string[]; collapseProcedures?: boolean; optimizeServicePlacement?: boolean;
   config?: {version:'1.0'; profile:'business-flow'; elements:Record<string,{
     icon?:string; medium?:'paper'|'electronic'; role?:'human'|'system'; system?:string;
@@ -381,6 +386,7 @@ export interface SvgOptions {
   diagramId?: string;
   animation?: SvgAnimationOptions;
   scope?:string; directedAssociations?:boolean;
+  hidePlainMerges?:boolean; mergePlaceholder?:string;
   expanded?: string[];
   collapsedPools?: string[];
   collapsedLanes?: string[];
@@ -421,6 +427,9 @@ export interface BpmnApi {
   groupProcedures<N,E>(graph:ProcedureGraph<N,E>,options?:ProcedureOptions<N,E>):ProcedureGraph<N,E>;
   ungroupProcedure<N,E>(graph:ProcedureGraph<N,E>,id:string):ProcedureGraph<N,E>;
   compareViewModels(before:ViewSnapshot,after:ViewSnapshot,options?:{matches?:readonly ViewMatch[]}):ViewDiff;
+  comparisonLink(base:string, state:ComparisonLinkState, baseKey?:string):string;
+  readComparisonLink(fragment:string, baseKey?:string):ComparisonLinkState|null;
+  clearComparisonLink(fragment:string, baseKey?:string):string;
   connectViewScroll(root: globalThis.Element, panes: () => Iterable<globalThis.Element>, axis?: "both"|"x"|"y"): () => void;
   comparisonZoom(current: number|null|undefined, action: "in"|"out"|"fit", options?: {fit?:number;min?:number;max?:number;step?:number}): number;
   connectViewGuides(overlay:SVGSVGElement,before:GuidePane,after:GuidePane):()=>void;

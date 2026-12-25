@@ -19,7 +19,7 @@ export function BusinessFlow({ doc }: {doc: XmlDocument}) {
   const [target, highlight] = useState('');
   const drawing = useRef<HTMLDivElement>(null);
   const [model, svg] = useMemo(() => {
-    const options = { locale, ...(locale==="ja" || fontSize!==14 ? {fontSize} : {}), expanded,scope:trail[trail.length-1],collapseProcedures:!trail.length };
+    const options = { hidePlainMerges:true, locale, ...(locale==="ja" || fontSize!==14 ? {fontSize} : {}), expanded,scope:trail[trail.length-1],collapseProcedures:!trail.length };
     return [bpmn.formatView(doc, options), bpmn.renderView(doc, options)] as const;
   }, [doc.xml, expanded,trail,locale,fontSize]);
   const selectedProcedure=model.nodes.find(n=>n.id===procedure);
@@ -64,18 +64,39 @@ export function BusinessFlow({ doc }: {doc: XmlDocument}) {
 }
 
 const colors={removed:'#b12745',modified:'#945000',added:'#08764c'};
+async function fileReference(xml:string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(xml));
+  return Array.from(new Uint8Array(bytes), n=>n.toString(16).padStart(2,'0')).join('');
+}
+
 export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlDocument}){
   const pairRoot=useRef<HTMLDivElement>(null);
-  const [zoom,setZoom]=useState(1);
+  const route = bpmn.readComparisonLink(location.hash);
+  const [zoom,setZoom]=useState(route?.zoom ?? 1);
+  const [ids,setIds]=useState<string[]>([]);
+  const [link,setLink]=useState('');
+  const [copied,setCopied]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    Promise.all([fileReference(before.xml),fileReference(after.xml)])
+      .then(values=>{if(active)setIds(values)}).catch(()=>{if(active)setIds([])});
+    return ()=>{active=false};
+  },[before.xml,after.xml]);
   useEffect(()=>{
     const root=pairRoot.current!;
     return bpmn.connectViewScroll(root,()=>Array.from(root.querySelectorAll('.flow-view')));
   },[]);
-  const [align,setAlign]=useState(true);
-  const [highlight,setHighlight]=useState(true);
-  const [expanded,setExpanded]=useState(false);
-  const config={collapseProcedures:!expanded};
-  const snapshots=useMemo(()=>[bpmn.viewSnapshot(before),bpmn.viewSnapshot(after)],[before,after]);
+  const [align,setAlign]=useState(route?.align ?? true);
+  const [highlight,setHighlight]=useState(route?.highlight ?? true);
+  const [expanded,setExpanded]=useState(route?.expanded ?? false);
+  const config={hidePlainMerges:true,collapseProcedures:!expanded};
+  async function share() {
+    const url=bpmn.comparisonLink(location.href,{primary:ids[0],secondary:ids[1],zoom,align,highlight,expanded});
+    setLink(url);
+    try {await navigator.clipboard.writeText(url);setCopied(true)} catch {setCopied(false)}
+  }
+  useEffect(()=>{setLink('');setCopied(false)},[zoom,align,highlight,expanded]);
+  const snapshots=useMemo(()=>[bpmn.viewSnapshot(before,{hidePlainMerges:true}),bpmn.viewSnapshot(after,{hidePlainMerges:true})],[before,after]);
   const [matches,setMatches]=useState<ViewMatch[]>([]);
   const pair=useMemo(()=>bpmn.compareViews(before,after,{before:config,after:config,align,matches}),[before,after,align,expanded,matches]);
   const width=Math.max(pair.before.width,pair.after.width)+1;
@@ -131,6 +152,7 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
   },[drawings,align,zoom]);
   return <>
     <div class="button-group">
+      <button disabled={ids.length!==2} onClick={share}>Copy comparison link</button>
       <button onClick={()=>setZoom(z=>bpmn.comparisonZoom(z,'out'))}>Zoom out both</button>
       <output>{Math.round(zoom*100)}%</output>
       <button onClick={()=>setZoom(z=>bpmn.comparisonZoom(z,'in'))}>Zoom in both</button>
@@ -139,6 +161,9 @@ export function BusinessComparison({before,after}:{before:XmlDocument;after:XmlD
       <label><input type="checkbox" checked={align} onChange={()=>setAlign(!align)}/> Align rows and show guides</label>
       <label><input type="checkbox" checked={expanded} onChange={()=>setExpanded(!expanded)}/> Expand procedures</label>
     </div>
+    {route && ids.length===2 && (route.primary!==ids[0] || route.secondary!==ids[1]) &&
+      <p role="alert">The selected files or their order differ from the shared comparison.</p>}
+    {link && <label>{copied?'Copied link':'Comparison link'}<input readOnly value={link} onFocus={e=>e.currentTarget.select()}/></label>}
     <ComparisonRunner before={snapshots[0]} after={snapshots[1]} change={setMatches}/>
     {pair.procedures.map((p,k)=><details key={k}><summary>Procedure {k+1} ({p.before.length} → {p.after.length})</summary>
       <div class="compare-files">{p.steps.map((steps,side)=><div key={side} style={{display:'grid',gridAutoRows:'minmax(32px, auto)'}}>
