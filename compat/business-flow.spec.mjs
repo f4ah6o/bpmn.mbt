@@ -91,3 +91,18 @@ test('Business Flow renders configured icons and locates diagnostics',async({pag
   await page.getByRole('button',{name:/ambiguous-medium/}).click();
   await expect(diagram.locator('[data-node="D"]')).toHaveCSS('outline-style','solid');
 });
+
+test('Localized procedure dialog and text sizing', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Viewer',exact:true}).click();
+  await page.getByLabel('Open BPMN').setInputFiles(file);
+  await page.getByLabel('Display profile').selectOption('business-flow');
+  await page.getByLabel('Language',{exact:true}).selectOption('ja');
+  await page.getByRole('slider',{name:/文字サイズ/}).press('End');
+  const node=page.getByTestId('business-flow').locator('[data-node="T3"]');
+  await expect(node.locator("text[font-size='24']").first()).toBeVisible();
+  await node.locator('[data-procedure]').click();
+  await expect(page.getByRole('dialog').locator('li')).toHaveText(['Task 3','Task 4','Task 5']);
+  await page.getByText('上位図へ戻る').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

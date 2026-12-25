@@ -120,3 +120,26 @@ test('ambiguous service destination, mixed lane and unsafe text',()=>{
   assert.ok(codes.includes('ambiguous-system-lane'));
   assert.doesNotMatch(bpmn.renderView(doc),/<script>/);
 });
+
+test('localized procedures preserve source, line order and routed ports', async () => {
+  const name='工程名'.repeat(14);
+  const input=xml.replace('Task 4', name);
+  const options={locale:'ja',fontSize:20};
+  for (const api of [bpmn,await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const doc={xml:input};
+    const view=api.formatView(doc,options);
+    assert.deepEqual(view,bpmn.formatView(doc,options));
+    const n=view.nodes.find(n=>n.id==='T3');
+    assert.deepEqual(n.steps,['Task 3',name,'Task 5']);
+    assert.equal(n.lines.join(''),n.steps.join(''));
+    assert.equal(n.label,'サブプロセス · 3手順');
+    assert.ok(n.height>100);
+    assert.equal(view.edges.find(e=>e.id==='F6').points[0][1], n.y+n.height);
+    const svg=api.renderView(doc,options);
+    assert.match(svg,/data-procedure='true'/);
+    assert.match(svg,/サービスタスク/);
+    assert.match(svg,/読込/);
+    assert.ok(api.formatView(doc,{...options,expanded:['T3']}).nodes.some(n=>n.id==='T4'));
+    assert.equal(doc.xml,input);
+  }
+});

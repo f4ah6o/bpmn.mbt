@@ -781,6 +781,7 @@ pub struct ViewEdge {
   inherited : Array[String]
   origin : Array[String]
   anchor : Array[Int32]
+  mut caption : String
 }
 
 #derive(@json.ToJson)
@@ -803,6 +804,9 @@ pub struct ViewNode {
   descendants : Array[String]
   members : Array[String]
   steps : Array[String]
+  mut label : String
+  mut lines : Array[String]
+  mut height : Int32
   medium : String
   mut x : Int32
   mut y : Int32

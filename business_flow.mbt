@@ -10,6 +10,9 @@ pub struct ViewNode {
   descendants : Array[String]
   members : Array[String]
   steps : Array[String]
+  mut label : String
+  mut lines : Array[String]
+  mut height : Int32
   medium : String
   mut x : Int32
   mut y : Int32
@@ -39,6 +42,7 @@ pub struct ViewEdge {
   inherited : Array[String]
   origin : Array[String]
   anchor : Array[Int32]
+  mut caption : String
 }
 
 ///|
@@ -249,6 +253,7 @@ fn FlowInput::collect(
         path: [],
         inherited: [],
         origin: [],
+        caption: "",
         anchor: [],
       })
       if k == "messageFlow" ||
@@ -280,6 +285,7 @@ fn FlowInput::collect(
             path: [],
             inherited: [],
             origin: [],
+            caption: "",
             anchor: [],
           })
         }
@@ -671,6 +677,7 @@ pub fn format_view(
           path: [],
           inherited: [],
           origin: [],
+          caption: "",
           anchor: [],
         })
       }
@@ -847,6 +854,9 @@ pub fn format_view(
       lane: l,
       column: l,
       members: [id],
+      label: "",
+      lines: [],
+      height: 100,
       steps: if k == "subProcess" {
         f.elements[id]
         .children()
@@ -1052,6 +1062,9 @@ pub fn format_view(
         icon: "",
         descendants: [],
         members: [id],
+        label: "",
+        lines: [],
+        height: 100,
         steps: [],
         medium: "",
         x: l.x + 50,
@@ -1100,7 +1113,7 @@ pub fn format_view(
     edges: f.edges,
     counts,
     width,
-    height,
+    height: bf_text_layout(doc, nodes, f.edges, options, height),
     diagnostics: f.issues,
   }
 }
@@ -1256,6 +1269,7 @@ fn FlowInput::project_io(self : FlowInput) -> Unit {
             path: [],
             inherited: [],
             origin: [parent, ref],
+            caption: "",
             anchor: [],
           })
         }

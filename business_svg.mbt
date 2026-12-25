@@ -82,6 +82,8 @@ pub fn render_view(
       (e.inherited + (if e.name == "" { [] } else { [e.name] })).join(" · ")
     } else if e.name != "" {
       e.name
+    } else if e.caption != "" {
+      e.caption
     } else if e.kind == "dataInputAssociation" {
       "Read"
     } else if e.kind == "dataOutputAssociation" {
@@ -104,7 +106,9 @@ pub fn render_view(
   }
   for n in v.nodes {
     let group = n.members.length() > 1
-    let label = if group {
+    let label = if n.label != "" {
+      n.label
+    } else if group {
       "Subprocess · \{n.members.length()} steps"
     } else if n.kind == "subProcess" {
       "Subprocess · \{n.steps.length()} steps"
@@ -145,9 +149,23 @@ pub fn render_view(
     } else {
       title
     }
-    s.write_string(
-      "<g data-node='\{@xml.escape(n.id)}' transform='translate(\{n.x} \{n.y})'><title>\{@xml.escape(title)}</title>\{bf_shape(n)}<text x='110' y='36' text-anchor='middle' font-size='12'>\{@xml.escape(label)}</text><text x='110' y='59' text-anchor='middle' font-weight='bold'>\{@xml.escape(short)}</text>",
-    )
+    if n.lines.is_empty() {
+      s.write_string(
+        "<g data-node='\{@xml.escape(n.id)}' transform='translate(\{n.x} \{n.y})'><title>\{@xml.escape(title)}</title>\{bf_shape(n)}<text x='110' y='36' text-anchor='middle' font-size='12'>\{@xml.escape(label)}</text><text x='110' y='59' text-anchor='middle' font-weight='bold'>\{@xml.escape(short)}</text>",
+      )
+    } else {
+      let size = bf_size(options)
+      let scale = n.height.to_double() / 100.0
+      s.write_string(
+        "<g data-node='\{@xml.escape(n.id)}' transform='translate(\{n.x} \{n.y})'><title>\{@xml.escape(title)}</title><g transform='scale(1 \{scale})'>\{bf_shape(n)}</g><text x='110' y='21' text-anchor='middle' font-size='12'>\{@xml.escape(label)}</text>",
+      )
+      for i, line in n.lines {
+        let y = 30 + size + i * (size + 5)
+        s.write_string(
+          "<text x='110' y='\{y}' text-anchor='middle' font-size='\{size}' font-weight='bold'>\{@xml.escape(line)}</text>",
+        )
+      }
+    }
     if !group && n.icon != "" {
       let custom = @schema.get(@schema.get(options, "icons"), n.icon)
       let path = @schema.string(@schema.get(custom, "path"))
@@ -173,9 +191,15 @@ pub fn render_view(
       }
     }
     if group || n.kind == "subProcess" {
+      if !n.lines.is_empty() {
+        s.write_string("<g data-procedure='true' cursor='pointer'>")
+      }
       s.write_string(
-        "<rect x='99' y='74' width='22' height='22' rx='4' fill='white' stroke='#628bb2'/><text x='110' y='90' text-anchor='middle'>+</text>",
+        "<rect x='99' y='\{n.height - 26}' width='22' height='22' rx='4' fill='white' stroke='#628bb2'/><text x='110' y='\{n.height - 10}' text-anchor='middle'>+</text>",
       )
+      if !n.lines.is_empty() {
+        s.write_string("</g>")
+      }
     }
     s.write_string("</g>")
   }

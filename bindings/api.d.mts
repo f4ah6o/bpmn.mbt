@@ -213,6 +213,7 @@ export interface Simulator {
   dispose(): void;
 }
 export interface ViewOptions {
+  locale?: 'en'|'ja'; fontSize?: number; wrapTitles?: boolean;
   profile?: 'business-flow'; direction?: 'vertical'; systemLane?: 'right';
   icons?:Record<string,{path:string;color?:string}>;
   scope?:string; directedAssociations?:boolean;
@@ -226,8 +227,8 @@ export interface BusinessView {
   width:number; height:number; diagnostics:Diagnostic[];
   counts:Record<'human'|'automatic'|'stores'|'electronic'|'paper',number>;
   lanes:{id:string;pool:string;name:string;system:boolean;x:number}[];
-  nodes:{id:string;name:string;kind:string;lane:string;column:string;icon:string;descendants:string[];members:string[];steps:string[];medium:string;x:number;y:number}[];
-  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;points:number[][];path:string[];inherited:string[];anchor:number[];origin:string[]}[];
+  nodes:{id:string;name:string;kind:string;lane:string;column:string;icon:string;descendants:string[];members:string[];steps:string[];label:string;lines:string[];height:number;medium:string;x:number;y:number}[];
+  edges:{id:string;kind:string;name:string;source:string;target:string;omitted:string;caption:string;points:number[][];path:string[];inherited:string[];anchor:number[];origin:string[]}[];
 }
 export interface ProcessMetrics {
   tasks: number;
