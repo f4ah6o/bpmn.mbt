@@ -9,6 +9,14 @@ import { evaluateUEL } from './uel.mjs';
 const xpath = 'http://www.w3.org/1999/XPath';
 const conditions = new Set(['conditionExpression', 'condition', 'loopCondition', 'completionCondition', 'activationCondition']);
 const timers = new Set(['timeDuration', 'timeDate', 'timeCycle']);
+const validErrorKinds = new Set([
+  'missing_variable',
+  'invalid_expression',
+  'unsupported_expression',
+  'invalid_operand',
+  'resource_limit',
+  'non_boolean_condition',
+]);
 
 function interpreter(language) {
   const name = language.toLowerCase();
@@ -82,13 +90,18 @@ function validTimer(role, value) {
 
 function violation(role, value) {
   if (value !== null && !Number.isFinite(value) && !['string', 'boolean'].includes(typeof value)) {
-    return 'Expected a finite JSON scalar result';
+    return { kind: 'invalid_operand', message: 'Expected a finite JSON scalar result' };
   }
-  if (conditions.has(role) && typeof value !== 'boolean') return 'A condition must return a boolean';
+  if (conditions.has(role) && typeof value !== 'boolean') {
+    return { kind: 'non_boolean_condition', message: 'A condition must return a boolean' };
+  }
   if (role === 'loopCardinality' && (!Number.isSafeInteger(value) || value < 0)) {
-    return 'Loop cardinality must be a nonnegative safe integer';
+    return { kind: 'invalid_operand', message: 'Loop cardinality must be a nonnegative safe integer' };
   }
-  if (timers.has(role) && !validTimer(role, value)) return 'Expected an ISO 8601 value for ' + role;
+  if (timers.has(role) && !validTimer(role, value)) {
+    return { kind: 'invalid_operand', message: 'Expected an ISO 8601 value for ' + role };
+  }
+  return null;
 }
 
 function snapshot(xml) {
@@ -113,26 +126,29 @@ export function evaluateExpressions(document, variables = {}) {
   return items.map(({ element_id, role, language: declared, expression, unsupported, namespaces }) => {
     const language = declared?.trim() ?? inferLanguage(expression);
     const row = { element_id, role, language, expression };
-    const error = message => ({ ...row, status: 'error', message });
-    const skip = message => ({ ...row, status: 'unsupported', message });
+    const error = (message, error_kind = 'invalid_expression') => ({ ...row, status: 'error', error_kind, message });
+    const skip = message => ({ ...row, status: 'unsupported', error_kind: 'unsupported_expression', message });
     if (unsupported) return skip('Unsupported expression type or embedded markup');
     const evaluate = interpreter(language);
     if (!evaluate) return skip('Unsupported expression language');
-    if (!expression) return error('Expression is empty');
-    if (!context) return error('Variables must be bounded JSON data');
+    if (!expression) return error('Expression is empty', 'invalid_expression');
+    if (!context) return error('Variables must be bounded JSON data', 'invalid_operand');
     if (expression.length > 8192 || --evaluations < 0 || (source -= expression.length) < 0) {
-      return error('Expression evaluation budget exceeded');
+      return error('Expression evaluation budget exceeded', 'resource_limit');
     }
     try {
       const literal = timers.has(role) && validTimer(role, expression);
       const value = literal ? expression : evaluate(expression, context, namespaces);
-      const message = violation(role, value);
-      if (message) return error(message);
-      if (typeof value === 'string' && (output -= value.length) < 0) return error('Expression result budget exceeded');
+      const issue = violation(role, value);
+      if (issue) return error(issue.message, issue.kind);
+      if (typeof value === 'string' && (output -= value.length) < 0) {
+        return error('Expression result budget exceeded', 'resource_limit');
+      }
       return { ...row, status: 'evaluated', value };
     } catch (cause) {
       if (['unsupported', 'xpath-unsupported'].includes(cause?.code)) return skip('Unsupported expression syntax or function');
-      return error(typeof cause?.message === 'string' ? cause.message.slice(0, 240) : 'Expression evaluation failed');
+      const kind = validErrorKinds.has(cause?.kind) ? cause.kind : 'invalid_expression';
+      return error(typeof cause?.message === 'string' ? cause.message.slice(0, 240) : 'Expression evaluation failed', kind);
     }
   });
 }

@@ -3,18 +3,34 @@
 const MAX_STRING = 8192;
 const MAX_LIST = 256;
 const blocked = new Set(['__proto__', 'prototype', 'constructor']);
-const invalid = (message = 'Invalid FEEL expression') => {
-  throw Object.assign(new Error(message), { code: 'invalid' });
+const invalid = (message = 'Invalid FEEL expression', kind = 'invalid_expression') => {
+  throw Object.assign(new Error(message), { code: 'invalid', kind });
 };
-const unsupported = () => {
-  throw Object.assign(new Error('Unsupported FEEL expression'), { code: 'unsupported' });
+const operand = (message = 'Invalid FEEL operand') => invalid(message, 'invalid_operand');
+const missingVariable = (key) => invalid(`Missing FEEL variable: ${key}`, 'missing_variable');
+const unsupported = (message = 'Unsupported FEEL expression') => {
+  throw Object.assign(new Error(message), { code: 'unsupported', kind: 'unsupported_expression' });
 };
-const limit = () => invalid('FEEL evaluation limit exceeded');
-const numeric = x => Number.isFinite(x) ? x : invalid('Expected a finite number');
-const integer = x => Number.isSafeInteger(x) ? x : invalid('Expected a safe integer');
-const string = x => typeof x === 'string' ? (x.length <= MAX_STRING ? x : limit()) : invalid('Expected a string');
-const logical = x => x === null || typeof x === 'boolean' ? x : invalid('Expected a Boolean');
-const list = x => Array.isArray(x) ? x : invalid('Expected a list');
+const limit = () => invalid('FEEL evaluation limit exceeded', 'resource_limit');
+const numeric = x => Number.isFinite(x) ? x : operand('Expected a finite number');
+const integer = x => Number.isSafeInteger(x) ? x : operand('Expected a safe integer');
+const string = x => typeof x === 'string' ? (x.length <= MAX_STRING ? x : limit()) : operand('Expected a string');
+const logical = x => x === null || typeof x === 'boolean' ? x : operand('Expected a Boolean');
+const list = x => Array.isArray(x) ? x : operand('Expected a list');
+
+// DMN FEEL §10.3.2.15 compares strings lexicographically by Unicode code point,
+// not UTF-16 code unit order (where U+10000..U+10FFFF sort below U+E000..U+FFFF).
+function compareCodePoints(left, right) {
+  const a = Array.from(left);
+  const b = Array.from(right);
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const ca = a[i].codePointAt(0);
+    const cb = b[i].codePointAt(0);
+    if (ca !== cb) return ca - cb;
+  }
+  return a.length - b.length;
+}
 
 function scan(source) {
   if (typeof source !== 'string') invalid();
@@ -76,7 +92,7 @@ function calculate(op, a, b) {
   if (op === '*') return numeric(Number(String(x * y) + 'e' + (p + q)));
   const exponent = Math.min(p, q);
   const left = x * 10n ** BigInt(p - exponent), right = y * 10n ** BigInt(q - exponent);
-  if (op === 'modulo' && !right) invalid();
+  if (op === 'modulo' && !right) operand('Modulo by zero');
   const result = op === '+' ? left + right : op === '-' ? left - right : ((left % right) + right) % right;
   return numeric(Number(String(result) + 'e' + exponent));
 }
@@ -114,7 +130,7 @@ class Temporal {
 function zoneMinutes(zone) {
   if (!zone || zone === 'Z') return 0;
   const hour = Number(zone.slice(1, 3)), minute = Number(zone.slice(4));
-  if (hour > 14 || minute > 59 || (hour === 14 && minute !== 0)) invalid();
+  if (hour > 14 || minute > 59 || (hour === 14 && minute !== 0)) operand('Invalid timezone offset');
   return (zone[0] === '-' ? -1 : 1) * (hour * 60 + minute);
 }
 
@@ -122,25 +138,25 @@ function temporal(text, expected) {
   string(text);
   const duration = /^(-?)P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d{1,3})?)S)?)?$/.exec(text);
   if (duration) {
-    if (expected && expected !== 'duration') invalid();
+    if (expected && expected !== 'duration') operand('Expected a duration');
     const sign = duration[1] ? -1 : 1;
-    if (text.endsWith('T') || !duration.slice(2).some(Boolean)) invalid();
+    if (text.endsWith('T') || !duration.slice(2).some(Boolean)) operand('Invalid duration');
     const [years, months, days, hours, minutes, seconds] = duration.slice(2).map(n => Number(n || 0));
     if (duration[2] || duration[3]) {
-      if (duration.slice(4).some(Boolean)) invalid();
+      if (duration.slice(4).some(Boolean)) operand('Mixed year-month and day-time duration');
       return new Temporal('months', sign * (12 * years + months));
     }
     return new Temporal('duration', sign * (DAY * days + hours * 3600000 + minutes * 60000 + Math.round(seconds * 1000)));
   }
   const parts = /^(?:(\d{4}-\d\d-\d\d)T?)?(?:(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))?(Z|[+-]\d\d:\d\d)?)?$/.exec(text);
-  if (!parts || !text || text.endsWith('T')) invalid('Invalid temporal value');
+  if (!parts || !text || text.endsWith('T')) operand('Invalid temporal value');
   const [, date, hour, minute, second, fraction = '', zone = ''] = parts;
   const kind = date ? hour ? 'date and time' : 'date' : 'time';
-  if (expected && expected !== kind || (date && hour && text[10] !== 'T')) invalid();
+  if (expected && expected !== kind || (date && hour && text[10] !== 'T')) operand('Invalid temporal value');
   const midnight = Date.parse((date || '1970-01-01') + 'T00:00:00Z');
-  if (!Number.isFinite(midnight) || (date && new Date(midnight).toISOString().slice(0, 10) !== date)) invalid();
+  if (!Number.isFinite(midnight) || (date && new Date(midnight).toISOString().slice(0, 10) !== date)) operand('Invalid calendar date');
   if (!hour) return new Temporal(kind, midnight);
-  if (+hour > 23 || +minute > 59 || +second > 59) invalid();
+  if (+hour > 23 || +minute > 59 || +second > 59) operand('Invalid time component');
   const ms = (+hour * 60 + +minute - zoneMinutes(zone)) * 60000 + +second * 1000 + Number(fraction.padEnd(3, '0'));
   return new Temporal(kind, midnight + ms, zone);
 }
@@ -150,7 +166,7 @@ function temporalMath(op, left, right) {
   const sign = op === '+' ? 1 : -1;
   if (left.kind === right.kind) {
     if (['months', 'duration'].includes(left.kind)) return new Temporal(left.kind, left.value + sign * right.value);
-    if (op === '+' || Boolean(left.offset) !== Boolean(right.offset)) invalid();
+    if (op === '+' || Boolean(left.offset) !== Boolean(right.offset)) operand('Incompatible temporal operands');
     return new Temporal('duration', left.value - right.value);
   }
   if (op === '+' && ['months', 'duration'].includes(left.kind) && ['date', 'time', 'date and time'].includes(right.kind)) return temporalMath('+', right, left);
@@ -164,7 +180,7 @@ function temporalMath(op, left, right) {
     date.setUTCDate(Math.min(day, max.getUTCDate()));
     return new Temporal(left.kind, date.getTime() - zoneMinutes(left.offset) * 60000, left.offset);
   }
-  if (right.kind !== 'duration' || left.kind === 'months') invalid();
+  if (right.kind !== 'duration' || left.kind === 'months') operand('Incompatible duration operand');
   let value = left.value + sign * right.value;
   if (left.kind === 'date') value = Math.floor(value / DAY) * DAY;
   if (left.kind === 'time') {
@@ -180,12 +196,22 @@ function compare(op, left, right) {
     return equality ? (left === right) === (op === '=') : null;
   }
   if (left instanceof Temporal && right instanceof Temporal) {
-    if (left.kind !== right.kind || Boolean(left.offset) !== Boolean(right.offset)) invalid();
+    if (left.kind !== right.kind || Boolean(left.offset) !== Boolean(right.offset)) operand('Incompatible temporal operands');
     left = left.value;
     right = right.value;
   }
-  if (typeof left !== typeof right) return equality ? op === '!=' : invalid();
+  if (typeof left !== typeof right) return equality ? op === '!=' : operand('Incompatible comparison operands');
   if (typeof left === 'object' || (!equality && typeof left === 'boolean')) unsupported();
+  if (typeof left === 'string' && !equality) {
+    const diff = compareCodePoints(left, right);
+    switch (op) {
+      case '<': return diff < 0;
+      case '>': return diff > 0;
+      case '<=': return diff <= 0;
+      case '>=': return diff >= 0;
+      default: unsupported();
+    }
+  }
   switch (op) {
     case '=': return left === right;
     case '!=': return left !== right;
@@ -287,7 +313,7 @@ function call(name, args) {
       return index < 0 ? '' : name === 'substring before' ? a.slice(0, index) : a.slice(index + b.length);
     }
     case 'substring': {
-      if (integer(b) === 0 || c !== undefined && integer(c) < 0) invalid();
+      if (integer(b) === 0 || c !== undefined && integer(c) < 0) operand('Invalid substring bounds');
       return Array.from(string(a)).slice(b > 0 ? b - 1 : b).slice(0, c).join('');
     }
     case 'count': return list(a).length;
@@ -303,14 +329,14 @@ function call(name, args) {
       return temporal(a, name);
     case 'date and time':
       if (args.length === 1) return temporal(a, name);
-      if (!(a instanceof Temporal && b instanceof Temporal && a.kind === 'date' && b.kind === 'time')) invalid();
+      if (!(a instanceof Temporal && b instanceof Temporal && a.kind === 'date' && b.kind === 'time')) operand('Expected date and time operands');
       return temporal(a.text() + 'T' + b.text(), name);
     case 'duration': return temporal(a, name);
     case 'week of year':
     case 'day of year':
     case 'day of week':
     case 'month of year': {
-      if (!(a instanceof Temporal && ['date', 'date and time'].includes(a.kind))) invalid();
+      if (!(a instanceof Temporal && ['date', 'date and time'].includes(a.kind))) operand('Expected a date or date and time');
       const d = a.local();
       if (name === 'day of week') return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
       if (name === 'month of year') return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()];
@@ -320,8 +346,12 @@ function call(name, args) {
         const thursday = d.getTime();
         return 1 + Math.floor((thursday - d.setUTCMonth(0, 1)) / (7 * DAY));
       }
-      const now = d.getTime();
-      return 1 + (now - d.setUTCMonth(0, 1)) / DAY;
+      // Use setUTCFullYear instead of Date.UTC so proleptic years 0000..0099 are not shifted to 1900..1999.
+      const dayStart = new Date(0);
+      dayStart.setUTCFullYear(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      const yearStart = new Date(0);
+      yearStart.setUTCFullYear(d.getUTCFullYear(), 0, 1);
+      return 1 + Math.floor((dayStart.getTime() - yearStart.getTime()) / DAY);
     }
     default: return aggregate(name, args);
   }
@@ -390,7 +420,8 @@ export function evaluateFeel(expression, variables = {}) {
     if (context instanceof Temporal) return component(context, key);
     if (!(context instanceof Context)) invalid();
     const descriptor = Object.getOwnPropertyDescriptor(context.object, key);
-    if (!descriptor || !Object.hasOwn(descriptor, 'value')) invalid('Expected a FEEL variable');
+    if (!descriptor) missingVariable(key);
+    if (!Object.hasOwn(descriptor, 'value')) operand('Expected a FEEL data property');
     const value = descriptor.value;
     if (computed.has(context)) return charge(value);
     if (value === null || typeof value === 'boolean' || typeof value === 'string') return charge(value);
@@ -475,6 +506,7 @@ export function evaluateFeel(expression, variables = {}) {
   // A single result buffer bounds the product, without flattening list values.
   function iterate(mode, bindings, body) {
     const result = [];
+    let sawNull = false;
     function visit(i) {
       const { key, source } = bindings[i];
       const previous = locals.get(key);
@@ -492,7 +524,14 @@ export function evaluateFeel(expression, variables = {}) {
             result.push(charge(value));
           } else if (mode === 'filter') {
             if (logical(value) === true) result.push(charge(item));
-          } else if ((logical(value) === true) === (mode === 'some')) return true;
+          } else {
+            const cond = logical(value);
+            if (cond === null) {
+              sawNull = true;
+            } else if (cond === (mode === 'some')) {
+              return true;
+            }
+          }
         }
         return false;
       } finally {
@@ -500,7 +539,9 @@ export function evaluateFeel(expression, variables = {}) {
       }
     }
     const decisive = visit(0);
-    return mode === 'every' ? !decisive : mode === 'some' ? decisive : result;
+    if (mode === 'some') return decisive ? true : sawNull ? null : false;
+    if (mode === 'every') return decisive ? false : sawNull ? null : true;
+    return result;
   }
 
   function primary(depth) {
