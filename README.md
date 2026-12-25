@@ -627,3 +627,19 @@ after ungrouping. Callers own outer connections, definitions and global ID alloc
 including local bounds and source DOM elements for metadata recovery. Keep
 the source document for lossless editing. Unsupported structures such as
 branches and cycles return null. These helpers do not modify the DOM.
+
+### Business Flow View typography
+
+Pass `{locale: 'ja', fontSize: 16}` to both `formatView` and `renderView`.
+The default SVG retains its original English presentation. Japanese labels,
+`wrapTitles: true` or an explicit font size enable deterministic wrapping.
+Title sizes range from 10 to 24 pixels (default 14). Each node supplies
+`lines`, `height`, a localized `label` and ordered `steps`. Edges expose
+a fallback `caption` for unnamed data associations. Rows grow together,
+including connection ports and label anchors. Source XML and DI stay intact.
+
+In the Workbench, select a language and text size, then click + to inspect
+the steps. In custom viewers, delegate clicks on `[data-procedure]` to the
+enclosing `[data-node]`, find its ID in the formatted nodes and show its
+steps. Use `expanded: [id]` for inline virtual expansion or `scope: id` for
+an embedded subprocess.

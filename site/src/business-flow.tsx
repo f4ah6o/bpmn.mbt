@@ -11,13 +11,17 @@ export function Profile({ active, change }: {active: boolean; change: (v:boolean
 
 export function BusinessFlow({ doc }: {doc: XmlDocument}) {
   const [expanded, expand] = useState<string[]>([]);
+  const [locale,localize]=useState<'en'|'ja'>('en');
+  const [fontSize,resize]=useState(14);
+  const [procedure,openProcedure]=useState('');
   const [trail,setTrail]=useState<string[]>([]);
   const [target, highlight] = useState('');
   const drawing = useRef<HTMLDivElement>(null);
   const [model, svg] = useMemo(() => {
-    const options = { expanded,scope:trail[trail.length-1],collapseProcedures:!trail.length };
+    const options = { locale, ...(locale==="ja" || fontSize!==14 ? {fontSize} : {}), expanded,scope:trail[trail.length-1],collapseProcedures:!trail.length };
     return [bpmn.formatView(doc, options), bpmn.renderView(doc, options)] as const;
-  }, [doc.xml, expanded,trail]);
+  }, [doc.xml, expanded,trail,locale,fontSize]);
+  const selectedProcedure=model.nodes.find(n=>n.id===procedure);
   const counts = model.counts;
   const groups = model.nodes.filter(n => n.members.length > 1);
   useEffect(() => {
@@ -30,6 +34,12 @@ export function BusinessFlow({ doc }: {doc: XmlDocument}) {
     if(drawing.current) bpmn.focusViewTarget(drawing.current,resolved);
   }, [model, target]);
   return <section class="panel flow-view">
+    <label>Language <select aria-label="Language" value={locale} onChange={e=>localize(e.currentTarget.value==='ja'?'ja':'en')}><option value="en">English</option><option value="ja">日本語</option></select></label>
+    <label>{locale==='ja'?'文字サイズ':'Font size'} <input type="range" min="10" max="24" value={fontSize} onInput={e=>resize(Number(e.currentTarget.value))}/> {fontSize}px</label>
+    {selectedProcedure && <dialog ref={el=>{if(el&&!el.open)el.showModal()}} onClose={()=>openProcedure('')}>
+      <button onClick={()=>openProcedure('')}>{locale==='ja'?'上位図へ戻る':'Back to parent'}</button>
+      <ol style={{fontSize}}>{selectedProcedure.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+    </dialog>}
     <strong>Human {counts.human} · Automatic {counts.automatic}</strong>
     <p>Electronic {counts.electronic} · Paper {counts.paper} · Stores {counts.stores}</p>
     <div class="button-group">
@@ -41,6 +51,7 @@ export function BusinessFlow({ doc }: {doc: XmlDocument}) {
     {model.nodes.filter(n=>n.kind==='subProcess').map(n=><details key={n.id}><summary>{n.name} ({n.steps.length})</summary><button onClick={()=>setTrail([...trail,n.id])}>Open procedure</button><ul>{n.steps.map((name,i)=><li key={i}>{name}</li>)}</ul></details>)}
     <div ref={drawing} data-testid="business-flow" onClick={event=>{
       const id = (event.target as Element).closest('g[data-node]')?.getAttribute('data-node');
+      if (id && (event.target as Element).closest('[data-procedure]')) {openProcedure(id);return;}
       if (id && model.nodes.some(n=>n.id===id && n.kind==='subProcess')) {
         const pos=model.nodes.filter(n=>n.kind==='subProcess').findIndex(n=>n.id===id);
         const item=drawing.current?.parentElement?.querySelectorAll('details')[pos];
