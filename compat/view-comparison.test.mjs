@@ -204,3 +204,40 @@ test('multiple starts enter a shared gateway without routing through another sta
     assert.ok(note.every(p=>p.y>=flow[0].y-40));
   }
 });
+
+test('plain joins are view-only and opt-in across bindings', async () => {
+  const xml = `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test"><process id="P">
+    <startEvent id="A"/><startEvent id="B"/><exclusiveGateway id="J"/><task id="T"/>
+    <sequenceFlow id="X" sourceRef="A" targetRef="J" name="Path A"/>
+    <sequenceFlow id="Y" sourceRef="B" targetRef="J"/>
+    <sequenceFlow id="Z" sourceRef="J" targetRef="T"/>
+    </process></definitions>`;
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const doc = api.parse(xml), initial = api.stringify(doc), opts = {hidePlainMerges:true};
+    const view = api.formatView(doc,opts);
+    assert.deepEqual(view.edges.map(e=>[e.id,e.target,e.name]),[['X','T','Path A'],['Y','T','']]);
+    assert.equal(view.nodes.length,3);
+    assert.equal(api.formatView(doc).nodes.length,4);
+    assert.ok(!api.renderView(doc,opts).includes('data-node="J"'));
+    assert.equal(api.stringify(doc),initial);
+    for(const changed of [xml.replace('exclusiveGateway','parallelGateway'),xml.replace('exclusiveGateway','inclusiveGateway'),
+      xml.replace('id="J"','id="J" name="Join"'),xml.replace('id="Z"','id="Z" name="Exit"'),
+      xml.replace('targetRef="T"/>','targetRef="T"><conditionExpression>true</conditionExpression></sequenceFlow>'),
+      xml.replace('</process>','<sequenceFlow id="W" sourceRef="J" targetRef="T"/></process>')])
+      assert.ok(api.formatView(api.parse(changed),opts).nodes.some(n=>n.id==='J'));
+  }
+});
+
+test('comparison links round trip only allowlisted settings', async () => {
+  for (const api of [bpmn, await loadBpmn(readFileSync('dist/bindings/core.wasm'))]) {
+    const state={primary:'A&B',secondary:'B + C',standard:[false,true],fontSize:16,align:false,highlight:false,zoom:0.65,expanded:true};
+    const url=api.comparisonLink('https://example.org/view?private=1#local=private',{...state,xml:'private'},'item');
+    assert.ok(!url.includes('private'));
+    assert.deepEqual(api.readComparisonLink(url,'item'),state);
+    assert.equal(api.clearComparisonLink(url+'&other=1','item'),'#item=A%26B&other=1');
+    assert.equal(api.readComparisonLink(url+'&bfCompare=D','item'),null);
+    assert.equal(api.readComparisonLink('#bfBase=A&bfCompare=B&bfZoom=9999').zoom,undefined);
+    assert.throws(()=>api.comparisonLink('javascript:void(0)',state));
+    assert.throws(()=>api.comparisonLink('https://example.org/',state,'bfCompare'));
+  }
+});

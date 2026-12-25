@@ -406,3 +406,64 @@ export function comparisonZoom(current, action, {fit = 1, min = 0.15, max = 3, s
   if (action === 'out') return clamp(scale - step);
   throw new RangeError('Unknown zoom action');
 }
+
+// A fragment contains opaque host references and presentation preferences.
+// The host resolves the references under the viewer's own access policy.
+function comparisonKeys(baseKey) {
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(baseKey) || comparisonFields.includes(baseKey))
+    throw new TypeError('Invalid comparison base key');
+  return [baseKey, ...comparisonFields];
+}
+const comparisonFields = ['bfCompare','bfZoom','bfSize','bfDiff','bfAlign','bfStandard','bfExpanded'];
+function validReference(id) {
+  return typeof id === 'string' && id.length <= 256 && id.trim() !== '' && !/[\x00-\x1f\x7f]/.test(id);
+}
+export function comparisonLink(base, state, baseKey = 'bfBase') {
+  comparisonKeys(baseKey);
+  const url = new URL(base);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+    throw new TypeError('Expected HTTP(S) URL without credentials');
+  const {primary, secondary, zoom, fontSize, highlight, align, standard, expanded} = state;
+  if (!validReference(primary) || !validReference(secondary))
+    throw new TypeError('Invalid comparison reference');
+  const p = new URLSearchParams([[baseKey, primary], ['bfCompare', secondary]]);
+  if (zoom != null) {
+    if (!Number.isFinite(zoom) || zoom < 0.1 || zoom > 3) throw new RangeError('Invalid zoom');
+    p.set('bfZoom', String(Math.round(zoom*100)));
+  }
+  if (fontSize != null && fontSize !== 14) {
+    if (!Number.isInteger(fontSize) || fontSize < 8 || fontSize > 48) throw new RangeError('Invalid font size');
+    p.set('bfSize', String(fontSize));
+  }
+  if (highlight === false) p.set('bfDiff','0');
+  if (align === false) p.set('bfAlign','0');
+  if (standard?.some(Boolean)) p.set('bfStandard', [0,1].map(i=>standard[i]?'1':'0').join(''));
+  if (expanded === true) p.set('bfExpanded','1');
+  url.search = '';
+  url.hash = p.toString();
+  return url.href;
+}
+
+export function readComparisonLink(fragment, baseKey = 'bfBase') {
+  const keys = comparisonKeys(baseKey);
+  const p = new URLSearchParams(fragment.slice(fragment.indexOf('#') + 1));
+  if (keys.some(k=>p.getAll(k).length>1)) return null;
+  const primary = p.get(baseKey), secondary = p.get('bfCompare');
+  if (!validReference(primary) || !validReference(secondary)) return null;
+  const zoom = Number(p.get('bfZoom')), size = Number(p.get('bfSize'));
+  const modes = p.get('bfStandard') ?? '';
+  return {
+    primary, secondary,
+    zoom: Number.isInteger(zoom) && zoom >= 10 && zoom <= 300 ? zoom / 100 : undefined,
+    fontSize: Number.isInteger(size) && size >= 8 && size <= 48 ? size : 14,
+    highlight: p.get('bfDiff') !== '0', align: p.get('bfAlign') !== '0',
+    standard: /^[01]{2}$/.test(modes) ? [modes[0]==='1',modes[1]==='1'] : [false,false],
+    expanded: p.get('bfExpanded') === '1',
+  };
+}
+
+export function clearComparisonLink(fragment, baseKey = 'bfBase') {
+  const p = new URLSearchParams(fragment.slice(fragment.indexOf('#') + 1));
+  for (const k of comparisonKeys(baseKey)) if (k !== baseKey || baseKey === 'bfBase') p.delete(k);
+  return p.size ? '#' + p.toString() : '';
+}

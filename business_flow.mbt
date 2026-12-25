@@ -685,7 +685,10 @@ pub fn format_view(
   }
   f.project_io()
   if options is Object(o) {
-    for key in ["collapseProcedures", "optimizeServicePlacement"] {
+    for
+      key in [
+        "collapseProcedures", "optimizeServicePlacement", "hidePlainMerges",
+      ] {
       if o.get(key) is Some(value) {
         match value {
           True | False => ()
@@ -707,6 +710,9 @@ pub fn format_view(
         f.warn("", "invalid-view-metadata", "Expected " + k + " = " + v)
       }
     }
+  }
+  if @schema.get(options, "hidePlainMerges") is True {
+    f.hide_plain_merges(options)
   }
   f.prepare()
   let lanes : Array[ViewLane] = []
@@ -1342,4 +1348,63 @@ fn bf_clear_route(
     return side
   }
   path
+}
+
+///|
+/// Contract plain exclusive joins only in the collected view graph.
+/// Never rewrite the source document or its diagram interchange.
+fn FlowInput::hide_plain_merges(self : FlowInput, options : Json) -> Unit {
+  let placeholder = @schema.string(@schema.get(options, "mergePlaceholder"))
+  let visible = []
+  for id in self.order {
+    let node = self.elements[id]
+    let name = bf_attr(node, "name").trim().to_owned()
+    if node.name_part != "exclusiveGateway" ||
+      (name != "" && name != placeholder) ||
+      node.get("default") is Some(_) ||
+      !["", "Unspecified", "Converging"].contains(
+        bf_attr(node, "gatewayDirection"),
+      ) ||
+      self.metadata.contains(id) {
+      visible.push(id)
+      continue
+    }
+    let incoming = self.edges.filter(e => e.target == id)
+    let outgoing = self.edges.filter(e => e.source == id)
+    guard incoming.length() >= 2 && outgoing.length() == 1 else {
+      visible.push(id)
+      continue
+    }
+    let exit = outgoing[0]
+    if exit.kind != "sequenceFlow" ||
+      exit.name.trim().length() > 0 ||
+      exit.target == id ||
+      !self.order.contains(exit.target) ||
+      self.pools.get(exit.target) != self.pools.get(id) ||
+      self.metadata.contains(exit.id) ||
+      self.elements[exit.id]
+      .children()
+      .any(c => c.name_part == "conditionExpression") ||
+      incoming.any(e => {
+        e.kind != "sequenceFlow" ||
+        e.source == exit.target ||
+        e.source == id ||
+        !self.order.contains(e.source) ||
+        self.pools.get(e.source) != self.pools.get(id)
+      }) {
+      visible.push(id)
+      continue
+    }
+    let edges = self.edges.filter(e => e.id != exit.id)
+    self.edges.clear()
+    for edge in edges {
+      if edge.target == id {
+        self.edges.push({ ..edge, target: exit.target, })
+      } else {
+        self.edges.push(edge)
+      }
+    }
+  }
+  self.order.clear()
+  self.order.append(visible)
 }

@@ -118,3 +118,18 @@ test "documents and notes follow local activities without lane membership edits"
     assert_eq(stringify(out), stringify(layout(doc, direction~).0))
   }
 }
+
+///|
+test "view contracts exclusive joins without editing the document" {
+  let xml =
+    #|<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:test">
+    #|<process id="P"><startEvent id="A"/><startEvent id="B"/><exclusiveGateway id="J"/><task id="T"/>
+    #|<sequenceFlow id="X" sourceRef="A" targetRef="J"/><sequenceFlow id="Y" sourceRef="B" targetRef="J"/>
+    #|<sequenceFlow id="Z" sourceRef="J" targetRef="T"/></process></definitions>
+  let doc = parse(xml).0
+  let view = format_view(doc, options={ "hidePlainMerges": true })
+  assert_eq(view.nodes.length(), 3)
+  assert_eq(view.edges.length(), 2)
+  assert_true(view.edges.all(e => e.target == "T"))
+  assert_eq(format_view(doc).nodes.length(), 4)
+}
