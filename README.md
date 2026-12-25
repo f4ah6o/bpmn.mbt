@@ -648,3 +648,28 @@ the steps. In custom viewers, delegate clicks on `[data-procedure]` to the
 enclosing `[data-node]`, find its ID in the formatted nodes and show its
 steps. Use `expanded: [id]` for inline virtual expansion or `scope: id` for
 an embedded subprocess.
+
+### Explicit task matches for Business Flow comparisons
+
+Use `bpmn.compareViewXml(beforeXml, afterXml, { matches })` for two BPMN XML strings.
+The same option works with `compareViews` on parsed documents and `compareViewModels`
+on snapshots from `bpmn.viewSnapshot(doc)`. Each entry pairs one task on each
+side, for example `[{before: "Task_A", after: "Task_B"}]`. Explicit pairs take
+precedence. Remaining elements use automatic matching. Missing tasks, duplicate
+endpoints and non-task IDs fail validation. Neither document nor diagram
+interchange data is rewritten.
+
+In Compare → Business Flow, open **Task matches · Direct Runner**.
+Run `bpmn_get_view_matches` to inspect task IDs, explicit matches and the
+effective comparison. Preview a replacement with `bpmn_set_view_matches` and
+`{"matches":[{"before":"Task_A","after":"Task_B"}]}`. Add `"dryRun":false` to
+apply it. An empty array restores automatic matching. The workbench keeps
+matches only for the current comparison. Enable comparison WebMCP to expose
+the same tools to a browser client.
+
+Hosts can opt in through the `comparison` option of `registerWebMCP` or
+`createWebMCPTools`. Its synchronous `get()` returns the before and after
+snapshots and the current matches array. Its optional `setMatches(rows)`
+replaces the table. Omit the setter for inspection only. Restrict `tools`
+to the two names above for a standalone comparison without an editor.
+Persist matches separately from XML, scoped to the ordered document pair.

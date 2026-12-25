@@ -733,6 +733,51 @@ export function createWebMCPTools(options = {}) {
     }),
   ];
 
+  // These opt-in tools operate on an external comparison, never on the editor.
+  if (options.comparison) {
+    const comparison = options.comparison;
+    const tasks = (side) => side.elements.filter(e => e.category === 'task')
+      .map(({id, name, role}) => ({id, name, role}));
+    allToolDefs.push(wrapTool('bpmn_get_view_matches', {
+      title: 'Inspect comparison tasks and matches',
+      description: 'List task IDs, explicit matches, effective matches and changes for the active comparison.',
+      readOnly: true,
+      inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+      outputSchema: okOutputSchema({}),
+    }, async () => {
+      const { before, after, matches } = comparison.get();
+      const diff = api.compareViewModels(before, after, { matches });
+      return { ok: true, before: tasks(before), after: tasks(after), matches: matches.map(m => ({...m})),
+        effective: diff.matches, changes: diff.changes, summary: diff.summary };
+    }));
+    if (comparison.setMatches) allToolDefs.push(wrapTool('bpmn_set_view_matches', {
+      title: 'Set comparison task matches',
+      description: 'Replace explicit one-to-one task matches. Use [] to restore automatic matching. Preview by default. Set dryRun to false to apply to this view only. Never edits BPMN XML.',
+      readOnly: false,
+      inputSchema: {
+        type: 'object', required: ['matches'], additionalProperties: false,
+        properties: {
+          dryRun: { type: 'boolean', default: true },
+          matches: { type: 'array', maxItems: limits.maxOperations, items: {
+            type: 'object', additionalProperties: false, required: ['before', 'after'],
+            properties: { before: { type: 'string' }, after: { type: 'string' } },
+          } },
+        },
+      },
+      outputSchema: okOutputSchema({}),
+    }, async (input, { fullName, perms }) => {
+      if (!perms.allowApply) return makeErrorResult(fullName, 'permission-denied', 'Applying matches is disabled.');
+      if (!Array.isArray(input.matches) || input.matches.length > limits.maxOperations ||
+          (input.dryRun !== undefined && typeof input.dryRun !== 'boolean'))
+        return makeErrorResult(fullName, 'invalid-input', 'Expected a bounded matches array and optional boolean dryRun.');
+      const { before, after } = comparison.get();
+      const diff = api.compareViewModels(before, after, input);
+      const dryRun = input.dryRun !== false;
+      if (!dryRun) comparison.setMatches(input.matches.map(({before, after}) => ({before, after})));
+      return { ok: true, dryRun, effective: diff.matches, changes: diff.changes, summary: diff.summary };
+    }));
+  }
+
   const filteredTools = allToolDefs.filter((tool) => {
     if (!includeWriteTools && !tool.annotations.readOnlyHint) return false;
     if (toolAllowList && !toolAllowList.has(tool.baseName) && !toolAllowList.has(tool.name)) return false;

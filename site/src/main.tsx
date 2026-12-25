@@ -932,7 +932,7 @@ function Compare() {
       </section>)}
     </div>
     {error && <p role="alert" class="error">{error}</p>}
-    {business && files[0] && files[1] ? <BusinessComparison before={files[0]} after={files[1]}/> : business && <div class="compare-files">{files.map((doc,i)=>doc ? <BusinessFlow key={i+names[i]} doc={doc}/> : <div key={i}/>)}</div>}
+    {business && files[0] && files[1] ? <BusinessComparison key={JSON.stringify(files.map(f=>f?.xml))} before={files[0]} after={files[1]}/> : business && <div class="compare-files">{files.map((doc,i)=>doc ? <BusinessFlow key={i+names[i]} doc={doc}/> : <div key={i}/>)}</div>}
     {result && <>
       <div class="summary-row">
         {Object.entries(result).map(([key, changes]) =>

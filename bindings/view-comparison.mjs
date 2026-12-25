@@ -3,9 +3,21 @@ const normalize = (value) => (value ?? '').normalize('NFKC').trim().replace(/\s+
 const isTask = (e) => e.category === 'task';
 const material = (e) => e && !isTask(e);
 
-function match(left, right) {
+function match(left, right, matches = []) {
   const pairs = new Map(),
     used = new Set();
+  if (!Array.isArray(matches)) throw new TypeError('Expected a matches array');
+  const tasks = (elements) => new Map(elements.filter(isTask).map(e => [e.id, e]));
+  const lTasks = tasks(left), rTasks = tasks(right);
+  for (const pair of matches) {
+    const a = lTasks.get(pair?.before), b = rTasks.get(pair?.after);
+    if (!a || !b || typeof pair.before !== 'string' || typeof pair.after !== 'string' ||
+        Object.keys(pair).length !== 2)
+      throw new TypeError('Expected before and after task IDs from the current comparison');
+    if (pairs.has(a) || used.has(b)) throw new TypeError('Task matches must be one-to-one');
+    pairs.set(a, b);
+    used.add(b);
+  }
   for (const key of [
     (e) => e.id,
     (e) => normalize(e.name) && JSON.stringify([normalize(e.name), e.role ?? '']),
@@ -117,8 +129,8 @@ function indexConnections(snapshot, partners) {
   return links;
 }
 
-export function compareViewModels(before, after) {
-  const pairs = match(before.elements, after.elements);
+export function compareViewModels(before, after, options = {}) {
+  const pairs = match(before.elements, after.elements, options.matches);
   const partners = new Map([...pairs].map(([a, b]) => [a.id, b.id]));
   const used = new Set(pairs.values());
   const left = indexConnections(before, partners),
@@ -276,16 +288,20 @@ function hierarchy(format, doc, config, view, flat, inheritedRole = '') {
   };
 }
 
+export function viewSnapshot(format, doc, config = {}, view = format(doc, config)) {
+  const flat = view.nodes.some((n) => n.members.length > 1)
+    ? format(doc, { ...config, collapseProcedures: false })
+    : view;
+  return hierarchy(format, doc, config, view, flat);
+}
+
 export function compareViews(format, before, after, options = {}) {
   const views = [before, after].map((doc, i) => {
     const config = i ? options.after : options.before;
     const view = format(doc, config);
-    const flat = view.nodes.some((n) => n.members.length > 1)
-      ? format(doc, { ...config, collapseProcedures: false })
-      : view;
-    return { view, input: hierarchy(format, doc, config, view, flat) };
+    return { view, input: viewSnapshot(format, doc, config, view) };
   });
-  const diff = compareViewModels(views[0].input, views[1].input);
+  const diff = compareViewModels(views[0].input, views[1].input, options);
   const aligned = views.map(({ view }, i) => {
     const status = new Map(diff.changes.map((c) => [i ? c.after : c.before, c.status]));
     const map = (y) => (options.align === false ? y : mapViewY(diff.shifts[i], y));
